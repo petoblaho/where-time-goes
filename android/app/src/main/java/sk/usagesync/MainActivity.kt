@@ -11,8 +11,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import sk.usagesync.core.data.AppDay
-import sk.usagesync.core.data.LocalStore
+import kotlinx.coroutines.runBlocking
 import sk.usagesync.core.data.UsageCollector
+import sk.usagesync.core.data.UsageStore
 import java.text.DateFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -105,7 +106,7 @@ class MainActivity : Activity() {
 
     private fun collectAndShow() {
         io.execute {
-            CollectWorker.collectNow(this)
+            runBlocking { CollectWorker.collectNow(this@MainActivity) }
             runOnUiThread { show() }
         }
     }
@@ -115,10 +116,14 @@ class MainActivity : Activity() {
         if (day > today) day = today
         val selected = day
         io.execute {
-            val store = LocalStore.get(this)
-            val apps = store.appsForDay(selected)
-            val week = store.dailyTotals(today.minusDays(6), today, homePackages)
-            val last = store.lastCollectedAt()
+            val store = UsageStore.get(this)
+            val (apps, week, last) = runBlocking {
+                Triple(
+                    store.appsForDay(selected),
+                    store.dailyTotals(today.minusDays(6), today, homePackages),
+                    store.lastCollectedAt(),
+                )
+            }
             runOnUiThread { render(selected, today, apps, week, last) }
         }
     }
@@ -127,7 +132,7 @@ class MainActivity : Activity() {
         selected: LocalDate,
         today: LocalDate,
         apps: List<AppDay>,
-        week: List<LocalStore.DayTotal>,
+        week: List<UsageStore.DayTotal>,
         lastCollected: Long,
     ) {
         if (isFinishing || isDestroyed) return

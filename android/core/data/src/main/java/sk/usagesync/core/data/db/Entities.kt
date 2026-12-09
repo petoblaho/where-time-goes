@@ -1,0 +1,40 @@
+package sk.usagesync.core.data.db
+
+import androidx.room3.ColumnInfo
+import androidx.room3.Entity
+import androidx.room3.PrimaryKey
+
+/**
+ * Table layout mirrors the server's mode 3 tables in docs/architecture.md, without
+ * `user_id` and `device_id`, so both sides answer the same tool contract.
+ * Days are local-time `YYYY-MM-DD` strings.
+ */
+
+/** Label and system flag per package. */
+@Entity(tableName = "apps")
+data class AppEntity(
+    @PrimaryKey @ColumnInfo(name = "package") val pkg: String,
+    val label: String,
+    @ColumnInfo(name = "is_system") val isSystem: Boolean,
+)
+
+/**
+ * One row per collected day, including days with no use, so "no use" (0) and "no data"
+ * (no row) can be told apart. `complete` is true once the day was collected after it ended.
+ */
+@Entity(tableName = "collected_days")
+data class CollectedDayEntity(
+    @PrimaryKey val day: String,
+    @ColumnInfo(name = "total_ms") val totalMs: Long,
+    val complete: Boolean,
+    @ColumnInfo(name = "collected_at") val collectedAt: Long,
+)
+
+/** Foreground time and launches per app per day; rows only for apps with use. */
+@Entity(tableName = "app_usage_daily", primaryKeys = ["day", "package"])
+data class AppUsageDailyEntity(
+    val day: String,
+    @ColumnInfo(name = "package") val pkg: String,
+    @ColumnInfo(name = "foreground_ms") val foregroundMs: Long,
+    val launches: Int,
+)

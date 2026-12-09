@@ -3,13 +3,15 @@ package sk.usagesync
 import android.content.Context
 import android.util.Log
 import androidx.work.Constraints
+import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.Worker
 import androidx.work.WorkerParameters
-import sk.usagesync.core.data.LocalStore
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import sk.usagesync.core.data.UsageCollector
+import sk.usagesync.core.data.UsageStore
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
@@ -22,9 +24,9 @@ import java.util.concurrent.TimeUnit
  * with other system work and skipped while the battery is low. One run reads the local
  * event log for a few days (a few hundred ms of CPU).
  */
-class CollectWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
-    override fun doWork(): Result =
+    override suspend fun doWork(): Result =
         try {
             collectNow(applicationContext)
             Result.success()
@@ -52,12 +54,11 @@ class CollectWorker(context: Context, params: WorkerParameters) : Worker(context
         /**
          * Collects every day of the last [BACKFILL_DAYS] that isn't stored as complete yet:
          * on first run that backfills what Android still has, later it's usually just today
-         * and yesterday. Blocking; call it off the main thread. Returns the days written.
+         * and yesterday. Runs one collection at a time. Returns the days written.
          */
-        @Synchronized
-        fun collectNow(context: Context): Int {
+        suspend fun collectNow(context: Context): Int = lock.withLock {
             if (!UsageCollector.hasUsageAccess(context)) return 0
-            val store = LocalStore.get(context)
+            val store = UsageStore.get(context)
             val zone = ZoneId.systemDefault()
             val today = LocalDate.now(zone)
             val done = store.completeDays()
@@ -69,7 +70,9 @@ class CollectWorker(context: Context, params: WorkerParameters) : Worker(context
                 val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                 if (store.saveDay(day, rows, complete = now >= dayEnd, collectedAt = now)) written++
             }
-            return written
+            written
         }
+
+        private val lock = Mutex()
     }
 }

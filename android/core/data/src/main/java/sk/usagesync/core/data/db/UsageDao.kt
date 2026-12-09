@@ -1,0 +1,91 @@
+package sk.usagesync.core.data.db
+
+import androidx.room3.Dao
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
+import androidx.room3.Query
+import androidx.room3.Transaction
+import androidx.room3.Upsert
+
+/** One app's use on one day, joined with its label. */
+data class AppDayRow(
+    val day: String,
+    val pkg: String,
+    val label: String,
+    val foregroundMs: Long,
+    val launches: Int,
+)
+
+/** Totals for one day. */
+data class DayTotalRow(
+    val day: String,
+    val foregroundMs: Long,
+    val launches: Int,
+)
+
+@Dao
+abstract class UsageDao {
+
+    @Query("SELECT day FROM collected_days WHERE complete = 1")
+    abstract suspend fun completeDays(): List<String>
+
+    @Query("SELECT total_ms FROM collected_days WHERE day = :day")
+    abstract suspend fun storedTotal(day: String): Long?
+
+    @Query("SELECT MAX(collected_at) FROM collected_days")
+    abstract suspend fun lastCollectedAt(): Long?
+
+    @Query(
+        """SELECT u.day AS day, u.package AS pkg, COALESCE(a.label, u.package) AS label,
+                  u.foreground_ms AS foregroundMs, u.launches AS launches
+           FROM app_usage_daily u LEFT JOIN apps a ON a.package = u.package
+           WHERE u.day = :day
+           ORDER BY u.foreground_ms DESC"""
+    )
+    abstract suspend fun appsForDay(day: String): List<AppDayRow>
+
+    @Query(
+        """SELECT day, SUM(foreground_ms) AS foregroundMs, SUM(launches) AS launches
+           FROM app_usage_daily
+           WHERE day BETWEEN :from AND :to AND package NOT IN (:excluded)
+           GROUP BY day ORDER BY day DESC"""
+    )
+    abstract suspend fun dailyTotals(from: String, to: String, excluded: List<String>): List<DayTotalRow>
+
+    @Query("DELETE FROM app_usage_daily WHERE day = :day")
+    protected abstract suspend fun deleteDay(day: String)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    protected abstract suspend fun insertUsage(rows: List<AppUsageDailyEntity>)
+
+    @Upsert
+    protected abstract suspend fun upsertApps(apps: List<AppEntity>)
+
+    @Upsert
+    protected abstract suspend fun upsertCollectedDay(day: CollectedDayEntity)
+
+    /**
+     * Replaces one day's rows, unless the new collection has less total time than what is
+     * stored. More time is the only expected change (the day grows, or a partial day gets
+     * completed); less means Android already dropped some of that day's events, and the
+     * stored day is the better record. Returns true if the day was written.
+     */
+    @Transaction
+    open suspend fun saveDay(
+        day: String,
+        rows: List<AppUsageDailyEntity>,
+        apps: List<AppEntity>,
+        complete: Boolean,
+        collectedAt: Long,
+    ): Boolean {
+        val newTotal = rows.sumOf { it.foregroundMs }
+        val oldTotal = storedTotal(day)
+        if (oldTotal != null && newTotal < oldTotal) return false
+
+        upsertApps(apps)
+        deleteDay(day)
+        insertUsage(rows)
+        upsertCollectedDay(CollectedDayEntity(day, newTotal, complete, collectedAt))
+        return true
+    }
+}

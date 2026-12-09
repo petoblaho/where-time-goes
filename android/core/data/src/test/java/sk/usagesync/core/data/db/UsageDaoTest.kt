@@ -1,0 +1,107 @@
+package sk.usagesync.core.data.db
+
+import androidx.room3.Room
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class UsageDaoTest {
+
+    private lateinit var db: UsageDatabase
+    private val dao get() = db.usageDao()
+
+    @Before
+    fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), UsageDatabase::class.java)
+            .setDriver(AndroidSQLiteDriver()) // Robolectric's SQLite; SQLCipher needs the device
+            .build()
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private fun usage(day: String, pkg: String, ms: Long, launches: Int = 1) =
+        AppUsageDailyEntity(day, pkg, ms, launches)
+
+    private fun app(pkg: String, label: String = pkg) = AppEntity(pkg, label, isSystem = false)
+
+    @Test
+    fun `saves a day and reads it back with labels, longest first`() = runTest {
+        val written = dao.saveDay(
+            day = "2026-12-08",
+            rows = listOf(usage("2026-12-08", "a", 1_000), usage("2026-12-08", "b", 5_000, launches = 3)),
+            apps = listOf(app("a", "App A"), app("b", "App B")),
+            complete = true,
+            collectedAt = 42,
+        )
+
+        assertTrue(written)
+        val rows = dao.appsForDay("2026-12-08")
+        assertEquals(listOf("b", "a"), rows.map { it.pkg })
+        assertEquals("App B", rows[0].label)
+        assertEquals(3, rows[0].launches)
+        assertEquals(listOf("2026-12-08"), dao.completeDays())
+        assertEquals(42L, dao.lastCollectedAt())
+    }
+
+    @Test
+    fun `a stored day never shrinks`() = runTest {
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 10_000)), listOf(app("a")), false, 1)
+
+        val written = dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 4_000)), listOf(app("a")), true, 2)
+
+        assertFalse(written)
+        assertEquals(10_000L, dao.appsForDay("2026-12-08").single().foregroundMs)
+        assertEquals(emptyList<String>(), dao.completeDays())
+    }
+
+    @Test
+    fun `a growing day replaces its rows, dropping apps no longer listed`() = runTest {
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 1_000), usage("2026-12-08", "b", 1_000)),
+            listOf(app("a"), app("b")), false, 1)
+
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 9_000)), listOf(app("a")), true, 2)
+
+        assertEquals(listOf("a"), dao.appsForDay("2026-12-08").map { it.pkg })
+        assertEquals(listOf("2026-12-08"), dao.completeDays())
+    }
+
+    @Test
+    fun `a day with no use is recorded as collected`() = runTest {
+        assertTrue(dao.saveDay("2026-12-07", emptyList(), emptyList(), true, 1))
+
+        assertEquals(0L, dao.storedTotal("2026-12-07"))
+        assertNull(dao.storedTotal("2026-12-06"))
+    }
+
+    @Test
+    fun `daily totals skip excluded packages and stay in range`() = runTest {
+        dao.saveDay("2026-12-07", listOf(usage("2026-12-07", "a", 1_000, 2), usage("2026-12-07", "launcher", 7_000, 9)),
+            listOf(app("a"), app("launcher")), true, 1)
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 3_000, 1)), listOf(app("a")), true, 1)
+        dao.saveDay("2026-12-01", listOf(usage("2026-12-01", "a", 5_000, 1)), listOf(app("a")), true, 1)
+
+        val totals = dao.dailyTotals("2026-12-02", "2026-12-08", listOf("launcher"))
+
+        assertEquals(listOf("2026-12-08", "2026-12-07"), totals.map { it.day })
+        assertEquals(1_000L, totals[1].foregroundMs)
+        assertEquals(2, totals[1].launches)
+    }
+
+    @Test
+    fun `daily totals work with nothing excluded`() = runTest {
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 3_000)), listOf(app("a")), true, 1)
+
+        assertEquals(3_000L, dao.dailyTotals("2026-12-08", "2026-12-08", emptyList()).single().foregroundMs)
+    }
+}
