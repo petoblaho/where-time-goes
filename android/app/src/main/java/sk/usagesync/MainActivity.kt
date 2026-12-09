@@ -1,5 +1,9 @@
 package sk.usagesync
 
+import sk.usagesync.core.data.AppDay
+import sk.usagesync.core.data.LocalStore
+import sk.usagesync.core.data.UsageCollector
+
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Typeface

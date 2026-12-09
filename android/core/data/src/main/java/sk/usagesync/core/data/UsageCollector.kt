@@ -1,4 +1,4 @@
-package sk.usagesync
+package sk.usagesync.core.data
 
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents

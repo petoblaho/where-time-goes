@@ -3,14 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Local-only mode: deliberately no INTERNET permission. -->
-    <!-- Granted by the user in Settings > Usage access, not at runtime. -->
-    <uses-permission
-        android:name="android.permission.PACKAGE_USAGE_STATS"
-        tools:ignore="ProtectedPermissions" />
-    <!-- Needed on Android 11+ to resolve app names for every package. Fine for a sideloaded personal app. -->
-    <uses-permission
-        android:name="android.permission.QUERY_ALL_PACKAGES"
-        tools:ignore="QueryAllPackagesPermission" />
+    <!-- PACKAGE_USAGE_STATS and QUERY_ALL_PACKAGES are declared by :core:data, which uses them. -->
 
     <application
         android:allowBackup="false"
