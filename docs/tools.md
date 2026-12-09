@@ -6,9 +6,10 @@ The 7 read-only MCP tools. The same contract is implemented twice: in TypeScript
 
 - Every tool is annotated `readOnlyHint: true` (ChatGPT treats unannotated tools as write actions and asks the user to confirm each call).
 - Dates are `YYYY-MM-DD` in the phone's local time zone. `start` and `end` are inclusive. A range longer than 400 days is rejected.
-- `app` inputs accept a label or a package name and match case-insensitively; if several apps match, the result lists them all.
+- `app` inputs accept a label or a package name and match case-insensitively (substring of the label, or exact package). In `usage_by_app`, several matches are all listed. In `app_trend` and `compare_periods`, which need one app, several matches return `invalid_input` with the candidates so the AI can ask.
 - Launchers and system UI are left out of rankings and totals unless `exclude_system` is `false` (default `true`).
-- Durations are whole minutes (`minutes`), rounded from stored milliseconds. Shares are fractions from 0 to 1, rounded to 3 decimals.
+- Every number is computed from the stored milliseconds and rounded only on output, half up: minutes to whole minutes, shares and ratios to 3 decimals. Totals, averages and shares are never computed from already-rounded values.
+- Results describe the user's one active device (see architecture.md, "One active device per user").
 - No tool takes a user id, device id from another user, or SQL.
 
 ### Envelope
@@ -119,7 +120,7 @@ Input:
 Input:
 
 ```json
-{ "start": "2026-11-29", "end": "2026-12-01" }
+{ "start": "2026-11-21", "end": "2026-11-23" }
 ```
 
 `result`:
@@ -127,9 +128,9 @@ Input:
 ```json
 {
   "days": [
-    { "day": "2026-11-29", "minutes": null, "launches": null },
-    { "day": "2026-11-30", "minutes": 0, "launches": 0 },
-    { "day": "2026-12-01", "minutes": 188, "launches": 121 }
+    { "day": "2026-11-21", "minutes": null, "launches": null },
+    { "day": "2026-11-22", "minutes": 0, "launches": 0 },
+    { "day": "2026-11-23", "minutes": 188, "launches": 121 }
   ],
   "average_minutes": 94
 }
@@ -197,7 +198,7 @@ Input:
 ```json
 {
   "apps": [
-    { "package": "com.instagram.android", "label": "Instagram", "is_system": false, "first_day": "2026-12-01", "last_day": "2026-12-09" }
+    { "package": "com.instagram.android", "label": "Instagram", "is_system": false, "first_day": "2026-11-23", "last_day": "2026-12-09" }
   ]
 }
 ```
@@ -218,11 +219,11 @@ Input: `{}`
       "mode": "cloud",
       "last_seen": "2026-12-09T10:02:00+01:00",
       "newest_day": "2026-12-09",
-      "oldest_day": "2026-12-01"
+      "oldest_day": "2026-11-22"
     }
   ],
   "note": "Cloud mode: data is uploaded about every 6 hours, so today's numbers can lag."
 }
 ```
 
-In relay mode `note` says answers come live from the phone and may be slow or unavailable, and `oldest_day` / `newest_day` come from the phone's last answer.
+In relay mode `sync_status` is itself a live round trip to the phone: `oldest_day` and `newest_day` come from that answer and are not stored. If the phone does not answer, the result is `phone_unreachable` with `last_seen` from the device row. `note` says answers come live from the phone and may be slow or unavailable.

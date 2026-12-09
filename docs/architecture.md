@@ -48,9 +48,9 @@ Phone (WhereTimeGoes) ──HTTPS, device token─────┴─────
 | Worker | `usage-sync-mcp` | OAuth resource server around a stateless Streamable HTTP MCP handler (Agents SDK `createMcpHandler`), the 7 tools, `/ingest` (mode 3), `/relay/answer` (mode 2) |
 | Service Binding | `AUTH_SERVER` (mcp → auth) | Token checks without a public round trip |
 | KV namespace | `OAUTH_KV` | OAuth grants and tokens, stored hashed or encrypted by the library |
-| D1 database | `usage-sync` (EU jurisdiction) | `users` (keyed by Google `sub`), `devices`, `app_usage_daily` (mode 3 only) |
-| Durable Object | `RelayWait` | One instance per relay request: holds the open tool call up to 20 s until the phone answers, then forgets it |
-| Cron trigger | daily, on mcp | Mode 3 retention cleanup, expired relay ids, expired OAuth data |
+| D1 database | `usage-sync` (EU jurisdiction) | `users` (keyed by Google `sub`), `devices`; for mode 3 only `apps`, `collected_days`, `app_usage_daily` |
+| Durable Object | `RelayWait` | One instance per relay request: holds the open tool call up to 20 s until the phone answers, then forgets it. Request ids live only here and expire with the object's alarm after 30 s |
+| Cron trigger | daily, on mcp | Mode 3 retention cleanup, expired pairing nonces and OAuth data |
 
 Both Workers use `compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]` and have their own `wrangler.jsonc`. The only OAuth scope is `usage:read`.
 
@@ -58,7 +58,12 @@ Both Workers use `compatibility_flags = ["nodejs_compat", "global_fetch_strictly
 
 - `users(id, google_sub UNIQUE, email, created_at)`
 - `devices(id, user_id, name, mode, token_hash, fcm_token, last_seen_at, revoked_at)`
-- `app_usage_daily(user_id, device_id, day, package, app_label, foreground_ms, launches)`, primary key `(user_id, device_id, day, package)`, mode 3 only.
+- `devices(...)` also holds `timezone` (IANA name, sent by the phone with every upload or relay answer), used for the tools' `timezone` field and for "today" and the current ISO week.
+- `apps(user_id, package, label, is_system)`, primary key `(user_id, package)`, mode 3 only: labels and the system-app flag behind `exclude_system`.
+- `collected_days(user_id, device_id, day, collected_through)`, mode 3 only: one row per day the phone has collected, including days with no use, so the server can tell "no use" (0) from "no data" (`null`).
+- `app_usage_daily(user_id, device_id, day, package, foreground_ms, launches)`, primary key `(user_id, device_id, day, package)`, mode 3 only; rows only for apps with use.
+
+**One active device per user** until Stage 4: pairing a new device revokes the previous one after a confirmation in the app. The tools therefore always answer for exactly one device and one mode. Supporting several devices (summing them, or naming one) is a Stage 4 design change to [tools.md](tools.md).
 
 Schema changes only through `worker/migrations/*.sql` and `wrangler d1 migrations apply`.
 
@@ -84,8 +89,8 @@ Both support OAuth with Dynamic Client Registration or a Client ID Metadata Docu
 
 ### The phone
 
-- **Sign-in (Stage 1b):** Credential Manager with Sign in with Google, requesting only `openid email profile`, with the Web client ID as `setServerClientId` and a random nonce. In mode 1 the ID token is used once and thrown away.
-- **Pairing (modes 2 and 3):** the app POSTs a fresh Google ID token to `/pair`. The auth Worker verifies issuer, audience (the Web client ID), expiry, nonce and `email_verified`, checks the allowlist, finds or creates the user by `sub`, and returns a per-device token. The server keeps only its SHA-256 hash; the phone keeps it wrapped by a Keystore key. Devices can be revoked one by one.
+- **Sign-in (Stage 1b):** Credential Manager with Sign in with Google, requesting only `openid email profile`, with the Web client ID as `setServerClientId`. In mode 1 the app generates the nonce itself; the ID token is used once and thrown away.
+- **Pairing (modes 2 and 3):** the app first gets a single-use nonce from `/pair/nonce` (random, stored in KV for 5 minutes), passes it to Credential Manager, and POSTs the resulting Google ID token to `/pair`. The auth Worker verifies issuer, audience (the Web client ID), expiry and `email_verified`, checks that the token's nonce is one it issued and deletes it (so a captured token can't be replayed), checks the allowlist, finds or creates the user by `sub`, and returns a per-device token. The server keeps only its SHA-256 hash; the phone keeps it wrapped by a Keystore key. Devices can be revoked one by one.
 
 The same Google identity is used in the app and in the AI's browser login, so the AI sees exactly that user's devices and data.
 
@@ -113,7 +118,7 @@ Android may deprioritise silent high-priority pushes, and Samsung puts rarely us
 
 ## Mode 3: cloud
 
-- The phone uploads daily per-app totals for the last 7 days about every 6 hours to `/ingest`; the server upserts them, never shrinking a stored day.
+- About every 6 hours the phone uploads to `/ingest` every collected day since the last day the server acknowledged (at most 400 days per request), plus the last 7 days again because they may have grown. The payload holds per-app daily totals, the collected days, app labels and system flags, and the phone's time zone. The server upserts, never shrinking a stored day.
 - Tools answer from D1 through the data-access module.
 - Retention setting (30 / 90 / 365 days or forever) enforced by the daily cron, and "delete my cloud data now".
 - Leaving mode 3 deletes the user's cloud rows after a confirmation.
@@ -129,9 +134,13 @@ Android may deprioritise silent high-priority pushes, and Samsung puts rarely us
 
 The Keystore key does not require a fresh biometric, because the background collector must write while the phone is locked. The biometric gate protects the screens, not the key. Binding the key to biometrics would mean collecting only while the app is open, and Android keeps only about a week of detailed usage, so days would be lost.
 
+The phone's database mirrors the server's mode 3 tables (`apps`, `collected_days`, `app_usage_daily`, without `user_id` and `device_id`), so both sides can answer the same contract.
+
 Android modules: `:app` (activity, Compose navigation, theme, WorkManager scheduling), `:core:data` (Room, collector, key management), `:core:tools` (the 7 tool queries over the local database, returning the same JSON as the server), `:core:auth` (sign-in, app lock).
 
 ## Stages
+
+Stage numbers are build order; mode numbers are privacy level. Stage 2 builds mode 3 (cloud) and Stage 3 builds mode 2 (relay).
 
 | Stage | Done when |
 |---|---|
