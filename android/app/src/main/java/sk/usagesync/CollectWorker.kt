@@ -1,8 +1,5 @@
 package sk.usagesync
 
-import sk.usagesync.core.data.LocalStore
-import sk.usagesync.core.data.UsageCollector
-
 import android.content.Context
 import android.util.Log
 import androidx.work.Constraints
@@ -11,6 +8,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import sk.usagesync.core.data.LocalStore
+import sk.usagesync.core.data.UsageCollector
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit

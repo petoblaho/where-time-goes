@@ -5,10 +5,10 @@ plugins {
 
 android {
     namespace = "sk.usagesync.core.auth"
-    compileSdk = 37
+    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
-        minSdk = 29
+        minSdk = libs.versions.minSdk.get().toInt()
     }
 
     compileOptions {

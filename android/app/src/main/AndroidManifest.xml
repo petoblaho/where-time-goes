@@ -2,8 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Local-only mode: deliberately no INTERNET permission. -->
-    <!-- PACKAGE_USAGE_STATS and QUERY_ALL_PACKAGES are declared by :core:data, which uses them. -->
+    <!-- Local-only mode: no INTERNET permission, even if a library asks for it (removed until Stage 2). -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
+    <!-- MainActivity finds the launcher apps to leave them out of totals. -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- PACKAGE_USAGE_STATS is declared by :core:data, which reads the usage events. -->
 
     <application
         android:allowBackup="false"

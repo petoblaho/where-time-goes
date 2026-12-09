@@ -13,7 +13,8 @@
 
 ## Code
 
-- `android/`: Kotlin app, package `sk.usagesync`. `minSdk 29`, `targetSdk 35`, `compileSdk 37`. Only dependency today is WorkManager.
+- `android/`: Kotlin app, package `sk.usagesync`. SDK levels and all versions live in `gradle/libs.versions.toml` (`minSdk 29`, `targetSdk 35`, `compileSdk 37`). Only dependency today is WorkManager.
+- Modules: `:app` (`MainActivity`, `CollectWorker` scheduling), `:core:data` (`LocalStore`, `UsageCollector`, package `sk.usagesync.core.data`; declares `PACKAGE_USAGE_STATS`), `:core:tools` (tool queries, stub), `:core:auth` (sign-in and app lock, stub). The app manifest removes `INTERNET` with `tools:node="remove"` so no library can add it before Stage 2.
 - Stage 1 (current): local only. `CollectWorker` copies usage events into a local SQLite DB (`LocalStore`) every ~6 h. The APK has no `INTERNET` permission; keep it that way until Stage 2.
 - A stored day never shrinks: Android drops detailed events after ~7 to 10 days, so the DB is the long-term record.
 - Toolchain: AGP 9.5.3 (built-in Kotlin), Gradle 9.9.3 wrapper. On the Mac build with Android Studio's JDK: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew assembleDebug`.

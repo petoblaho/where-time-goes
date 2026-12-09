@@ -1,9 +1,5 @@
 package sk.usagesync
 
-import sk.usagesync.core.data.AppDay
-import sk.usagesync.core.data.LocalStore
-import sk.usagesync.core.data.UsageCollector
-
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Typeface
@@ -14,6 +10,9 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import sk.usagesync.core.data.AppDay
+import sk.usagesync.core.data.LocalStore
+import sk.usagesync.core.data.UsageCollector
 import java.text.DateFormat
 import java.time.LocalDate
 import java.time.ZoneId

@@ -2,6 +2,11 @@
 # Dependabot updates this file.
 
 [versions]
+# Android SDK levels, read by every module.
+compileSdk = "37"
+minSdk = "29"
+targetSdk = "35"
+
 agp = "9.5.3"
 work = "2.10.0"
 
