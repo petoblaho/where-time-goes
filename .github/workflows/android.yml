@@ -12,7 +12,8 @@ permissions:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  # Cancel superseded PR runs only; every commit on main gets its own result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android:
@@ -27,7 +28,8 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "21"
+          # Same major version as Android Studio's bundled JBR on the dev Mac.
+          java-version: "25"
 
       # Also validates the Gradle wrapper checksum.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
@@ -35,17 +37,20 @@ jobs:
       - name: Install Android SDK platform
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
+            "platforms;android-37.0" "build-tools;36.0.0" | grep -v "^\[" || true
+          test -d "$ANDROID_HOME/platforms/android-37.0"
 
       - name: Lint, unit tests, debug build
-        run: ./gradlew --no-daemon lint testDebugUnitTest assembleDebug
+        run: ./gradlew --no-daemon --continue lint testDebugUnitTest assembleDebug
 
-      - name: Upload lint report
+      - name: Upload lint and test reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lint-report
-          path: android/app/build/reports/lint-results-debug.html
+          name: reports
+          path: |
+            android/**/build/reports/lint-results-debug.html
+            android/**/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
 
       - name: Upload debug APK

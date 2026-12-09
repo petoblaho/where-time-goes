@@ -7,16 +7,20 @@ name: claude-review
 # forks get no secrets, and the job is skipped for them.
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+    # Reviews when a PR is opened ready or marked ready, not on every push:
+    # the review is a pass over the finished change, and this avoids repeated
+    # comments. Re-run it from the Actions tab after larger fixes.
+    types: [opened, ready_for_review, reopened]
 
 concurrency:
   group: claude-review-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   review:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
