@@ -1,0 +1,30 @@
+# Android / Gradle
+.gradle/
+.kotlin/
+build/
+**/local.properties
+*.iml
+.idea/
+captures/
+*.apk
+*.aab
+
+# Signing keys and service configs: never committed
+*.jks
+*.keystore
+*.p12
+google-services.json
+
+# Local secrets (Workers, scripts)
+.dev.vars
+.env
+.env.*
+!.env.example
+!.dev.vars.example
+
+# Node (worker/, from Stage 2)
+node_modules/
+.wrangler/
+
+# OS
+.DS_Store

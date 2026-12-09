@@ -1,0 +1,28 @@
+name: Accuracy report
+description: Compare the app's numbers with Digital Wellbeing for one day
+labels: ["type:bug", "area:android"]
+body:
+  - type: input
+    id: day
+    attributes:
+      label: Day
+      placeholder: "YYYY-MM-DD"
+    validations:
+      required: true
+  - type: textarea
+    id: table
+    attributes:
+      label: App vs Digital Wellbeing
+      description: Top apps for the day, in minutes.
+      value: |
+        | App | App (min) | Digital Wellbeing (min) | Diff |
+        |---|---|---|---|
+        |  |  |  |  |
+        | **Total** |  |  |  |
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything unusual that day (split screen, picture-in-picture, phone restarted, ...).

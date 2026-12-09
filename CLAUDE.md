@@ -1,0 +1,21 @@
+# usage-sync: notes for Claude Code
+
+`README.md` covers what the app does; `CONTRIBUTING.md` is the development process and is binding for agents too.
+
+## Process (short form of CONTRIBUTING.md)
+
+- Every change after the initial commit goes through a pull request: one issue, one branch, one PR.
+- Branch: `<type>/<issue>-<slug>`, e.g. `feat/4-room-sqlcipher`. Types: `feat`, `fix`, `refactor`, `chore`, `ci`, `docs`, `test`.
+- PR title in Conventional Commits form (`feat(android): ...`); it becomes the squash commit message.
+- Before asking for review, run the `code-review` skill on the PR diff, post its findings as a PR comment, then fix each one or answer it with a reason.
+- Never merge your own PR and never use the ruleset bypass. Peter merges.
+- Commit trailer: `Co-Authored-By: Claude <noreply@anthropic.com>`. No model names in commits or PRs.
+
+## Code
+
+- `android/`: Kotlin app, package `sk.usagesync`. `minSdk 29`, `targetSdk 35`, `compileSdk 37`. Only dependency today is WorkManager.
+- Stage 1 (current): local only. `CollectWorker` copies usage events into a local SQLite DB (`LocalStore`) every ~6 h. The APK has no `INTERNET` permission; keep it that way until Stage 2.
+- A stored day never shrinks: Android drops detailed events after ~7 to 10 days, so the DB is the long-term record.
+- Toolchain: AGP 9.5.3 (built-in Kotlin), Gradle 9.9.3 wrapper. On the Mac build with Android Studio's JDK: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew assembleDebug`.
+- Battery: no foreground services, alarms or wakelocks.
+- Secrets: never committed. `local.properties`, `.dev.vars`, `.env*`, keystores and `google-services.json` are git-ignored; each has an `.example` file where needed.
