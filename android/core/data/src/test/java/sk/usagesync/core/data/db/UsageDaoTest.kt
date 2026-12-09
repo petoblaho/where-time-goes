@@ -99,6 +99,34 @@ class UsageDaoTest {
     }
 
     @Test
+    fun `an uninstalled app's package-name fallback doesn't replace its real label`() = runTest {
+        dao.saveDay("2026-12-07", listOf(usage("2026-12-07", "com.whatsapp", 1_000)), listOf(app("com.whatsapp", "WhatsApp")), true, 1)
+
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "com.whatsapp", 1_000)), listOf(app("com.whatsapp", "com.whatsapp")), false, 2)
+
+        assertEquals("WhatsApp", dao.appsForDay("2026-12-07").single().label)
+    }
+
+    @Test
+    fun `a renamed app gets its new label`() = runTest {
+        dao.saveDay("2026-12-07", listOf(usage("2026-12-07", "a", 1_000)), listOf(app("a", "Old")), true, 1)
+
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 1_000)), listOf(app("a", "New")), false, 2)
+
+        assertEquals("New", dao.appsForDay("2026-12-07").single().label)
+    }
+
+    @Test
+    fun `negative values are rejected`() = runTest {
+        val result = runCatching {
+            dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", -1)), listOf(app("a")), true, 1)
+        }
+
+        assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+        assertNull(dao.storedTotal("2026-12-08"))
+    }
+
+    @Test
     fun `daily totals work with nothing excluded`() = runTest {
         dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 3_000)), listOf(app("a")), true, 1)
 

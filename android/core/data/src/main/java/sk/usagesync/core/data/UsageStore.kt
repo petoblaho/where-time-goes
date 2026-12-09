@@ -67,14 +67,39 @@ class UsageStore(private val db: UsageDatabase) {
                 instance ?: open(context.applicationContext).also { instance = it }
             }
 
-        private fun open(context: Context): UsageStore {
-            System.loadLibrary("sqlcipher")
-            val keys = KeyManager(File(context.noBackupFilesDir, KEY_FILE), KeystoreCipher(KEY_ALIAS))
-            val driver = SQLCipherDriver(KeyManager.sqlcipherRawKey(keys.passphrase()), null, null)
-            val db = Room.databaseBuilder<UsageDatabase>(context, context.getDatabasePath(DB_NAME).absolutePath)
-                .setDriver(driver)
+        /**
+         * Opens the database. Throws [DatabaseKeyException] when the key can't be loaded:
+         * that doesn't fix itself on a retry, and callers should show it, not crash.
+         */
+        internal fun open(
+            context: Context,
+            dbName: String = DB_NAME,
+            keyFileName: String = KEY_FILE,
+            keyAlias: String = KEY_ALIAS,
+        ): UsageStore {
+            val dbFile = context.getDatabasePath(dbName)
+            val keyFile = File(context.noBackupFilesDir, keyFileName)
+            if (dbFile.exists() && !keyFile.exists()) {
+                // A new key would make the existing database unreadable for good.
+                throw DatabaseKeyException("The database exists but its key file is missing", null)
+            }
+            val rawKey = try {
+                System.loadLibrary("sqlcipher")
+                val secret = KeyManager(keyFile, KeystoreCipher(keyAlias)).passphrase()
+                KeyManager.sqlcipherRawKey(secret).also { secret.fill(0) }
+            } catch (e: Exception) {
+                throw DatabaseKeyException("Could not load the database key", e)
+            } catch (e: UnsatisfiedLinkError) {
+                throw DatabaseKeyException("Could not load SQLCipher", e)
+            }
+            // The driver keeps its own reference to rawKey: it needs it for every new connection.
+            val db = Room.databaseBuilder<UsageDatabase>(context, dbFile.absolutePath)
+                .setDriver(SQLCipherDriver(rawKey, null, null))
                 .build()
             return UsageStore(db)
         }
     }
+
+    /** Closes the database. Only for tests; the app keeps its one instance open. */
+    internal fun close() = db.close()
 }

@@ -4,6 +4,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import java.io.File
+import java.io.FileOutputStream
+import java.security.ProviderException
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -37,7 +39,12 @@ class KeyManager(
 
         val secret = ByteArray(PASSPHRASE_BYTES).also(random::nextBytes)
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeBytes(cipher.encrypt(secret))
+        // fsync before the rename: the database is created right after this, and a key
+        // file lost to a power cut would make that database unreadable for good.
+        FileOutputStream(tmp).use { out ->
+            out.write(cipher.encrypt(secret))
+            out.fd.sync()
+        }
         check(tmp.renameTo(file)) { "Could not store the database key" }
         return secret
     }
@@ -50,8 +57,20 @@ class KeyManager(
          * AES key directly, skipping the password key derivation (slow, and pointless for
          * a key that is already random).
          */
-        fun sqlcipherRawKey(secret: ByteArray): ByteArray =
-            ("x'" + secret.joinToString("") { "%02x".format(it) } + "'").toByteArray(Charsets.US_ASCII)
+        fun sqlcipherRawKey(secret: ByteArray): ByteArray {
+            // Built byte by byte, without an intermediate String, so the caller can wipe it.
+            val out = ByteArray(secret.size * 2 + 3)
+            out[0] = 'x'.code.toByte()
+            out[1] = '\''.code.toByte()
+            secret.forEachIndexed { i, b ->
+                out[2 + 2 * i] = HEX[(b.toInt() shr 4) and 0xF]
+                out[3 + 2 * i] = HEX[b.toInt() and 0xF]
+            }
+            out[out.size - 1] = '\''.code.toByte()
+            return out
+        }
+
+        private val HEX = "0123456789abcdef".toByteArray(Charsets.US_ASCII)
     }
 }
 
@@ -82,9 +101,13 @@ class KeystoreCipher(private val alias: String) : SecretCipher {
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (ks.getKey(alias, null) as? SecretKey)?.let { return it }
+        // Some StrongBox implementations reject a spec with a generic ProviderException
+        // instead of StrongBoxUnavailableException; the TEE key is the fallback either way.
         return try {
             generate(strongBox = true)
         } catch (_: StrongBoxUnavailableException) {
+            generate(strongBox = false)
+        } catch (_: ProviderException) {
             generate(strongBox = false)
         }
     }

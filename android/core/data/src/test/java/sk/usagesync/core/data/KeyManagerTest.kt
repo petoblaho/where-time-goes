@@ -60,6 +60,7 @@ class KeyManagerTest {
         val key = KeyManager.sqlcipherRawKey(byteArrayOf(0x00, 0x0f, 0xff.toByte()))
 
         assertEquals("x'000fff'", String(key, Charsets.US_ASCII))
+        assertEquals("x'a5'", String(KeyManager.sqlcipherRawKey(byteArrayOf(0xa5.toByte())), Charsets.US_ASCII))
         assertTrue(KeyManager.sqlcipherRawKey(ByteArray(32)).size == 2 + 64 + 1)
     }
 }

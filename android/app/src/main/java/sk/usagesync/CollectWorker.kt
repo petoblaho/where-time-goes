@@ -8,8 +8,12 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.data.UsageCollector
 import sk.usagesync.core.data.UsageStore
 import java.time.LocalDate
@@ -30,6 +34,11 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         try {
             collectNow(applicationContext)
             Result.success()
+        } catch (e: CancellationException) {
+            throw e // WorkManager stopped us (constraints, quota): not a failure.
+        } catch (e: DatabaseKeyException) {
+            Log.e(TAG, "Database key unavailable; not retrying", e)
+            Result.failure()
         } catch (e: Exception) {
             Log.w(TAG, "Collection failed", e)
             Result.retry()
@@ -54,9 +63,12 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         /**
          * Collects every day of the last [BACKFILL_DAYS] that isn't stored as complete yet:
          * on first run that backfills what Android still has, later it's usually just today
-         * and yesterday. Runs one collection at a time. Returns the days written.
+         * and yesterday. Runs one collection at a time, on the IO dispatcher (binder calls,
+         * Keystore, disk). Returns the days written.
          */
-        suspend fun collectNow(context: Context): Int = lock.withLock {
+        suspend fun collectNow(context: Context): Int = withContext(Dispatchers.IO) { collectLocked(context) }
+
+        private suspend fun collectLocked(context: Context): Int = lock.withLock {
             if (!UsageCollector.hasUsageAccess(context)) return 0
             val store = UsageStore.get(context)
             val zone = ZoneId.systemDefault()

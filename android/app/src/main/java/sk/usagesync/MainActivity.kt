@@ -105,7 +105,7 @@ class MainActivity : Activity() {
     }
 
     private fun collectAndShow() {
-        io.execute {
+        runIo {
             runBlocking { CollectWorker.collectNow(this@MainActivity) }
             runOnUiThread { show() }
         }
@@ -115,7 +115,7 @@ class MainActivity : Activity() {
         val today = LocalDate.now()
         if (day > today) day = today
         val selected = day
-        io.execute {
+        runIo {
             val store = UsageStore.get(this)
             val (apps, week, last) = runBlocking {
                 Triple(
@@ -126,6 +126,26 @@ class MainActivity : Activity() {
             }
             runOnUiThread { render(selected, today, apps, week, last) }
         }
+    }
+
+    /**
+     * Runs [block] on the IO thread unless the activity is gone. A failure (for example a
+     * database key that can't be loaded) is shown instead of crashing the app.
+     */
+    private fun runIo(block: () -> Unit) {
+        if (isDestroyed || io.isShutdown) return
+        io.execute {
+            try {
+                block()
+            } catch (t: Throwable) {
+                runOnUiThread { showError(t) }
+            }
+        }
+    }
+
+    private fun showError(t: Throwable) {
+        if (isFinishing || isDestroyed) return
+        status.text = "Can't read the usage database: ${t.message ?: t.javaClass.simpleName}"
     }
 
     private fun render(

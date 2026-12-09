@@ -58,8 +58,21 @@ abstract class UsageDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     protected abstract suspend fun insertUsage(rows: List<AppUsageDailyEntity>)
 
-    @Upsert
-    protected abstract suspend fun upsertApps(apps: List<AppEntity>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertAppsIfMissing(apps: List<AppEntity>)
+
+    @Query("UPDATE apps SET label = :label WHERE package = :pkg")
+    protected abstract suspend fun updateLabel(pkg: String, label: String)
+
+    /**
+     * Adds new apps and refreshes labels, but never overwrites `is_system` (set elsewhere)
+     * and never replaces a real label with the package-name fallback that an uninstalled
+     * app gets.
+     */
+    private suspend fun saveApps(apps: List<AppEntity>) {
+        insertAppsIfMissing(apps)
+        apps.filter { it.label != it.pkg }.forEach { updateLabel(it.pkg, it.label) }
+    }
 
     @Upsert
     protected abstract suspend fun upsertCollectedDay(day: CollectedDayEntity)
@@ -78,11 +91,14 @@ abstract class UsageDao {
         complete: Boolean,
         collectedAt: Long,
     ): Boolean {
+        require(rows.all { it.day == day && it.foregroundMs >= 0 && it.launches >= 0 }) {
+            "Invalid usage rows for $day"
+        }
         val newTotal = rows.sumOf { it.foregroundMs }
         val oldTotal = storedTotal(day)
         if (oldTotal != null && newTotal < oldTotal) return false
 
-        upsertApps(apps)
+        saveApps(apps)
         deleteDay(day)
         insertUsage(rows)
         upsertCollectedDay(CollectedDayEntity(day, newTotal, complete, collectedAt))
