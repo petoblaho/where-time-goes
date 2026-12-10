@@ -28,6 +28,29 @@ data class RankedApp(
 data class TopApps(val totalMs: Long, val totalLaunches: Int, val apps: List<RankedApp>)
 
 /**
+ * One day of `daily_totals`. Null time and launches mean the day has no data at all; [partial]
+ * marks a day still being collected (today).
+ */
+data class DayTotal(val day: LocalDate, val foregroundMs: Long?, val launches: Int?, val partial: Boolean = false)
+
+/** `daily_totals`: every day of the range, and the average over the complete days with data. */
+data class DailyTotals(val days: List<DayTotal>, val averageMs: Double?)
+
+data class AppDayPoint(val day: LocalDate, val foregroundMs: Long, val launches: Int)
+
+data class AppUsage(
+    val pkg: String,
+    val label: String,
+    /** Days with use only, oldest first. */
+    val days: List<AppDayPoint>,
+    val totalMs: Long,
+    val totalLaunches: Int,
+)
+
+/** `usage_by_app`: per-app daily use, most total time first. */
+data class UsageByApp(val apps: List<AppUsage>)
+
+/**
  * The read-only tools of docs/tools.md over the phone's own database. Numbers stay in
  * milliseconds here; rounding to minutes and 3-decimal shares happens only on output.
  */
@@ -60,12 +83,66 @@ class UsageTools(private val reader: UsageReader) {
         return ToolResult.Ok(TopApps(totalMs, apps.sumOf { it.launches }, ranked))
     }
 
+    /** `daily_totals`: total time and launches for every day in [start]..[end]. */
+    suspend fun dailyTotals(start: LocalDate, end: LocalDate, excludeSystem: Boolean = true): ToolResult<DailyTotals> {
+        checkRange(start, end)?.let { return it }
+        val collected = reader.collectedDays(start, end)
+        val byDay = reader.appDays(start, end)
+            .filter { !(excludeSystem && it.isSystem) }
+            .groupBy { it.day }
+        val days = generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.map { day ->
+            val rows = byDay[day].orEmpty()
+            val complete = collected[day]
+            if (complete != null || rows.isNotEmpty()) {
+                DayTotal(day, rows.sumOf { it.foregroundMs }, rows.sumOf { it.launches }, partial = complete != true)
+            } else {
+                DayTotal(day, null, null)
+            }
+        }.toList()
+        // A partial day would pull the average down, most of all early in the morning.
+        val withData = days.filter { !it.partial }.mapNotNull { it.foregroundMs }
+        val average = if (withData.isEmpty()) null else withData.sum().toDouble() / withData.size
+        return ToolResult.Ok(DailyTotals(days, average))
+    }
+
+    /**
+     * `usage_by_app`: daily use per app in [start]..[end]. [app] matches a label substring or
+     * an exact package, case-insensitively; every match is listed. Without [app], every app.
+     */
+    suspend fun usageByApp(
+        start: LocalDate,
+        end: LocalDate,
+        app: String? = null,
+        excludeSystem: Boolean = true,
+    ): ToolResult<UsageByApp> {
+        checkRange(start, end)?.let { return it }
+        val query = app?.trim()?.takeIf { it.isNotEmpty() }
+        val apps = reader.appDays(start, end)
+            .filter { !(excludeSystem && it.isSystem) && it.foregroundMs > 0 }
+            .filter { query == null || matches(it.pkg, it.label, query) }
+            .groupBy { it.pkg }
+            .map { (pkg, rows) ->
+                AppUsage(
+                    pkg = pkg,
+                    label = rows.last().label,
+                    days = rows.sortedBy { it.day }.map { AppDayPoint(it.day, it.foregroundMs, it.launches) },
+                    totalMs = rows.sumOf { it.foregroundMs },
+                    totalLaunches = rows.sumOf { it.launches },
+                )
+            }
+            .sortedWith(compareByDescending<AppUsage> { it.totalMs }.thenBy { it.pkg })
+        return ToolResult.Ok(UsageByApp(apps))
+    }
+
     /**
      * When the newest collection that wrote a day ran (epoch ms). A collection reads events
      * up to the moment it runs, so this is also the newest event it could see: the envelope's
      * `data_through`.
      */
     suspend fun dataThrough(): Long? = reader.lastCollectedAtOrNull()
+
+    private fun matches(pkg: String, label: String, query: String): Boolean =
+        pkg.equals(query, ignoreCase = true) || label.contains(query, ignoreCase = true)
 
     private fun checkRange(start: LocalDate, end: LocalDate): ToolResult.InvalidInput? = when {
         end < start -> ToolResult.InvalidInput("end ($end) is before start ($start)")

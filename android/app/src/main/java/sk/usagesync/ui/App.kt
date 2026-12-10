@@ -1,5 +1,6 @@
 package sk.usagesync.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +50,7 @@ fun UsageSyncApp(
     hasUsageAccess: () -> Boolean,
     openUsageAccessSettings: () -> Unit,
     collectNow: suspend () -> Int,
-    loader: DayLoader,
+    source: UsageSource,
     today: () -> LocalDate = { LocalDate.now() },
 ) {
     var access by remember { mutableStateOf(hasUsageAccess()) }
@@ -75,19 +77,28 @@ fun UsageSyncApp(
         onPauseOrDispose { }
     }
 
-    if (access) MainShell(loader, dataVersion, status, collect, today) else OnboardingScreen(onOpenSettings = openUsageAccessSettings)
+    if (access) MainShell(source, dataVersion, status, collect, today) else OnboardingScreen(onOpenSettings = openUsageAccessSettings)
 }
 
 @Composable
-fun MainShell(loader: DayLoader, dataVersion: Int, status: String?, onCollect: () -> Unit, today: () -> LocalDate) {
+fun MainShell(source: UsageSource, dataVersion: Int, status: String?, onCollect: () -> Unit, today: () -> LocalDate) {
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
+    // The app whose detail is open, on top of the current tab, and the last day it covers
+    // (the day the user was looking at). Back closes it.
+    var openApp by rememberSaveable { mutableStateOf<String?>(null) }
+    var openEnd by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    val open: (String, LocalDate) -> Unit = { pkg, end -> openApp = pkg; openEnd = end }
+    BackHandler(enabled = openApp != null) { openApp = null }
+    // Keeps each tab's saved state (selected day, filter, period, scroll) while the detail
+    // or another tab is shown.
+    val tabState = rememberSaveableStateHolder()
     Scaffold(
         bottomBar = {
             NavigationBar {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = t == tab,
-                        onClick = { tab = t },
+                        onClick = { tab = t; openApp = null },
                         icon = { Icon(t.icon(), contentDescription = null) },
                         label = { Text(t.label) },
                     )
@@ -96,10 +107,15 @@ fun MainShell(loader: DayLoader, dataVersion: Int, status: String?, onCollect: (
         },
     ) { padding ->
         val modifier = Modifier.padding(padding).fillMaxSize()
-        when (tab) {
-            Tab.Today -> TodayScreen(loader, dataVersion, status, onCollect, today, modifier)
-            Tab.Trends -> Placeholder("Trends", "Daily totals and trends come in a later update.", modifier)
-            Tab.Settings -> Placeholder("Settings", "Settings come in a later update.", modifier)
+        val detail = openApp
+        if (detail != null) {
+            AppDetailScreen(detail, openEnd ?: today(), source, dataVersion, onBack = { openApp = null }, today, modifier)
+        } else tabState.SaveableStateProvider(tab.name) {
+            when (tab) {
+                Tab.Today -> TodayScreen(source, dataVersion, status, onCollect, today, onOpenApp = open, modifier)
+                Tab.Trends -> TrendsScreen(source, dataVersion, today, onOpenApp = { open(it, today()) }, modifier)
+                Tab.Settings -> Placeholder("Settings", "Settings come in a later update.", modifier)
+            }
         }
     }
 }

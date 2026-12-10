@@ -8,6 +8,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -16,6 +19,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import sk.usagesync.core.data.DatabaseKeyException
+import sk.usagesync.core.tools.DailyTotals
+import sk.usagesync.core.tools.DayTotal
 import sk.usagesync.core.tools.RankedApp
 import sk.usagesync.core.tools.TopApps
 import sk.usagesync.ui.theme.UsageSyncTheme
@@ -31,12 +36,27 @@ class UsageSyncAppTest {
     private val today = LocalDate.of(2026, 12, 10)
     private val min = 60_000L
 
-    /** Records every load; answers with [answer] (an exception is thrown). */
-    private class FakeLoader(var answer: (LocalDate, Boolean) -> DayUsage) : DayLoader {
+    /** Records every day load; answers with [answer] (an exception is thrown). */
+    private inner class FakeLoader(var answer: (LocalDate, Boolean) -> DayUsage) : UsageSource {
         val calls = mutableListOf<Pair<LocalDate, Boolean>>()
-        override suspend fun load(day: LocalDate, includeSystem: Boolean): DayUsage {
+        val trendCalls = mutableListOf<Pair<LocalDate, Int>>()
+        val appCalls = mutableListOf<String>()
+        val appEnds = mutableListOf<LocalDate>()
+        override suspend fun day(day: LocalDate, includeSystem: Boolean): DayUsage {
             calls += day to includeSystem
             return answer(day, includeSystem)
+        }
+        override suspend fun trend(end: LocalDate, days: Int): Trend {
+            trendCalls += end to days
+            val range = (0 until days).map { end.minusDays(days - 1L - it) }
+            val totals = DailyTotals(range.map { DayTotal(it, if (it == end) 100 * min else null, if (it == end) 12 else null) }, 100.0 * min)
+            return Trend(range, totals, sampleDay.apps)
+        }
+        override suspend fun appHistory(pkg: String, end: LocalDate, days: Int): AppHistory {
+            appCalls += pkg
+            appEnds += end
+            val range = (0 until days).map { end.minusDays(days - 1L - it) }
+            return AppHistory(pkg, "YouTube", range, range.map { 2 * min }, 60 * min, 7, 2.0 * min)
         }
     }
 
@@ -59,7 +79,7 @@ class UsageSyncAppTest {
         access: Boolean,
         onOpen: () -> Unit = {},
         collect: suspend () -> Int = { awaitCancellation() },
-        loader: DayLoader = FakeLoader { _, _ -> sampleDay },
+        loader: UsageSource = FakeLoader { _, _ -> sampleDay },
     ) {
         compose.setContent {
             UsageSyncTheme {
@@ -67,7 +87,7 @@ class UsageSyncAppTest {
                     hasUsageAccess = { access },
                     openUsageAccessSettings = onOpen,
                     collectNow = collect,
-                    loader = loader,
+                    source = loader,
                     today = { now },
                 )
             }
@@ -212,7 +232,7 @@ class UsageSyncAppTest {
         setApp(access = true)
 
         compose.onNodeWithText("Trends").performClick()
-        compose.onNodeWithText("Daily totals and trends", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("7 days").assertIsDisplayed()
 
         compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Settings come in a later update.").assertIsDisplayed()
@@ -227,5 +247,78 @@ class UsageSyncAppTest {
         compose.onAllNodesWithText("Today").onFirst().performClick()
 
         compose.onNodeWithText("Collection failed: binder died").assertIsDisplayed()
+    }
+
+    @Test
+    fun `trends show the average and switch between 7 and 30 days`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        compose.onNodeWithText("Trends").performClick()
+
+        compose.onNodeWithText("1 h 40 min a day").assertIsDisplayed()
+        compose.onNodeWithText("30 days").performClick()
+        compose.waitForIdle()
+
+        assertEquals(today to 30, loader.trendCalls.last())
+    }
+
+    @Test
+    fun `tapping an app opens its detail, and back returns`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+
+        compose.onNodeWithText("YouTube").performClick()
+        compose.onNodeWithText(": 1 h, 7 launches", substring = true).assertIsDisplayed()
+        assertEquals("com.google.android.youtube", loader.appCalls.last())
+
+        compose.onNodeWithText("◀ Back").performClick()
+        compose.onNodeWithText("8 launches · 25 %").assertIsDisplayed()
+    }
+
+    @Test
+    fun `apps in trends open their detail too`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        compose.onNodeWithText("Trends").performClick()
+
+        compose.onNodeWithText("Top apps").assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("YouTube"))
+        compose.onNodeWithText("YouTube").performClick()
+
+        compose.onNodeWithText("◀ Back").assertIsDisplayed()
+        assertEquals("com.google.android.youtube", loader.appCalls.last())
+    }
+
+    @Test
+    fun `back from a detail keeps the day and filter, and the detail ends on that day`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        compose.onNodeWithContentDescription("Previous day").performClick()
+        compose.onNodeWithText("Include system apps").performClick()
+
+        compose.onNodeWithText("YouTube").performClick()
+        compose.onNodeWithText("◀ Back").assertIsDisplayed()
+        assertEquals(today.minusDays(1), loader.appEnds.last())
+        compose.onNodeWithText("◀ Back").performClick()
+
+        compose.onNodeWithText("Yesterday").assertIsDisplayed()
+        compose.waitForIdle()
+        assertEquals(today.minusDays(1) to true, loader.calls.last())
+    }
+
+    @Test
+    fun `trends keep the chosen period across a detail`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        compose.onNodeWithText("Trends").performClick()
+        compose.onNodeWithText("30 days").performClick()
+        compose.waitForIdle()
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("YouTube"))
+        compose.onNodeWithText("YouTube").performClick()
+        compose.onNodeWithText("◀ Back").performClick()
+        compose.waitForIdle()
+
+        assertEquals(30, loader.trendCalls.last().second)
     }
 }

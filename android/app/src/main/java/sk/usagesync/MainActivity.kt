@@ -14,8 +14,10 @@ import sk.usagesync.core.data.UsageCollector
 import sk.usagesync.core.data.UsageStore
 import sk.usagesync.core.tools.ToolResult
 import sk.usagesync.core.tools.UsageTools
-import sk.usagesync.ui.DayLoader
 import sk.usagesync.ui.DayUsage
+import sk.usagesync.ui.Trend
+import sk.usagesync.ui.UsageSource
+import sk.usagesync.ui.appHistory
 import java.time.LocalDate
 import sk.usagesync.ui.UsageSyncApp
 import sk.usagesync.ui.theme.UsageSyncTheme
@@ -33,7 +35,7 @@ class MainActivity : ComponentActivity() {
                     hasUsageAccess = { UsageCollector.hasUsageAccess(this) },
                     openUsageAccessSettings = ::openUsageAccessSettings,
                     collectNow = { CollectWorker.collectNow(applicationContext) },
-                    loader = DayLoader(::loadDay),
+                    source = Source(),
                 )
             }
         }
@@ -43,11 +45,31 @@ class MainActivity : ComponentActivity() {
     // A lost key (DatabaseKeyException) stays lost; the Today screen says so without a retry.
     private val tools by lazy { UsageTools(UsageStore.get(applicationContext)) }
 
-    /** Opening the database touches the Keystore and disk, so it runs on IO. */
-    private suspend fun loadDay(day: LocalDate, includeSystem: Boolean): DayUsage = withContext(Dispatchers.IO) {
-        when (val r = tools.allApps(day, day, excludeSystem = !includeSystem)) {
-            is ToolResult.Ok -> DayUsage(r.value, tools.dataThrough())
-            is ToolResult.InvalidInput -> error(r.message)
+    /** The screens' queries; opening the database touches the Keystore and disk, so all run on IO. */
+    private inner class Source : UsageSource {
+        override suspend fun day(day: LocalDate, includeSystem: Boolean) = io {
+            DayUsage(tools.allApps(day, day, excludeSystem = !includeSystem).get(), tools.dataThrough())
+        }
+
+        override suspend fun trend(end: LocalDate, days: Int) = io {
+            val start = end.minusDays(days - 1L)
+            val totals = tools.dailyTotals(start, end).get()
+            Trend(totals.days.map { it.day }, totals, tools.topApps(start, end).get())
+        }
+
+        override suspend fun appHistory(pkg: String, end: LocalDate, days: Int) = io {
+            val start = end.minusDays(days - 1L)
+            // Include system apps: the user opened this app on purpose.
+            val totals = tools.dailyTotals(start, end, excludeSystem = false).get()
+            val usage = tools.usageByApp(start, end, app = pkg, excludeSystem = false).get().apps.find { it.pkg == pkg }
+            appHistory(pkg, totals, usage)
+        }
+
+        private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+
+        private fun <T> ToolResult<T>.get(): T = when (this) {
+            is ToolResult.Ok -> value
+            is ToolResult.InvalidInput -> error(message)
         }
     }
 

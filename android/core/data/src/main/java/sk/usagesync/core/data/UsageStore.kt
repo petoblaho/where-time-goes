@@ -47,6 +47,14 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
         dao.appTotals(from.toString(), to.toString())
             .map { AppTotal(it.pkg, it.label, it.isSystem, it.foregroundMs, it.launches) }
 
+    override suspend fun appDays(from: LocalDate, to: LocalDate): List<AppDayUsage> =
+        dao.appDaysBetween(from.toString(), to.toString()).map {
+            AppDayUsage(LocalDate.parse(it.day), it.pkg, it.label, it.isSystem, it.foregroundMs, it.launches)
+        }
+
+    override suspend fun collectedDays(from: LocalDate, to: LocalDate): Map<LocalDate, Boolean> =
+        dao.collectedDaysBetween(from.toString(), to.toString()).associate { LocalDate.parse(it.day) to it.complete }
+
     override suspend fun lastCollectedAtOrNull(): Long? = dao.lastCollectedAt()
 
     /** Per-day totals for [from]..[to], leaving out [excluded] packages (e.g. the launcher). */
