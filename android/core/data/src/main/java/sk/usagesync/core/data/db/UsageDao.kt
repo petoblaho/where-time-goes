@@ -7,13 +7,14 @@ import androidx.room3.Query
 import androidx.room3.Transaction
 import androidx.room3.Upsert
 
-/** One app's use on one day, joined with its label. */
+/** One app's use on one day, joined with its label and system flag. */
 data class AppDayRow(
     val day: String,
     val pkg: String,
     val label: String,
     val foregroundMs: Long,
     val launches: Int,
+    val isSystem: Boolean,
 )
 
 /** Totals for one day. */
@@ -37,7 +38,8 @@ abstract class UsageDao {
 
     @Query(
         """SELECT u.day AS day, u.package AS pkg, COALESCE(a.label, u.package) AS label,
-                  u.foreground_ms AS foregroundMs, u.launches AS launches
+                  u.foreground_ms AS foregroundMs, u.launches AS launches,
+                  COALESCE(a.is_system, 0) AS isSystem
            FROM app_usage_daily u LEFT JOIN apps a ON a.package = u.package
            WHERE u.day = :day
            ORDER BY u.foreground_ms DESC"""
@@ -61,17 +63,17 @@ abstract class UsageDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun insertAppsIfMissing(apps: List<AppEntity>)
 
-    @Query("UPDATE apps SET label = :label WHERE package = :pkg")
-    protected abstract suspend fun updateLabel(pkg: String, label: String)
+    @Query("UPDATE apps SET label = :label, is_system = :isSystem WHERE package = :pkg")
+    protected abstract suspend fun updateApp(pkg: String, label: String, isSystem: Boolean)
 
     /**
-     * Adds new apps and refreshes labels, but never overwrites `is_system` (set elsewhere)
-     * and never replaces a real label with the package-name fallback that an uninstalled
-     * app gets.
+     * Adds new apps and refreshes label and `is_system` of known ones, but only from an app
+     * that is still installed: an uninstalled app comes with its package name as label and
+     * `is_system` false, and must not replace what was stored while it was installed.
      */
     private suspend fun saveApps(apps: List<AppEntity>) {
         insertAppsIfMissing(apps)
-        apps.filter { it.label != it.pkg }.forEach { updateLabel(it.pkg, it.label) }
+        apps.filter { it.label != it.pkg }.forEach { updateApp(it.pkg, it.label, it.isSystem) }
     }
 
     @Upsert

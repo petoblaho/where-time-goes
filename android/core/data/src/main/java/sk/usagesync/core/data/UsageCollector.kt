@@ -4,24 +4,29 @@ import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Process
 import java.time.LocalDate
 import java.time.ZoneId
 
+/**
+ * One app's usage on one day. [isSystem] marks launchers, system UI and other apps without a
+ * launcher icon (see [UsageCollector]); the tools leave them out of totals by default.
+ */
 data class AppDay(
     val day: LocalDate,
     val pkg: String,
     val label: String,
     val foregroundMs: Long,
     val launches: Int,
+    val isSystem: Boolean = false,
 )
 
 object UsageCollector {
 
     /** Look back before midnight so an app already open at 00:00 is counted correctly. */
     private const val LOOKBACK_MS = 6 * 60 * 60 * 1000L
-    private const val MIN_FOREGROUND_MS = 1_000L
 
     fun hasUsageAccess(context: Context): Boolean {
         val ops = context.getSystemService(AppOpsManager::class.java)
@@ -39,82 +44,62 @@ object UsageCollector {
         val pm = context.packageManager
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
-        val labels = HashMap<String, String>()
+        val homes = homePackages(pm)
+        val apps = HashMap<String, AppInfo>()
 
         return days.associateWith { day ->
-            val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
-            val end = minOf(day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), now)
-            if (end <= start) emptyList() else
-                collectDay(usm, start, end).map { (pkg, stat) ->
-                    val label = labels.getOrPut(pkg) { labelFor(pm, pkg) }
-                    AppDay(day, pkg, label, stat.first, stat.second)
-                }
+            val (start, end) = ForegroundTime.dayWindow(day, zone, now) ?: return@associateWith emptyList()
+            ForegroundTime.compute(events(usm, start - LOOKBACK_MS, end), start, end).map { (pkg, t) ->
+                val info = apps.getOrPut(pkg) { appInfo(pm, pkg, homes) }
+                AppDay(day, pkg, info.label, t.foregroundMs, t.launches, info.isSystem)
+            }
         }
     }
 
     /**
-     * Foreground time from ACTIVITY_RESUMED / ACTIVITY_PAUSED events — the same signal
-     * Digital Wellbeing uses. queryUsageStats(INTERVAL_DAILY) is avoided because its
-     * buckets don't line up with local midnight.
+     * Foreground time comes from ACTIVITY_RESUMED / ACTIVITY_PAUSED events, the same signal
+     * Digital Wellbeing uses. queryUsageStats(INTERVAL_DAILY) is avoided because its buckets
+     * don't line up with local midnight.
      */
-    private fun collectDay(
-        usm: UsageStatsManager,
-        start: Long,
-        end: Long,
-    ): Map<String, Pair<Long, Int>> {
-        val events = usm.queryEvents(start - LOOKBACK_MS, end)
-        val resumed = HashMap<String, MutableSet<String>>() // package -> resumed activity classes
-        val since = HashMap<String, Long>()                 // package -> foreground start
-        val total = HashMap<String, Long>()
-        val launches = HashMap<String, Int>()
-
-        fun close(pkg: String, ts: Long) {
-            val s = since.remove(pkg) ?: return
-            val from = maxOf(s, start)
-            val to = minOf(ts, end)
-            if (to > from) total[pkg] = (total[pkg] ?: 0L) + (to - from)
-        }
-
-        val e = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(e)
-            val pkg = e.packageName ?: continue
-            val ts = e.timeStamp
-            when (e.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    val set = resumed.getOrPut(pkg) { mutableSetOf() }
-                    if (set.isEmpty()) {
-                        since[pkg] = ts
-                        if (ts >= start) launches[pkg] = (launches[pkg] ?: 0) + 1
-                    }
-                    set += e.className.orEmpty()
-                }
+    private fun events(usm: UsageStatsManager, from: Long, to: Long): Sequence<UsageEvent> {
+        val events = usm.queryEvents(from, to)
+        return generateSequence {
+            if (!events.hasNextEvent()) return@generateSequence null
+            // A fresh Event each time: the sequence must not hand out a reused object.
+            UsageEvents.Event().also { events.getNextEvent(it) }
+        }.mapNotNull { e ->
+            val kind = when (e.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> UsageEvent.Kind.RESUMED
                 UsageEvents.Event.ACTIVITY_PAUSED,
-                UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    val set = resumed[pkg] ?: continue
-                    set -= e.className.orEmpty()
-                    if (set.isEmpty()) close(pkg, ts)
-                }
+                UsageEvents.Event.ACTIVITY_STOPPED -> UsageEvent.Kind.PAUSED
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE,
-                UsageEvents.Event.DEVICE_SHUTDOWN -> {
-                    since.keys.toList().forEach { close(it, ts) }
-                    resumed.clear()
-                }
+                UsageEvents.Event.DEVICE_SHUTDOWN -> UsageEvent.Kind.SCREEN_OFF
+                else -> return@mapNotNull null
             }
+            UsageEvent(e.packageName ?: return@mapNotNull null, e.className.orEmpty(), kind, e.timeStamp)
         }
-        // Apps still in the foreground at the end of the window.
-        since.keys.toList().forEach { close(it, end) }
-
-        return total
-            .filterValues { it >= MIN_FOREGROUND_MS }
-            .mapValues { (pkg, ms) -> ms to (launches[pkg] ?: 0) }
     }
 
+    private data class AppInfo(val label: String, val isSystem: Boolean)
+
+    /**
+     * System means a home launcher or an app with no launcher icon (system UI, services,
+     * keyboards, widget-only apps). The launcher-icon rule matches what people see as apps
+     * better than FLAG_SYSTEM, which on Samsung also covers preinstalled Chrome or YouTube.
+     * An app that is no longer installed gets its package name as label and isSystem false;
+     * the DAO then keeps whatever was stored for it.
+     */
     @Suppress("DEPRECATION")
-    private fun labelFor(pm: PackageManager, pkg: String): String =
+    private fun appInfo(pm: PackageManager, pkg: String, homes: Set<String>): AppInfo =
         try {
-            pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString()
+            val label = pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString()
+            AppInfo(label, isSystem = pkg in homes || pm.getLaunchIntentForPackage(pkg) == null)
         } catch (_: PackageManager.NameNotFoundException) {
-            pkg
+            AppInfo(pkg, isSystem = false)
         }
+
+    @Suppress("DEPRECATION")
+    private fun homePackages(pm: PackageManager): Set<String> =
+        pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+            .mapTo(HashSet()) { it.activityInfo.packageName }
 }
