@@ -6,7 +6,7 @@
     <uses-permission
         android:name="android.permission.INTERNET"
         tools:node="remove" />
-    <!-- MainActivity finds the launcher apps to leave them out of totals. -->
+    <!-- The collector looks up app labels, launcher icons and the default launcher. -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
@@ -16,7 +16,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="Usage Sync"
-        android:theme="@android:style/Theme.Material.Light">
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity
             android:name=".MainActivity"
