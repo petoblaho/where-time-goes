@@ -51,6 +51,13 @@ fun OnboardingScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) 
                     "Tap the button, find Usage Sync in the list, and switch it on.",
                 style = MaterialTheme.typography.bodyLarge,
             )
+            Text(
+                "On Samsung phones, also add Usage Sync to \"Never sleeping apps\" in the battery " +
+                    "settings. Otherwise Android may stop the background collection, and days " +
+                    "older than a week are lost for good.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Button(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
                 Text("Open Usage access settings")
             }

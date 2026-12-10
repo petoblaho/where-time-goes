@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** The three top-level screens. App detail (#9) will need a back stack; these don't. */
@@ -37,9 +38,12 @@ enum class Tab(val label: String, val iconPath: String) {
     Settings("Settings", "M3,6H21V8H3ZM3,11H21V13H3ZM3,16H21V18H3Z"),
 }
 
+private const val IDLE_STATUS = "Nothing to show yet. Usage is collected about every 6 hours."
+
 /**
  * Root of the UI. [hasUsageAccess] is checked again every time the app comes back to the
- * front, so returning from the system settings moves straight on to Today.
+ * front, so returning from the system settings moves straight on to Today, and every resume
+ * with access collects (cheap: complete days are skipped, and runs are serialised).
  */
 @Composable
 fun UsageSyncApp(
@@ -48,20 +52,31 @@ fun UsageSyncApp(
     collectNow: suspend () -> Int,
 ) {
     var access by remember { mutableStateOf(hasUsageAccess()) }
+    var status by rememberSaveable { mutableStateOf(IDLE_STATUS) }
+    // Lives as long as the app UI, so switching tabs doesn't cancel a running collection.
     val scope = rememberCoroutineScope()
+    val collect: () -> Unit = {
+        scope.launch {
+            status = try {
+                "Collected ${collectNow()} day(s)."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Collection failed: ${e.message}"
+            }
+        }
+    }
     LifecycleResumeEffect(Unit) {
-        val now = hasUsageAccess()
-        // First time access shows up: collect right away instead of waiting for the worker.
-        if (now && !access) scope.launch { runCatching { collectNow() } }
-        access = now
+        access = hasUsageAccess()
+        if (access) collect()
         onPauseOrDispose { }
     }
 
-    if (access) MainShell(collectNow) else OnboardingScreen(onOpenSettings = openUsageAccessSettings)
+    if (access) MainShell(status, collect) else OnboardingScreen(onOpenSettings = openUsageAccessSettings)
 }
 
 @Composable
-fun MainShell(collectNow: suspend () -> Int) {
+fun MainShell(status: String, onCollect: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
     Scaffold(
         bottomBar = {
@@ -79,7 +94,7 @@ fun MainShell(collectNow: suspend () -> Int) {
     ) { padding ->
         val modifier = Modifier.padding(padding).fillMaxSize()
         when (tab) {
-            Tab.Today -> TodayScreen(collectNow, modifier)
+            Tab.Today -> TodayScreen(status, onCollect, modifier)
             Tab.Trends -> Placeholder("Trends", "Daily totals and trends come in a later update.", modifier)
             Tab.Settings -> Placeholder("Settings", "Settings come in a later update.", modifier)
         }
@@ -88,9 +103,7 @@ fun MainShell(collectNow: suspend () -> Int) {
 
 /** Empty Today screen; the real one (totals and top apps) is #8. */
 @Composable
-fun TodayScreen(collectNow: suspend () -> Int, modifier: Modifier = Modifier) {
-    val scope = rememberCoroutineScope()
-    var status by rememberSaveable { mutableStateOf("Nothing to show yet. Usage is collected about every 6 hours.") }
+fun TodayScreen(status: String, onCollect: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier.padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -98,14 +111,7 @@ fun TodayScreen(collectNow: suspend () -> Int, modifier: Modifier = Modifier) {
     ) {
         Text("Today", style = MaterialTheme.typography.headlineMedium)
         Text(status, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-        OutlinedButton(onClick = {
-            scope.launch {
-                status = runCatching { collectNow() }.fold(
-                    onSuccess = { "Collected $it day(s)." },
-                    onFailure = { "Collection failed: ${it.message}" },
-                )
-            }
-        }) { Text("Collect now") }
+        OutlinedButton(onClick = onCollect) { Text("Collect now") }
     }
 }
 
