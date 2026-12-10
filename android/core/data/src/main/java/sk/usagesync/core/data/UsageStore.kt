@@ -15,7 +15,7 @@ import java.time.LocalDate
  * Android keeps the detailed event log for only about 7-10 days, so this database is the
  * long-term record: a day is never wiped or shrunk by a later collection.
  */
-class UsageStore(private val db: UsageDatabase) {
+class UsageStore(private val db: UsageDatabase) : UsageReader {
 
     data class DayTotal(val day: LocalDate, val foregroundMs: Long, val launches: Int)
 
@@ -42,6 +42,12 @@ class UsageStore(private val db: UsageDatabase) {
 
     suspend fun appsForDay(day: LocalDate): List<AppDay> =
         dao.appsForDay(day.toString()).map { AppDay(day, it.pkg, it.label, it.foregroundMs, it.launches, it.isSystem) }
+
+    override suspend fun appTotals(from: LocalDate, to: LocalDate): List<AppTotal> =
+        dao.appTotals(from.toString(), to.toString())
+            .map { AppTotal(it.pkg, it.label, it.isSystem, it.foregroundMs, it.launches) }
+
+    override suspend fun lastCollectedAtOrNull(): Long? = dao.lastCollectedAt()
 
     /** Per-day totals for [from]..[to], leaving out [excluded] packages (e.g. the launcher). */
     suspend fun dailyTotals(from: LocalDate, to: LocalDate, excluded: Set<String>): List<DayTotal> =

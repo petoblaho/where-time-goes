@@ -22,7 +22,7 @@ internal data class UsageEvent(
     }
 }
 
-internal data class AppTotal(val foregroundMs: Long, val launches: Int)
+internal data class EventTotal(val foregroundMs: Long, val launches: Int)
 
 /**
  * Pure part of [UsageCollector]: turns usage events into foreground time and launches per
@@ -58,7 +58,7 @@ internal object ForegroundTime {
      * a launch counts only if it happens inside the window. Apps still in the foreground at
      * the last event are counted up to [end].
      */
-    fun compute(events: Sequence<UsageEvent>, start: Long, end: Long): Map<String, AppTotal> {
+    fun compute(events: Sequence<UsageEvent>, start: Long, end: Long): Map<String, EventTotal> {
         val resumed = HashMap<String, MutableSet<String>>() // package -> resumed activity classes
         val since = HashMap<String, Long>()                 // package -> foreground start
         val total = HashMap<String, Long>()
@@ -111,6 +111,6 @@ internal object ForegroundTime {
 
         return total
             .filterValues { it >= MIN_FOREGROUND_MS }
-            .mapValues { (pkg, ms) -> AppTotal(ms, launches[pkg] ?: 0) }
+            .mapValues { (pkg, ms) -> EventTotal(ms, launches[pkg] ?: 0) }
     }
 }

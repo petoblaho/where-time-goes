@@ -146,6 +146,21 @@ class UsageDaoTest {
     }
 
     @Test
+    fun `app totals sum a range per app with label and system flag`() = runTest {
+        dao.saveDay("2026-12-07", listOf(usage("2026-12-07", "a", 1_000, 2), usage("2026-12-07", "kb", 9_000, 1)),
+            listOf(app("a", "App A"), app("kb", "Keyboard", isSystem = true)), true, 1)
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 3_000, 1)), listOf(app("a", "App A")), true, 1)
+        dao.saveDay("2026-12-09", listOf(usage("2026-12-09", "a", 100_000, 1)), listOf(app("a", "App A")), false, 1)
+
+        val totals = dao.appTotals("2026-12-07", "2026-12-08")
+
+        assertEquals(
+            listOf(AppTotalRow("kb", "Keyboard", true, 9_000, 1), AppTotalRow("a", "App A", false, 4_000, 3)),
+            totals,
+        )
+    }
+
+    @Test
     fun `negative values are rejected`() = runTest {
         val result = runCatching {
             dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", -1)), listOf(app("a")), true, 1)
