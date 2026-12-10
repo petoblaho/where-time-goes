@@ -41,6 +41,17 @@ class HistoryTest {
     }
 
     @Test
+    fun `today's partial day is shown but not averaged`() {
+        val partial = DailyTotals(listOf(DayTotal(d2, 5_000, 1), DayTotal(d3, 1_000, 1, partial = true)), 5_000.0)
+        val usage = AppUsage("a", "App A", listOf(AppDayPoint(d2, 4_000, 1), AppDayPoint(d3, 1_000, 1)), 5_000, 2)
+
+        val h = appHistory("a", partial, usage)
+
+        assertEquals(listOf(4_000L, 1_000L), h.values)
+        assertEquals(4_000.0, h.averageMs!!, 1e-9)
+    }
+
+    @Test
     fun `no data at all has no average`() {
         val h = appHistory("a", DailyTotals(listOf(DayTotal(d1, null, null)), null), null)
 
@@ -50,8 +61,8 @@ class HistoryTest {
     @Test
     fun `the chart description names the average and the busiest day`() {
         assertEquals(
-            "Daily time from 2026-12-01 to 2026-12-03. Average 2 min. Most on 2026-12-03: 3 min.",
-            chartDescription(listOf(d1, d2, d3), listOf(null, 60_000L, 180_000L), 120_000.0),
+            "Daily time from Tue 1 Dec to Today. Average 2 min. Most on Today: 3 min.",
+            chartDescription(listOf(d1, d2, d3), listOf(null, 60_000L, 180_000L), 120_000.0, today = d3),
         )
     }
 }

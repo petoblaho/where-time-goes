@@ -32,6 +32,9 @@ data class AppTotalRow(
     val launches: Int,
 )
 
+/** A collected day, and whether it is final. */
+data class CollectedDayRow(val day: String, val complete: Boolean)
+
 /** Totals for one day. */
 data class DayTotalRow(
     val day: String,
@@ -71,8 +74,8 @@ abstract class UsageDao {
     )
     abstract suspend fun appDaysBetween(from: String, to: String): List<AppDayRow>
 
-    @Query("SELECT day FROM collected_days WHERE day BETWEEN :from AND :to ORDER BY day")
-    abstract suspend fun collectedDaysBetween(from: String, to: String): List<String>
+    @Query("SELECT day, complete FROM collected_days WHERE day BETWEEN :from AND :to ORDER BY day")
+    abstract suspend fun collectedDaysBetween(from: String, to: String): List<CollectedDayRow>
 
     @Query(
         """SELECT u.package AS pkg, COALESCE(a.label, u.package) AS label,

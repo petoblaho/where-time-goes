@@ -175,7 +175,10 @@ class UsageDaoTest {
             ),
             dao.appDaysBetween("2026-12-07", "2026-12-08"),
         )
-        assertEquals(listOf("2026-12-07", "2026-12-08"), dao.collectedDaysBetween("2026-12-07", "2026-12-08"))
+        assertEquals(
+            listOf(CollectedDayRow("2026-12-07", true), CollectedDayRow("2026-12-08", false)),
+            dao.collectedDaysBetween("2026-12-07", "2026-12-08"),
+        )
     }
 
     @Test

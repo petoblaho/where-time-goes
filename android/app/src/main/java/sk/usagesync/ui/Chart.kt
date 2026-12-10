@@ -37,7 +37,7 @@ fun DailyBars(
     val faint = MaterialTheme.colorScheme.outlineVariant
     val line = MaterialTheme.colorScheme.tertiary
     val max = maxOf(values.maxOfOrNull { it ?: 0L } ?: 0L, averageMs?.toLong() ?: 0L, 1L)
-    val description = chartDescription(days, values, averageMs)
+    val description = chartDescription(days, values, averageMs, today)
 
     Column(modifier.fillMaxWidth()) {
         Canvas(
@@ -83,12 +83,12 @@ fun DailyBars(
 }
 
 /** What a screen reader says for the chart: range, average and the busiest day. */
-internal fun chartDescription(days: List<LocalDate>, values: List<Long?>, averageMs: Double?): String {
+internal fun chartDescription(days: List<LocalDate>, values: List<Long?>, averageMs: Double?, today: LocalDate): String {
     if (days.isEmpty()) return "No days"
     val busiest = values.withIndex().filter { it.value != null }.maxByOrNull { it.value!! }
     return buildString {
-        append("Daily time from ${days.first()} to ${days.last()}.")
+        append("Daily time from ${dayTitle(days.first(), today)} to ${dayTitle(days.last(), today)}.")
         if (averageMs != null) append(" Average ${formatDuration(averageMs.toLong())}.")
-        if (busiest != null) append(" Most on ${days[busiest.index]}: ${formatDuration(busiest.value!!)}.")
+        if (busiest != null) append(" Most on ${dayTitle(days[busiest.index], today)}: ${formatDuration(busiest.value!!)}.")
     }
 }

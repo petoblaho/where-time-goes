@@ -52,8 +52,8 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
             AppDayUsage(LocalDate.parse(it.day), it.pkg, it.label, it.isSystem, it.foregroundMs, it.launches)
         }
 
-    override suspend fun collectedDays(from: LocalDate, to: LocalDate): Set<LocalDate> =
-        dao.collectedDaysBetween(from.toString(), to.toString()).mapTo(HashSet(), LocalDate::parse)
+    override suspend fun collectedDays(from: LocalDate, to: LocalDate): Map<LocalDate, Boolean> =
+        dao.collectedDaysBetween(from.toString(), to.toString()).associate { LocalDate.parse(it.day) to it.complete }
 
     override suspend fun lastCollectedAtOrNull(): Long? = dao.lastCollectedAt()
 

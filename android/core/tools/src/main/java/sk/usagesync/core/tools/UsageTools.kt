@@ -27,10 +27,13 @@ data class RankedApp(
  */
 data class TopApps(val totalMs: Long, val totalLaunches: Int, val apps: List<RankedApp>)
 
-/** One day of `daily_totals`; null time and launches mean the day has no data at all. */
-data class DayTotal(val day: LocalDate, val foregroundMs: Long?, val launches: Int?)
+/**
+ * One day of `daily_totals`. Null time and launches mean the day has no data at all; [partial]
+ * marks a day still being collected (today).
+ */
+data class DayTotal(val day: LocalDate, val foregroundMs: Long?, val launches: Int?, val partial: Boolean = false)
 
-/** `daily_totals`: every day of the range, and the average over the days that have data. */
+/** `daily_totals`: every day of the range, and the average over the complete days with data. */
 data class DailyTotals(val days: List<DayTotal>, val averageMs: Double?)
 
 data class AppDayPoint(val day: LocalDate, val foregroundMs: Long, val launches: Int)
@@ -89,13 +92,15 @@ class UsageTools(private val reader: UsageReader) {
             .groupBy { it.day }
         val days = generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.map { day ->
             val rows = byDay[day].orEmpty()
-            if (day in collected || rows.isNotEmpty()) {
-                DayTotal(day, rows.sumOf { it.foregroundMs }, rows.sumOf { it.launches })
+            val complete = collected[day]
+            if (complete != null || rows.isNotEmpty()) {
+                DayTotal(day, rows.sumOf { it.foregroundMs }, rows.sumOf { it.launches }, partial = complete != true)
             } else {
                 DayTotal(day, null, null)
             }
         }.toList()
-        val withData = days.mapNotNull { it.foregroundMs }
+        // A partial day would pull the average down, most of all early in the morning.
+        val withData = days.filter { !it.partial }.mapNotNull { it.foregroundMs }
         val average = if (withData.isEmpty()) null else withData.sum().toDouble() / withData.size
         return ToolResult.Ok(DailyTotals(days, average))
     }

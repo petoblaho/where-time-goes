@@ -30,10 +30,11 @@ interface UsageReader {
     suspend fun appDays(from: LocalDate, to: LocalDate): List<AppDayUsage>
 
     /**
-     * Days between [from] and [to] that have been collected at all (complete or not). A day
-     * missing here has no data, which is different from a day with zero use.
+     * Days between [from] and [to] that have been collected at all, mapped to whether they are
+     * complete (false for today, still growing). A day missing here has no data, which is
+     * different from a day with zero use.
      */
-    suspend fun collectedDays(from: LocalDate, to: LocalDate): Set<LocalDate>
+    suspend fun collectedDays(from: LocalDate, to: LocalDate): Map<LocalDate, Boolean>
 
     /** When the newest collection ran (epoch ms), or null before the first one. */
     suspend fun lastCollectedAtOrNull(): Long?

@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,9 +83,15 @@ fun UsageSyncApp(
 @Composable
 fun MainShell(source: UsageSource, dataVersion: Int, status: String?, onCollect: () -> Unit, today: () -> LocalDate) {
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
-    // The app whose detail is open, on top of the current tab; Back closes it.
+    // The app whose detail is open, on top of the current tab, and the last day it covers
+    // (the day the user was looking at). Back closes it.
     var openApp by rememberSaveable { mutableStateOf<String?>(null) }
+    var openEnd by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    val open: (String, LocalDate) -> Unit = { pkg, end -> openApp = pkg; openEnd = end }
     BackHandler(enabled = openApp != null) { openApp = null }
+    // Keeps each tab's saved state (selected day, filter, period, scroll) while the detail
+    // or another tab is shown.
+    val tabState = rememberSaveableStateHolder()
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -102,11 +109,13 @@ fun MainShell(source: UsageSource, dataVersion: Int, status: String?, onCollect:
         val modifier = Modifier.padding(padding).fillMaxSize()
         val detail = openApp
         if (detail != null) {
-            AppDetailScreen(detail, source, dataVersion, today, onBack = { openApp = null }, modifier)
-        } else when (tab) {
-            Tab.Today -> TodayScreen(source, dataVersion, status, onCollect, today, onOpenApp = { openApp = it }, modifier)
-            Tab.Trends -> TrendsScreen(source, dataVersion, today, onOpenApp = { openApp = it }, modifier)
-            Tab.Settings -> Placeholder("Settings", "Settings come in a later update.", modifier)
+            AppDetailScreen(detail, openEnd ?: today(), source, dataVersion, onBack = { openApp = null }, today, modifier)
+        } else tabState.SaveableStateProvider(tab.name) {
+            when (tab) {
+                Tab.Today -> TodayScreen(source, dataVersion, status, onCollect, today, onOpenApp = open, modifier)
+                Tab.Trends -> TrendsScreen(source, dataVersion, today, onOpenApp = { open(it, today()) }, modifier)
+                Tab.Settings -> Placeholder("Settings", "Settings come in a later update.", modifier)
+            }
         }
     }
 }

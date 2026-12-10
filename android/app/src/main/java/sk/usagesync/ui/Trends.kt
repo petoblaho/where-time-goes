@@ -41,6 +41,8 @@ internal sealed interface Load<out T> {
 @Composable
 internal fun <T> rememberLoad(key: Any, dataVersion: Int, block: suspend () -> T): Pair<Load<T>, () -> Unit> {
     var state by remember { mutableStateOf<Load<T>>(Load.Loading) }
+    // Right after the key changes, until the effect runs, the old value must not show.
+    val shown = state.let { if (it is Load.Loaded && it.key != key) Load.Loading else it }
     var retry by remember { mutableStateOf(0) }
     LaunchedEffect(key, dataVersion, retry) {
         val current = state
@@ -53,7 +55,7 @@ internal fun <T> rememberLoad(key: Any, dataVersion: Int, block: suspend () -> T
             Load.Failed(loadErrorMessage(e), canRetry = e !is DatabaseKeyException)
         }
     }
-    return state to { retry++ }
+    return shown to { retry++ }
 }
 
 @Composable
@@ -128,17 +130,17 @@ fun TrendsScreen(
     }
 }
 
-/** One app's last 30 days. */
+/** One app's 30 days up to [end]. */
 @Composable
 fun AppDetailScreen(
     pkg: String,
+    end: LocalDate,
     source: UsageSource,
     dataVersion: Int,
-    today: () -> LocalDate,
     onBack: () -> Unit,
+    today: () -> LocalDate,
     modifier: Modifier = Modifier,
 ) {
-    val end = today()
     val (load, retry) = rememberLoad(Triple(pkg, end, DETAIL_DAYS), dataVersion) { source.appHistory(pkg, end, DETAIL_DAYS) }
 
     Column16(modifier) {
@@ -148,14 +150,14 @@ fun AppDetailScreen(
                 item {
                     Text(h.label, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Last $DETAIL_DAYS days: ${formatDuration(h.totalMs)}, ${h.totalLaunches} launches" +
+                        "${dayTitle(h.days.first(), today())} to ${dayTitle(h.days.last(), today()).replaceFirstChar { it.lowercase() }}: ${formatDuration(h.totalMs)}, ${h.totalLaunches} launches" +
                             (h.averageMs?.let { " · ${formatDuration(it.toLong())} a day" } ?: ""),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 item {
-                    DailyBars(h.days, h.values, h.averageMs, end, Modifier.padding(vertical = 8.dp))
+                    DailyBars(h.days, h.values, h.averageMs, today(), Modifier.padding(vertical = 8.dp))
                 }
                 if (h.totalMs == 0L) {
                     item { Text("Not used in this period.", style = MaterialTheme.typography.bodyLarge) }

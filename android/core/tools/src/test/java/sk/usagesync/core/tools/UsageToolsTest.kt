@@ -14,7 +14,7 @@ class UsageToolsTest {
     private class FakeReader(
         private val totals: List<AppTotal> = emptyList(),
         private val days: List<AppDayUsage> = emptyList(),
-        private val collected: Set<LocalDate> = emptySet(),
+        private val collected: Map<LocalDate, Boolean> = emptyMap(),
     ) : UsageReader {
         var asked: Pair<LocalDate, LocalDate>? = null
         override suspend fun appTotals(from: LocalDate, to: LocalDate): List<AppTotal> {
@@ -22,7 +22,7 @@ class UsageToolsTest {
             return totals
         }
         override suspend fun appDays(from: LocalDate, to: LocalDate) = days.filter { it.day in from..to }
-        override suspend fun collectedDays(from: LocalDate, to: LocalDate) = collected.filterTo(HashSet()) { it in from..to }
+        override suspend fun collectedDays(from: LocalDate, to: LocalDate) = collected.filterKeys { it in from..to }
         override suspend fun lastCollectedAtOrNull(): Long? = 42
     }
 
@@ -116,7 +116,7 @@ class UsageToolsTest {
 
     @Test
     fun `daily totals list every day, null where nothing was collected`() = runTest {
-        val tools = UsageTools(FakeReader(days = history, collected = setOf(d7, d8, d9)))
+        val tools = UsageTools(FakeReader(days = history, collected = mapOf(d7 to true, d8 to true, d9 to true)))
 
         val r = (tools.dailyTotals(d6, d9) as ToolResult.Ok).value
 
@@ -135,11 +135,21 @@ class UsageToolsTest {
 
     @Test
     fun `daily totals can include system apps, and have no average without data`() = runTest {
-        val tools = UsageTools(FakeReader(days = history, collected = setOf(d7, d8)))
+        val tools = UsageTools(FakeReader(days = history, collected = mapOf(d7 to true, d8 to true)))
 
         assertEquals(40 * min, (tools.dailyTotals(d7, d7, excludeSystem = false) as ToolResult.Ok).value.days.single().foregroundMs)
         assertEquals(null, (tools.dailyTotals(d6, d6) as ToolResult.Ok).value.averageMs)
         assertTrue(tools.dailyTotals(d8, d7) is ToolResult.InvalidInput)
+    }
+
+    @Test
+    fun `today's partial day is listed but left out of the average`() = runTest {
+        val tools = UsageTools(FakeReader(days = history, collected = mapOf(d7 to true, d8 to false)))
+
+        val r = (tools.dailyTotals(d7, d8) as ToolResult.Ok).value
+
+        assertEquals(DayTotal(d8, 35 * min, 8, partial = true), r.days[1])
+        assertEquals(30.0 * min, r.averageMs!!, 1e-6)
     }
 
     @Test

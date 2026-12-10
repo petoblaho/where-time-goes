@@ -19,7 +19,7 @@ data class AppHistory(
     val values: List<Long?>,
     val totalMs: Long,
     val totalLaunches: Int,
-    /** Over the days with data, unrounded; null if no day has data. */
+    /** Over the complete days with data, unrounded; null if there are none. */
     val averageMs: Double?,
 )
 
@@ -40,7 +40,8 @@ internal fun appHistory(pkg: String, totals: DailyTotals, usage: AppUsage?): App
     val values = totals.days.map { d ->
         byDay[d.day]?.foregroundMs ?: if (d.foregroundMs == null) null else 0L
     }
-    val withData = values.filterNotNull()
+    // Today's partial day is shown but, as in daily_totals, left out of the average.
+    val withData = values.filterIndexed { i, _ -> !totals.days[i].partial }.filterNotNull()
     return AppHistory(
         pkg = pkg,
         label = usage?.label ?: pkg,

@@ -59,7 +59,7 @@ fun TodayScreen(
     collectStatus: String?,
     onCollect: () -> Unit,
     today: () -> LocalDate,
-    onOpenApp: (String) -> Unit,
+    onOpenApp: (pkg: String, day: LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // null follows the current date, so an app left open over midnight moves on to the new day.
@@ -110,7 +110,7 @@ fun TodayScreen(
                 s.message,
                 action = { if (s.canRetry) OutlinedButton(onClick = { retry++ }) { Text("Try again") } },
             )
-            is DayState.Loaded -> DayContent(s.usage, currentDay, onOpenApp)
+            is DayState.Loaded -> DayContent(s.usage, currentDay, onOpenApp = { onOpenApp(it, s.day) })
         }
     }
 }

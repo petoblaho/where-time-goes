@@ -136,7 +136,7 @@ Input:
 }
 ```
 
-Every day in the range is listed, including days with no use, so gaps are visible. A day with no data at all (before collection started, or not yet uploaded) has `"minutes": null, "launches": null` and is left out of the average.
+Every day in the range is listed, including days with no use, so gaps are visible. A day with no data at all (before collection started, or not yet uploaded) has `"minutes": null, "launches": null` and is left out of the average. A day still being collected (today) is marked `"partial": true` and is also left out of the average, since its total is still growing.
 
 ### compare_periods
 
