@@ -1,5 +1,6 @@
 package sk.usagesync.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,7 +49,7 @@ fun UsageSyncApp(
     hasUsageAccess: () -> Boolean,
     openUsageAccessSettings: () -> Unit,
     collectNow: suspend () -> Int,
-    loader: DayLoader,
+    source: UsageSource,
     today: () -> LocalDate = { LocalDate.now() },
 ) {
     var access by remember { mutableStateOf(hasUsageAccess()) }
@@ -75,19 +76,22 @@ fun UsageSyncApp(
         onPauseOrDispose { }
     }
 
-    if (access) MainShell(loader, dataVersion, status, collect, today) else OnboardingScreen(onOpenSettings = openUsageAccessSettings)
+    if (access) MainShell(source, dataVersion, status, collect, today) else OnboardingScreen(onOpenSettings = openUsageAccessSettings)
 }
 
 @Composable
-fun MainShell(loader: DayLoader, dataVersion: Int, status: String?, onCollect: () -> Unit, today: () -> LocalDate) {
+fun MainShell(source: UsageSource, dataVersion: Int, status: String?, onCollect: () -> Unit, today: () -> LocalDate) {
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
+    // The app whose detail is open, on top of the current tab; Back closes it.
+    var openApp by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = openApp != null) { openApp = null }
     Scaffold(
         bottomBar = {
             NavigationBar {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = t == tab,
-                        onClick = { tab = t },
+                        onClick = { tab = t; openApp = null },
                         icon = { Icon(t.icon(), contentDescription = null) },
                         label = { Text(t.label) },
                     )
@@ -96,9 +100,12 @@ fun MainShell(loader: DayLoader, dataVersion: Int, status: String?, onCollect: (
         },
     ) { padding ->
         val modifier = Modifier.padding(padding).fillMaxSize()
-        when (tab) {
-            Tab.Today -> TodayScreen(loader, dataVersion, status, onCollect, today, modifier)
-            Tab.Trends -> Placeholder("Trends", "Daily totals and trends come in a later update.", modifier)
+        val detail = openApp
+        if (detail != null) {
+            AppDetailScreen(detail, source, dataVersion, today, onBack = { openApp = null }, modifier)
+        } else when (tab) {
+            Tab.Today -> TodayScreen(source, dataVersion, status, onCollect, today, onOpenApp = { openApp = it }, modifier)
+            Tab.Trends -> TrendsScreen(source, dataVersion, today, onOpenApp = { openApp = it }, modifier)
             Tab.Settings -> Placeholder("Settings", "Settings come in a later update.", modifier)
         }
     }

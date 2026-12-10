@@ -161,6 +161,24 @@ class UsageDaoTest {
     }
 
     @Test
+    fun `app days and collected days cover the inclusive range`() = runTest {
+        dao.saveDay("2026-12-06", listOf(usage("2026-12-06", "a", 1_000)), listOf(app("a", "App A")), true, 1)
+        dao.saveDay("2026-12-07", emptyList(), emptyList(), true, 1)
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "kb", 2_000, 3), usage("2026-12-08", "a", 5_000, 1)),
+            listOf(app("a", "App A"), app("kb", "Keyboard", isSystem = true)), false, 1)
+        dao.saveDay("2026-12-09", listOf(usage("2026-12-09", "a", 9_000)), listOf(app("a", "App A")), false, 1)
+
+        assertEquals(
+            listOf(
+                AppDayRow("2026-12-08", "a", "App A", 5_000, 1, false),
+                AppDayRow("2026-12-08", "kb", "Keyboard", 2_000, 3, true),
+            ),
+            dao.appDaysBetween("2026-12-07", "2026-12-08"),
+        )
+        assertEquals(listOf("2026-12-07", "2026-12-08"), dao.collectedDaysBetween("2026-12-07", "2026-12-08"))
+    }
+
+    @Test
     fun `negative values are rejected`() = runTest {
         val result = runCatching {
             dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", -1)), listOf(app("a")), true, 1)

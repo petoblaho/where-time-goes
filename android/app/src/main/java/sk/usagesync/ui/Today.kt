@@ -1,5 +1,6 @@
 package sk.usagesync.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,21 +35,12 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.tools.RankedApp
-import sk.usagesync.core.tools.TopApps
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-
-/** What the Today screen shows for one day. [updatedAt] is the last collection (epoch ms). */
-data class DayUsage(val apps: TopApps, val updatedAt: Long?)
-
-/** Loads one day from the database; throws when the database can't be read. */
-fun interface DayLoader {
-    suspend fun load(day: LocalDate, includeSystem: Boolean): DayUsage
-}
 
 private sealed interface DayState {
     data object Loading : DayState
@@ -62,11 +54,12 @@ private sealed interface DayState {
  */
 @Composable
 fun TodayScreen(
-    loader: DayLoader,
+    source: UsageSource,
     dataVersion: Int,
     collectStatus: String?,
     onCollect: () -> Unit,
     today: () -> LocalDate,
+    onOpenApp: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // null follows the current date, so an app left open over midnight moves on to the new day.
@@ -84,17 +77,11 @@ fun TodayScreen(
             state = DayState.Loading
         }
         state = try {
-            DayState.Loaded(day, includeSystem, loader.load(day, includeSystem))
+            DayState.Loaded(day, includeSystem, source.day(day, includeSystem))
         } catch (e: CancellationException) {
             throw e
-        } catch (e: DatabaseKeyException) {
-            DayState.Failed(
-                "The key of the usage database is no longer available, for example after the " +
-                    "screen lock was removed, so the stored history can't be read.",
-                canRetry = false,
-            )
         } catch (e: Exception) {
-            DayState.Failed("Couldn't read the usage database: ${e.message ?: e.javaClass.simpleName}", canRetry = true)
+            DayState.Failed(loadErrorMessage(e), canRetry = e !is DatabaseKeyException)
         }
     }
 
@@ -123,7 +110,7 @@ fun TodayScreen(
                 s.message,
                 action = { if (s.canRetry) OutlinedButton(onClick = { retry++ }) { Text("Try again") } },
             )
-            is DayState.Loaded -> DayContent(s.usage, currentDay)
+            is DayState.Loaded -> DayContent(s.usage, currentDay, onOpenApp)
         }
     }
 }
@@ -149,7 +136,7 @@ private fun DayPicker(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Un
 }
 
 @Composable
-private fun DayContent(usage: DayUsage, today: LocalDate) {
+private fun DayContent(usage: DayUsage, today: LocalDate, onOpenApp: (String) -> Unit) {
     val apps = usage.apps
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(
@@ -174,13 +161,13 @@ private fun DayContent(usage: DayUsage, today: LocalDate) {
         return
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(apps.apps, key = { it.pkg }) { AppRow(it, top = apps.apps.first().foregroundMs) }
+        items(apps.apps, key = { it.pkg }) { AppRow(it, top = apps.apps.first().foregroundMs, onClick = { onOpenApp(it.pkg) }) }
     }
 }
 
 @Composable
-private fun AppRow(app: RankedApp, top: Long) {
-    Column(Modifier.fillMaxWidth()) {
+internal fun AppRow(app: RankedApp, top: Long, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open ${app.label}", onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 app.label,
@@ -206,7 +193,7 @@ private fun AppRow(app: RankedApp, top: Long) {
 }
 
 @Composable
-private fun Message(text: String, action: @Composable () -> Unit = {}) {
+internal fun Message(text: String, action: @Composable () -> Unit = {}) {
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -217,7 +204,16 @@ private fun Message(text: String, action: @Composable () -> Unit = {}) {
     }
 }
 
-private fun Double.roundHalfUp(): Long = Math.floor(this + 0.5).toLong()
+/** The message for a failed load; a lost key gets its own, since retrying can't fix it. */
+internal fun loadErrorMessage(e: Exception): String =
+    if (e is DatabaseKeyException) {
+        "The key of the usage database is no longer available, for example after the " +
+            "screen lock was removed, so the stored history can't be read."
+    } else {
+        "Couldn't read the usage database: ${e.message ?: e.javaClass.simpleName}"
+    }
+
+internal fun Double.roundHalfUp(): Long = Math.floor(this + 0.5).toLong()
 
 /** Whole minutes, rounded half up as in docs/tools.md: "0 min", "42 min", "1 h 5 min". */
 internal fun formatDuration(ms: Long): String {

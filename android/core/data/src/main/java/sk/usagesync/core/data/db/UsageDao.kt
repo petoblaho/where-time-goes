@@ -62,6 +62,19 @@ abstract class UsageDao {
     abstract suspend fun appsForDay(day: String): List<AppDayRow>
 
     @Query(
+        """SELECT u.day AS day, u.package AS pkg, COALESCE(a.label, u.package) AS label,
+                  u.foreground_ms AS foregroundMs, u.launches AS launches,
+                  COALESCE(a.is_system, 0) AS isSystem
+           FROM app_usage_daily u LEFT JOIN apps a ON a.package = u.package
+           WHERE u.day BETWEEN :from AND :to
+           ORDER BY u.day, u.package"""
+    )
+    abstract suspend fun appDaysBetween(from: String, to: String): List<AppDayRow>
+
+    @Query("SELECT day FROM collected_days WHERE day BETWEEN :from AND :to ORDER BY day")
+    abstract suspend fun collectedDaysBetween(from: String, to: String): List<String>
+
+    @Query(
         """SELECT u.package AS pkg, COALESCE(a.label, u.package) AS label,
                   COALESCE(a.is_system, 0) AS isSystem,
                   SUM(u.foreground_ms) AS foregroundMs, SUM(u.launches) AS launches
