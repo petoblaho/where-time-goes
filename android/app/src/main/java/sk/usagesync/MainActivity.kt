@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,6 +16,8 @@ import sk.usagesync.core.data.UsageStore
 import sk.usagesync.core.tools.ToolResult
 import sk.usagesync.core.tools.UsageTools
 import sk.usagesync.ui.DayUsage
+import sk.usagesync.ui.DeviceInfo
+import sk.usagesync.ui.SettingsInfo
 import sk.usagesync.ui.Trend
 import sk.usagesync.ui.UsageSource
 import sk.usagesync.ui.appHistory
@@ -36,6 +39,7 @@ class MainActivity : ComponentActivity() {
                     openUsageAccessSettings = ::openUsageAccessSettings,
                     collectNow = { CollectWorker.collectNow(applicationContext) },
                     source = Source(),
+                    openBatterySettings = ::openBatterySettings,
                 )
             }
         }
@@ -65,11 +69,40 @@ class MainActivity : ComponentActivity() {
             appHistory(pkg, totals, usage)
         }
 
+        override suspend fun settings() = io {
+            val stats = UsageStore.get(applicationContext).stats()
+            SettingsInfo(
+                databaseBytes = UsageStore.databaseSize(applicationContext),
+                oldestDay = stats.oldestDay,
+                storedDays = stats.storedDays,
+                lastCollectedAt = stats.lastCollectedAt,
+            )
+        }
+
+        override fun device() = DeviceInfo(
+            version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?",
+            batteryUnrestricted = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
+        )
+
         private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 
         private fun <T> ToolResult<T>.get(): T = when (this) {
             is ToolResult.Ok -> value
             is ToolResult.InvalidInput -> error(message)
+        }
+    }
+
+    /** The app's own system page, where Battery (Unrestricted) lives on Pixel and Samsung. */
+    private fun openBatterySettings() {
+        val own = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        try {
+            startActivity(own)
+        } catch (_: ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: ActivityNotFoundException) {
+                // Neither page exists (some managed profiles); nothing else to open.
+            }
         }
     }
 

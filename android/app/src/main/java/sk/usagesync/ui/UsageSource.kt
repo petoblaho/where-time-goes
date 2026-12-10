@@ -28,6 +28,10 @@ interface UsageSource {
     suspend fun day(day: LocalDate, includeSystem: Boolean): DayUsage
     suspend fun trend(end: LocalDate, days: Int): Trend
     suspend fun appHistory(pkg: String, end: LocalDate, days: Int): AppHistory
+    suspend fun settings(): SettingsInfo
+
+    /** Cheap and never fails: no database involved. */
+    fun device(): DeviceInfo
 }
 
 /**

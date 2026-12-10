@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.ImageVector.Builder
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.CancellationException
@@ -52,6 +51,7 @@ fun UsageSyncApp(
     collectNow: suspend () -> Int,
     source: UsageSource,
     today: () -> LocalDate = { LocalDate.now() },
+    openBatterySettings: () -> Unit = {},
 ) {
     var access by remember { mutableStateOf(hasUsageAccess()) }
     var status by rememberSaveable { mutableStateOf<String?>(null) }
@@ -77,11 +77,19 @@ fun UsageSyncApp(
         onPauseOrDispose { }
     }
 
-    if (access) MainShell(source, dataVersion, status, collect, today) else OnboardingScreen(onOpenSettings = openUsageAccessSettings)
+    if (access) MainShell(source, dataVersion, status, collect, today, openUsageAccessSettings, openBatterySettings) else OnboardingScreen(onOpenSettings = openUsageAccessSettings)
 }
 
 @Composable
-fun MainShell(source: UsageSource, dataVersion: Int, status: String?, onCollect: () -> Unit, today: () -> LocalDate) {
+fun MainShell(
+    source: UsageSource,
+    dataVersion: Int,
+    status: String?,
+    onCollect: () -> Unit,
+    today: () -> LocalDate,
+    openUsageAccessSettings: () -> Unit,
+    openBatterySettings: () -> Unit,
+) {
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
     // The app whose detail is open, on top of the current tab, and the last day it covers
     // (the day the user was looking at). Back closes it.
@@ -114,21 +122,9 @@ fun MainShell(source: UsageSource, dataVersion: Int, status: String?, onCollect:
             when (tab) {
                 Tab.Today -> TodayScreen(source, dataVersion, status, onCollect, today, onOpenApp = open, modifier)
                 Tab.Trends -> TrendsScreen(source, dataVersion, today, onOpenApp = { open(it, today()) }, modifier)
-                Tab.Settings -> Placeholder("Settings", "Settings come in a later update.", modifier)
+                Tab.Settings -> SettingsScreen(source, dataVersion, today, openUsageAccessSettings, openBatterySettings, modifier)
             }
         }
-    }
-}
-
-@Composable
-private fun Placeholder(title: String, text: String, modifier: Modifier) {
-    Column(
-        modifier.padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        Text(text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     }
 }
 

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
@@ -27,7 +28,8 @@ import sk.usagesync.ui.theme.UsageSyncTheme
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+// English formats ("Sat 31 Oct", "1.5 MB") on any build machine.
+@Config(sdk = [35], qualifiers = "en-rUS")
 class UsageSyncAppTest {
 
     @get:Rule
@@ -58,6 +60,9 @@ class UsageSyncAppTest {
             val range = (0 until days).map { end.minusDays(days - 1L - it) }
             return AppHistory(pkg, "YouTube", range, range.map { 2 * min }, 60 * min, 7, 2.0 * min)
         }
+        var settingsAnswer: () -> SettingsInfo = { SettingsInfo(3 * 1024 * 1024 / 2, today.minusDays(40), 41, null) }
+        override suspend fun settings() = settingsAnswer()
+        override fun device() = DeviceInfo("0.4-local", batteryUnrestricted = false)
     }
 
     private val sampleDay = DayUsage(
@@ -78,6 +83,7 @@ class UsageSyncAppTest {
     private fun setApp(
         access: Boolean,
         onOpen: () -> Unit = {},
+        onBattery: () -> Unit = {},
         collect: suspend () -> Int = { awaitCancellation() },
         loader: UsageSource = FakeLoader { _, _ -> sampleDay },
     ) {
@@ -89,6 +95,7 @@ class UsageSyncAppTest {
                     collectNow = collect,
                     source = loader,
                     today = { now },
+                    openBatterySettings = onBattery,
                 )
             }
         }
@@ -235,7 +242,7 @@ class UsageSyncAppTest {
         compose.onNodeWithText("7 days").assertIsDisplayed()
 
         compose.onNodeWithText("Settings").performClick()
-        compose.onNodeWithText("Settings come in a later update.").assertIsDisplayed()
+        compose.onNodeWithText("Database size").assertIsDisplayed()
     }
 
     @Test
@@ -320,5 +327,37 @@ class UsageSyncAppTest {
         compose.waitForIdle()
 
         assertEquals(30, loader.trendCalls.last().second)
+    }
+
+    @Test
+    fun `settings show the stored history and open the system settings`() {
+        var usage = 0
+        var battery = 0
+        setApp(access = true, onOpen = { usage++ }, onBattery = { battery++ })
+        compose.onNodeWithText("Settings").performClick()
+
+        compose.onNodeWithText("Sat 31 Oct").assertExists()
+        compose.onNodeWithText("41").assertExists()
+        compose.onNodeWithText("1.5 MB").assertExists()
+        compose.onNodeWithText("Never").assertExists()
+        compose.onNodeWithText("Optimised").assertExists()
+        compose.onNodeWithText("0.4-local").assertExists()
+
+        compose.onNodeWithText("Usage access settings").performScrollTo().performClick()
+        compose.onNodeWithText("App battery settings").performScrollTo().performClick()
+        assertEquals(1, usage)
+        assertEquals(1, battery)
+    }
+
+    @Test
+    fun `settings keep the access buttons when the database can't be read`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        loader.settingsAnswer = { throw DatabaseKeyException("gone", null) }
+        setApp(access = true, loader = loader)
+        compose.onNodeWithText("Settings").performClick()
+
+        compose.onNodeWithText("key of the usage database is no longer available", substring = true).assertExists()
+        compose.onNodeWithText("App battery settings").assertExists()
+        compose.onNodeWithText("0.4-local").assertExists()
     }
 }
