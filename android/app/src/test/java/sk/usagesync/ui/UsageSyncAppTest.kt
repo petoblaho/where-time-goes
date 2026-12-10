@@ -1,7 +1,11 @@
 package sk.usagesync.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.awaitCancellation
@@ -11,7 +15,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import sk.usagesync.core.tools.RankedApp
+import sk.usagesync.core.tools.TopApps
 import sk.usagesync.ui.theme.UsageSyncTheme
+import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -20,10 +27,46 @@ class UsageSyncAppTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun setApp(access: Boolean, onOpen: () -> Unit = {}, collect: suspend () -> Int = { awaitCancellation() }) {
+    private val today = LocalDate.of(2026, 12, 10)
+    private val min = 60_000L
+
+    /** Records every load; answers with [answer] (an exception is thrown). */
+    private class FakeLoader(var answer: (LocalDate, Boolean) -> DayUsage) : DayLoader {
+        val calls = mutableListOf<Pair<LocalDate, Boolean>>()
+        override suspend fun load(day: LocalDate, includeSystem: Boolean): DayUsage {
+            calls += day to includeSystem
+            return answer(day, includeSystem)
+        }
+    }
+
+    private val sampleDay = DayUsage(
+        TopApps(
+            totalMs = 100 * min,
+            totalLaunches = 12,
+            apps = listOf(
+                RankedApp(1, "com.google.android.youtube", "YouTube", 75 * min, 4, 0.75),
+                RankedApp(2, "com.instagram.android", "Instagram", 25 * min, 8, 0.25),
+            ),
+        ),
+        updatedAt = null,
+    )
+    private val emptyDay = DayUsage(TopApps(0, 0, emptyList()), updatedAt = null)
+
+    private fun setApp(
+        access: Boolean,
+        onOpen: () -> Unit = {},
+        collect: suspend () -> Int = { awaitCancellation() },
+        loader: DayLoader = FakeLoader { _, _ -> sampleDay },
+    ) {
         compose.setContent {
             UsageSyncTheme {
-                UsageSyncApp(hasUsageAccess = { access }, openUsageAccessSettings = onOpen, collectNow = collect)
+                UsageSyncApp(
+                    hasUsageAccess = { access },
+                    openUsageAccessSettings = onOpen,
+                    collectNow = collect,
+                    loader = loader,
+                    today = { today },
+                )
             }
         }
     }
@@ -40,10 +83,84 @@ class UsageSyncAppTest {
     }
 
     @Test
-    fun `with usage access the app starts on an empty Today`() {
+    fun `without usage access nothing is collected`() {
+        var runs = 0
+        setApp(access = false, collect = { ++runs })
+        compose.waitForIdle()
+
+        assertEquals(0, runs)
+    }
+
+    @Test
+    fun `today shows the total and each app`() {
         setApp(access = true)
 
-        compose.onNodeWithText("Nothing to show yet", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("1 h 40 min").assertIsDisplayed()
+        compose.onNodeWithText("12 launches", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("YouTube").assertIsDisplayed()
+        compose.onNodeWithText("1 h 15 min").assertIsDisplayed()
+        compose.onNodeWithText("8 launches · 25 %").assertIsDisplayed()
+    }
+
+    @Test
+    fun `an empty day says so`() {
+        setApp(access = true, loader = FakeLoader { _, _ -> emptyDay })
+
+        compose.onNodeWithText("No app use recorded for this day.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a database error shows a message and can be retried`() {
+        val loader = FakeLoader { _, _ -> throw IllegalStateException("key missing") }
+        setApp(access = true, loader = loader)
+        compose.onNodeWithText("Couldn't read the usage database: key missing").assertIsDisplayed()
+
+        loader.answer = { _, _ -> sampleDay }
+        compose.onNodeWithText("Try again").performClick()
+
+        compose.onNodeWithText("YouTube").assertIsDisplayed()
+    }
+
+    @Test
+    fun `days can be browsed back but not into the future`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        compose.onNodeWithContentDescription("Next day").assertIsNotEnabled()
+
+        compose.onNodeWithContentDescription("Previous day").performClick()
+        compose.onNodeWithText("Yesterday").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Previous day").performClick()
+
+        compose.onNodeWithText("Tue 8 Dec").assertIsDisplayed()
+        assertEquals(today.minusDays(2), loader.calls.last().first)
+    }
+
+    @Test
+    fun `the system filter is passed to the query`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        compose.waitForIdle()
+        assertEquals(false, loader.calls.last().second)
+
+        compose.onNodeWithText("Include system apps").performClick()
+        compose.waitForIdle()
+
+        assertEquals(true, loader.calls.last().second)
+    }
+
+    @Test
+    fun `a finished collection reloads the day`() {
+        var runs = 0
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, collect = { ++runs }, loader = loader)
+        compose.waitForIdle()
+        val loadsAfterStart = loader.calls.size
+
+        compose.onNodeWithText("Collect now").performClick()
+        compose.waitForIdle()
+
+        assertEquals(2, runs) // once on resume, once on the button
+        assertEquals(loadsAfterStart + 1, loader.calls.size)
     }
 
     @Test
@@ -58,33 +175,13 @@ class UsageSyncAppTest {
     }
 
     @Test
-    fun `opening the app with access collects, and so does collect now`() {
-        var runs = 0
-        setApp(access = true, collect = { ++runs })
-        compose.onNodeWithText("Collected 1 day(s).").assertIsDisplayed()
-
-        compose.onNodeWithText("Collect now").performClick()
-
-        compose.onNodeWithText("Collected 2 day(s).").assertIsDisplayed()
-    }
-
-    @Test
-    fun `without usage access nothing is collected`() {
-        var runs = 0
-        setApp(access = false, collect = { ++runs })
-        compose.waitForIdle()
-
-        assertEquals(0, runs)
-    }
-
-    @Test
-    fun `the collect status survives a tab switch`() {
-        setApp(access = true, collect = { 5 })
-        compose.onNodeWithText("Collected 5 day(s).").assertIsDisplayed()
+    fun `a failed collection stays visible across a tab switch`() {
+        setApp(access = true, collect = { error("binder died") })
+        compose.onNodeWithText("Collection failed: binder died").assertIsDisplayed()
 
         compose.onNodeWithText("Settings").performClick()
-        compose.onNodeWithText("Today").performClick()
+        compose.onAllNodesWithText("Today").onFirst().performClick()
 
-        compose.onNodeWithText("Collected 5 day(s).").assertIsDisplayed()
+        compose.onNodeWithText("Collection failed: binder died").assertIsDisplayed()
     }
 }

@@ -1,0 +1,222 @@
+package sk.usagesync.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import sk.usagesync.core.tools.RankedApp
+import sk.usagesync.core.tools.TopApps
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+
+/** What the Today screen shows for one day. [updatedAt] is the last collection (epoch ms). */
+data class DayUsage(val apps: TopApps, val updatedAt: Long?)
+
+/** Loads one day from the database; throws when the database can't be read. */
+fun interface DayLoader {
+    suspend fun load(day: LocalDate, includeSystem: Boolean): DayUsage
+}
+
+private sealed interface DayState {
+    data object Loading : DayState
+    data class Loaded(val usage: DayUsage) : DayState
+    data class Failed(val message: String) : DayState
+}
+
+/**
+ * Per-app time for one day, newest day first. [dataVersion] changes after every collection,
+ * so the screen reloads when new data arrives.
+ */
+@Composable
+fun TodayScreen(
+    loader: DayLoader,
+    dataVersion: Int,
+    collectStatus: String?,
+    onCollect: () -> Unit,
+    today: () -> LocalDate,
+    modifier: Modifier = Modifier,
+) {
+    var day by rememberSaveable { mutableStateOf(today()) }
+    var includeSystem by rememberSaveable { mutableStateOf(false) }
+    var retry by remember { mutableStateOf(0) }
+    var state by remember { mutableStateOf<DayState>(DayState.Loading) }
+
+    LaunchedEffect(day, includeSystem, dataVersion, retry) {
+        state = DayState.Loading
+        state = try {
+            DayState.Loaded(loader.load(day, includeSystem))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DayState.Failed(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    Column(modifier.padding(horizontal = 16.dp)) {
+        DayPicker(day, today(), onDay = { day = it })
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = includeSystem,
+                onClick = { includeSystem = !includeSystem },
+                label = { Text("Include system apps") },
+            )
+            TextButton(onClick = onCollect) { Text("Collect now") }
+        }
+        if (collectStatus != null) {
+            Text(collectStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        when (val s = state) {
+            DayState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            is DayState.Failed -> Message(
+                "Couldn't read the usage database: ${s.message}",
+                action = { OutlinedButton(onClick = { retry++ }) { Text("Try again") } },
+            )
+            is DayState.Loaded -> DayContent(s.usage)
+        }
+    }
+}
+
+@Composable
+private fun DayPicker(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { onDay(day.minusDays(1)) }, modifier = Modifier.semantics { contentDescription = "Previous day" }) {
+            Text("◀")
+        }
+        Text(
+            dayTitle(day, today),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+        )
+        TextButton(
+            onClick = { onDay(day.plusDays(1)) },
+            enabled = day < today,
+            modifier = Modifier.semantics { contentDescription = "Next day" },
+        ) { Text("▶") }
+    }
+}
+
+@Composable
+private fun DayContent(usage: DayUsage) {
+    val apps = usage.apps
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Text(
+            formatDuration(apps.totalMs),
+            style = MaterialTheme.typography.displaySmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            "${apps.totalLaunches} launches" + (usage.updatedAt?.let { " · updated ${formatTime(it)}" } ?: ""),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (apps.apps.isEmpty()) {
+        Message("No app use recorded for this day.")
+        return
+    }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(apps.apps, key = { it.pkg }) { AppRow(it, top = apps.apps.first().foregroundMs) }
+    }
+}
+
+@Composable
+private fun AppRow(app: RankedApp, top: Long) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                app.label,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(formatDuration(app.foregroundMs), style = MaterialTheme.typography.bodyLarge)
+        }
+        // Bar length relative to the day's top app, so the list reads like a chart.
+        LinearProgressIndicator(
+            progress = { if (top > 0) app.foregroundMs.toFloat() / top else 0f },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            drawStopIndicator = {},
+        )
+        Text(
+            "${app.launches} launches · ${(app.share * 100).roundHalfUp()} %",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun Message(text: String, action: @Composable () -> Unit = {}) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        action()
+    }
+}
+
+private fun Double.roundHalfUp(): Long = Math.floor(this + 0.5).toLong()
+
+/** Whole minutes, rounded half up as in docs/tools.md: "0 min", "42 min", "1 h 5 min". */
+internal fun formatDuration(ms: Long): String {
+    val minutes = (ms + 30_000) / 60_000
+    val h = minutes / 60
+    val m = minutes % 60
+    return when {
+        h == 0L -> "$m min"
+        m == 0L -> "$h h"
+        else -> "$h h $m min"
+    }
+}
+
+internal fun dayTitle(day: LocalDate, today: LocalDate, locale: Locale = Locale.getDefault()): String = when (day) {
+    today -> "Today"
+    today.minusDays(1) -> "Yesterday"
+    else -> day.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))
+}
+
+private fun formatTime(epochMs: Long): String =
+    Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).toLocalTime()
+        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))

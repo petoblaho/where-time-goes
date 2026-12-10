@@ -30,28 +30,28 @@ class ForegroundTimeTest {
     fun `a single session counts its time and one launch`() {
         val r = compute(resumed("a", 1 * hour), paused("a", 1 * hour + 10 * min))
 
-        assertEquals(AppTotal(10 * min, 1), r["a"])
+        assertEquals(EventTotal(10 * min, 1), r["a"])
     }
 
     @Test
     fun `an app open across midnight counts only from midnight and no launch`() {
         val r = compute(resumed("a", -30 * min), paused("a", 20 * min))
 
-        assertEquals(AppTotal(20 * min, 0), r["a"])
+        assertEquals(EventTotal(20 * min, 0), r["a"])
     }
 
     @Test
     fun `an app still open at the end of the window counts up to the end`() {
         val r = compute(resumed("a", end - 5 * min))
 
-        assertEquals(AppTotal(5 * min, 1), r["a"])
+        assertEquals(EventTotal(5 * min, 1), r["a"])
     }
 
     @Test
     fun `an app open across the next midnight is cut at the end`() {
         val r = compute(resumed("a", end - 5 * min), paused("a", end + 5 * min))
 
-        assertEquals(AppTotal(5 * min, 1), r["a"])
+        assertEquals(EventTotal(5 * min, 1), r["a"])
     }
 
     @Test
@@ -65,7 +65,7 @@ class ForegroundTimeTest {
             paused("a", 1 * hour + 10 * min, "B"),
         )
 
-        assertEquals(AppTotal(10 * min, 1), r["a"])
+        assertEquals(EventTotal(10 * min, 1), r["a"])
     }
 
     @Test
@@ -89,7 +89,7 @@ class ForegroundTimeTest {
             resumed("a", 2 * hour), paused("a", 2 * hour + 1 * min),
         )
 
-        assertEquals(AppTotal(2 * min, 2), r["a"])
+        assertEquals(EventTotal(2 * min, 2), r["a"])
     }
 
     @Test
@@ -100,7 +100,7 @@ class ForegroundTimeTest {
             paused("a", 3 * hour), // logged late, after the screen went off
         )
 
-        assertEquals(AppTotal(3 * min, 1), r["a"])
+        assertEquals(EventTotal(3 * min, 1), r["a"])
     }
 
     @Test

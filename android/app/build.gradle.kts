@@ -35,6 +35,8 @@ android {
 
 dependencies {
     implementation(project(":core:data"))
+    implementation(project(":core:tools"))
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.work.runtime.ktx)
 
     implementation(platform(libs.androidx.compose.bom))

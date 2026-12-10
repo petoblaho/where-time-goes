@@ -8,7 +8,15 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import sk.usagesync.core.data.UsageCollector
+import sk.usagesync.core.data.UsageStore
+import sk.usagesync.core.tools.ToolResult
+import sk.usagesync.core.tools.UsageTools
+import sk.usagesync.ui.DayLoader
+import sk.usagesync.ui.DayUsage
+import java.time.LocalDate
 import sk.usagesync.ui.UsageSyncApp
 import sk.usagesync.ui.theme.UsageSyncTheme
 
@@ -25,8 +33,20 @@ class MainActivity : ComponentActivity() {
                     hasUsageAccess = { UsageCollector.hasUsageAccess(this) },
                     openUsageAccessSettings = ::openUsageAccessSettings,
                     collectNow = { CollectWorker.collectNow(applicationContext) },
+                    loader = DayLoader(::loadDay),
                 )
             }
+        }
+    }
+
+    // Not cached on failure: a missing key throws, and the next load tries again.
+    private val tools by lazy { UsageTools(UsageStore.get(applicationContext)) }
+
+    /** Opening the database touches the Keystore and disk, so it runs on IO. */
+    private suspend fun loadDay(day: LocalDate, includeSystem: Boolean): DayUsage = withContext(Dispatchers.IO) {
+        when (val r = tools.allApps(day, day, excludeSystem = !includeSystem)) {
+            is ToolResult.Ok -> DayUsage(r.value, tools.dataThrough())
+            is ToolResult.InvalidInput -> error(r.message)
         }
     }
 

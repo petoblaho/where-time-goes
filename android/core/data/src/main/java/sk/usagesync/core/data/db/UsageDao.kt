@@ -23,6 +23,15 @@ data class AppDayRow(
  */
 data class AppUpdate(val pkg: String, val label: String, val isSystem: Boolean?)
 
+/** One app's totals over a range of days. */
+data class AppTotalRow(
+    val pkg: String,
+    val label: String,
+    val isSystem: Boolean,
+    val foregroundMs: Long,
+    val launches: Int,
+)
+
 /** Totals for one day. */
 data class DayTotalRow(
     val day: String,
@@ -51,6 +60,17 @@ abstract class UsageDao {
            ORDER BY u.foreground_ms DESC"""
     )
     abstract suspend fun appsForDay(day: String): List<AppDayRow>
+
+    @Query(
+        """SELECT u.package AS pkg, COALESCE(a.label, u.package) AS label,
+                  COALESCE(a.is_system, 0) AS isSystem,
+                  SUM(u.foreground_ms) AS foregroundMs, SUM(u.launches) AS launches
+           FROM app_usage_daily u LEFT JOIN apps a ON a.package = u.package
+           WHERE u.day BETWEEN :from AND :to
+           GROUP BY u.package
+           ORDER BY foregroundMs DESC, u.package"""
+    )
+    abstract suspend fun appTotals(from: String, to: String): List<AppTotalRow>
 
     @Query(
         """SELECT day, SUM(foreground_ms) AS foregroundMs, SUM(launches) AS launches

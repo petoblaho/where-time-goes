@@ -8,7 +8,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 /** The three top-level screens. App detail (#9) will need a back stack; these don't. */
 enum class Tab(val label: String, val iconPath: String) {
@@ -37,8 +37,6 @@ enum class Tab(val label: String, val iconPath: String) {
     Trends("Trends", "M4,20H20V18H4ZM6,16H9V9H6ZM10.5,16H13.5V5H10.5ZM15,16H18V12H15Z"),
     Settings("Settings", "M3,6H21V8H3ZM3,11H21V13H3ZM3,16H21V18H3Z"),
 }
-
-private const val IDLE_STATUS = "Nothing to show yet. Usage is collected about every 6 hours."
 
 /**
  * Root of the UI. [hasUsageAccess] is checked again every time the app comes back to the
@@ -50,15 +48,20 @@ fun UsageSyncApp(
     hasUsageAccess: () -> Boolean,
     openUsageAccessSettings: () -> Unit,
     collectNow: suspend () -> Int,
+    loader: DayLoader,
+    today: () -> LocalDate = { LocalDate.now() },
 ) {
     var access by remember { mutableStateOf(hasUsageAccess()) }
-    var status by rememberSaveable { mutableStateOf(IDLE_STATUS) }
+    var status by rememberSaveable { mutableStateOf<String?>(null) }
+    var dataVersion by remember { mutableStateOf(0) }
     // Lives as long as the app UI, so switching tabs doesn't cancel a running collection.
     val scope = rememberCoroutineScope()
     val collect: () -> Unit = {
         scope.launch {
             status = try {
-                "Collected ${collectNow()} day(s)."
+                collectNow()
+                dataVersion++
+                null
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -72,11 +75,11 @@ fun UsageSyncApp(
         onPauseOrDispose { }
     }
 
-    if (access) MainShell(status, collect) else OnboardingScreen(onOpenSettings = openUsageAccessSettings)
+    if (access) MainShell(loader, dataVersion, status, collect, today) else OnboardingScreen(onOpenSettings = openUsageAccessSettings)
 }
 
 @Composable
-fun MainShell(status: String, onCollect: () -> Unit) {
+fun MainShell(loader: DayLoader, dataVersion: Int, status: String?, onCollect: () -> Unit, today: () -> LocalDate) {
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
     Scaffold(
         bottomBar = {
@@ -94,24 +97,10 @@ fun MainShell(status: String, onCollect: () -> Unit) {
     ) { padding ->
         val modifier = Modifier.padding(padding).fillMaxSize()
         when (tab) {
-            Tab.Today -> TodayScreen(status, onCollect, modifier)
+            Tab.Today -> TodayScreen(loader, dataVersion, status, onCollect, today, modifier)
             Tab.Trends -> Placeholder("Trends", "Daily totals and trends come in a later update.", modifier)
             Tab.Settings -> Placeholder("Settings", "Settings come in a later update.", modifier)
         }
-    }
-}
-
-/** Empty Today screen; the real one (totals and top apps) is #8. */
-@Composable
-fun TodayScreen(status: String, onCollect: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier.padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("Today", style = MaterialTheme.typography.headlineMedium)
-        Text(status, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-        OutlinedButton(onClick = onCollect) { Text("Collect now") }
     }
 }
 
