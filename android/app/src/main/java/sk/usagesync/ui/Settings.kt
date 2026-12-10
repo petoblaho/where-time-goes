@@ -11,24 +11,40 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.util.Locale
 
-/** What the Settings screen shows. */
+/** The stored history, from the database (may fail to load). */
 data class SettingsInfo(
-    val version: String,
     val databaseBytes: Long,
     val oldestDay: LocalDate?,
     val storedDays: Int,
     val lastCollectedAt: Long?,
+)
+
+/** What the app knows without the database, so Settings can show it even when that fails. */
+data class DeviceInfo(
+    val version: String,
     /** True when Android lets the app run in the background without battery limits. */
     val batteryUnrestricted: Boolean,
 )
 
+/**
+ * Stored history, access and version. The access buttons and the version don't depend on the
+ * database, so they stay usable when it can't be read. Battery state is read again on every
+ * resume, since the user changes it in the system settings and comes back.
+ */
 @Composable
 fun SettingsScreen(
     source: UsageSource,
@@ -38,52 +54,65 @@ fun SettingsScreen(
     onOpenBatterySettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val (load, retry) = rememberLoad("settings", dataVersion) { source.settings() }
-    Column(modifier.padding(horizontal = 16.dp)) {
+    var resumes by remember { mutableStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose { }
+    }
+    val device = remember(resumes) { source.device() }
+    val (load, retry) = rememberLoad("settings", dataVersion + resumes) { source.settings() }
+
+    Column(modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(vertical = 12.dp))
-        LoadContent(load, retry) { info ->
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Section("Stored history")
-                Value("Oldest day", info.oldestDay?.let { dayTitle(it, today()) } ?: "None yet")
-                Value("Days stored", info.storedDays.toString())
-                Value("Last collection", info.lastCollectedAt?.let { formatUpdated(it, today()) } ?: "Never")
-                Value("Database size", formatBytes(info.databaseBytes))
-                Text(
-                    "Encrypted, on this phone only. Android keeps detailed usage for about a week; " +
-                        "this database keeps the daily totals for good.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                HorizontalDivider()
-
-                Section("Access")
-                Value("Usage access", "Granted")
-                OutlinedButton(onClick = onOpenUsageAccess, modifier = Modifier.fillMaxWidth()) {
-                    Text("Usage access settings")
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Section("Stored history")
+            when (load) {
+                Load.Loading -> Text("Loading…", style = MaterialTheme.typography.bodyMedium)
+                is Load.Failed -> {
+                    Text(load.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    if (load.canRetry) OutlinedButton(onClick = retry) { Text("Try again") }
                 }
-                Value("Battery", if (info.batteryUnrestricted) "Unrestricted" else "Optimised")
-                Text(
-                    if (info.batteryUnrestricted) {
-                        "Background collection can run on time."
-                    } else {
-                        "Android may delay background collection. Set Battery to Unrestricted; on " +
-                            "Samsung also add Usage Sync to \"Never sleeping apps\"."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedButton(onClick = onOpenBatterySettings, modifier = Modifier.fillMaxWidth()) {
-                    Text("App battery settings")
+                is Load.Loaded -> {
+                    val info = load.value
+                    Value("Oldest day", info.oldestDay?.let { dayTitle(it, today()) } ?: "None yet")
+                    Value("Days stored", info.storedDays.toString())
+                    Value("Last collection", info.lastCollectedAt?.let { formatUpdated(it, today()) } ?: "Never")
+                    Value("Database size", formatBytes(info.databaseBytes))
                 }
-                HorizontalDivider()
-
-                Section("About")
-                Value("Version", info.version)
-                Value("Mode", "Local only, no internet permission")
             }
+            Text(
+                "Encrypted, on this phone only. Android keeps detailed usage for about a week; " +
+                    "this database keeps the daily totals for good.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            HorizontalDivider()
+
+            Section("Access")
+            Value("Usage access", "Granted")
+            OutlinedButton(onClick = onOpenUsageAccess, modifier = Modifier.fillMaxWidth()) {
+                Text("Usage access settings")
+            }
+            Value("Battery", if (device.batteryUnrestricted) "Unrestricted" else "Optimised")
+            Text(
+                if (device.batteryUnrestricted) {
+                    "Background collection can run on time."
+                } else {
+                    "Android may delay background collection. Set Battery to Unrestricted; on " +
+                        "Samsung also add Usage Sync to \"Never sleeping apps\"."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onOpenBatterySettings, modifier = Modifier.fillMaxWidth()) {
+                Text("App battery settings")
+            }
+            HorizontalDivider()
+
+            Section("About")
+            Value("Version", device.version)
+            Value("Mode", "Local only, no internet permission")
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -107,10 +136,11 @@ internal fun formatBytes(bytes: Long, locale: Locale = Locale.getDefault()): Str
     val units = listOf("KB", "MB", "GB")
     var value = bytes / 1024.0
     var unit = 0
-    while (value >= 1024 && unit < units.lastIndex) {
+    // Compare with the rounded value, so 1023.99 KB shows as 1.0 MB, not "1024 KB".
+    while (value >= 1023.5 && unit < units.lastIndex) {
         value /= 1024
         unit++
     }
-    return if (value < 10) String.format(locale, "%.1f %s", value, units[unit])
+    return if (value < 9.95) String.format(locale, "%.1f %s", value, units[unit])
     else String.format(locale, "%.0f %s", value, units[unit])
 }

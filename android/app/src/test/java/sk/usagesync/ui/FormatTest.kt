@@ -44,5 +44,7 @@ class FormatTest {
         assertEquals("48 KB", formatBytes(48 * 1024, Locale.UK))
         assertEquals("1.5 MB", formatBytes(3 * 1024 * 1024 / 2, Locale.UK))
         assertEquals("2.0 GB", formatBytes(2L * 1024 * 1024 * 1024, Locale.UK))
+        assertEquals("1.0 MB", formatBytes(1_048_575, Locale.UK))
+        assertEquals("10 KB", formatBytes(10_230, Locale.UK))
     }
 }

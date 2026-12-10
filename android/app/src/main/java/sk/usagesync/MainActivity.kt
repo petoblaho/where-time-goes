@@ -16,6 +16,7 @@ import sk.usagesync.core.data.UsageStore
 import sk.usagesync.core.tools.ToolResult
 import sk.usagesync.core.tools.UsageTools
 import sk.usagesync.ui.DayUsage
+import sk.usagesync.ui.DeviceInfo
 import sk.usagesync.ui.SettingsInfo
 import sk.usagesync.ui.Trend
 import sk.usagesync.ui.UsageSource
@@ -71,14 +72,17 @@ class MainActivity : ComponentActivity() {
         override suspend fun settings() = io {
             val stats = UsageStore.get(applicationContext).stats()
             SettingsInfo(
-                version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?",
                 databaseBytes = UsageStore.databaseSize(applicationContext),
                 oldestDay = stats.oldestDay,
                 storedDays = stats.storedDays,
                 lastCollectedAt = stats.lastCollectedAt,
-                batteryUnrestricted = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
             )
         }
+
+        override fun device() = DeviceInfo(
+            version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?",
+            batteryUnrestricted = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
+        )
 
         private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 
@@ -90,7 +94,16 @@ class MainActivity : ComponentActivity() {
 
     /** The app's own system page, where Battery (Unrestricted) lives on Pixel and Samsung. */
     private fun openBatterySettings() {
-        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        val own = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        try {
+            startActivity(own)
+        } catch (_: ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: ActivityNotFoundException) {
+                // Neither page exists (some managed profiles); nothing else to open.
+            }
+        }
     }
 
     /** Opens our own entry where the phone supports it, else the full Usage access list. */

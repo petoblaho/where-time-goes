@@ -28,7 +28,8 @@ import sk.usagesync.ui.theme.UsageSyncTheme
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+// English formats ("Sat 31 Oct", "1.5 MB") on any build machine.
+@Config(sdk = [35], qualifiers = "en-rUS")
 class UsageSyncAppTest {
 
     @get:Rule
@@ -59,8 +60,9 @@ class UsageSyncAppTest {
             val range = (0 until days).map { end.minusDays(days - 1L - it) }
             return AppHistory(pkg, "YouTube", range, range.map { 2 * min }, 60 * min, 7, 2.0 * min)
         }
-        var settingsInfo = SettingsInfo("0.4-local", 3 * 1024 * 1024 / 2, today.minusDays(40), 41, null, batteryUnrestricted = false)
-        override suspend fun settings() = settingsInfo
+        var settingsAnswer: () -> SettingsInfo = { SettingsInfo(3 * 1024 * 1024 / 2, today.minusDays(40), 41, null) }
+        override suspend fun settings() = settingsAnswer()
+        override fun device() = DeviceInfo("0.4-local", batteryUnrestricted = false)
     }
 
     private val sampleDay = DayUsage(
@@ -345,5 +347,17 @@ class UsageSyncAppTest {
         compose.onNodeWithText("App battery settings").performScrollTo().performClick()
         assertEquals(1, usage)
         assertEquals(1, battery)
+    }
+
+    @Test
+    fun `settings keep the access buttons when the database can't be read`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        loader.settingsAnswer = { throw DatabaseKeyException("gone", null) }
+        setApp(access = true, loader = loader)
+        compose.onNodeWithText("Settings").performClick()
+
+        compose.onNodeWithText("key of the usage database is no longer available", substring = true).assertExists()
+        compose.onNodeWithText("App battery settings").assertExists()
+        compose.onNodeWithText("0.4-local").assertExists()
     }
 }

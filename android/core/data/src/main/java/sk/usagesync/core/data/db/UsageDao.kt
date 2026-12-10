@@ -32,6 +32,9 @@ data class AppTotalRow(
     val launches: Int,
 )
 
+/** Summary of the stored history. */
+data class StatsRow(val oldestDay: String?, val storedDays: Int, val lastCollectedAt: Long?)
+
 /** A collected day, and whether it is final. */
 data class CollectedDayRow(val day: String, val complete: Boolean)
 
@@ -51,11 +54,12 @@ abstract class UsageDao {
     @Query("SELECT total_ms FROM collected_days WHERE day = :day")
     abstract suspend fun storedTotal(day: String): Long?
 
-    @Query("SELECT MIN(day) FROM collected_days")
-    abstract suspend fun oldestDay(): String?
-
-    @Query("SELECT COUNT(*) FROM collected_days")
-    abstract suspend fun storedDayCount(): Int
+    /** One query, so a collection writing meanwhile can't make the numbers disagree. */
+    @Query(
+        """SELECT MIN(day) AS oldestDay, COUNT(*) AS storedDays, MAX(collected_at) AS lastCollectedAt
+           FROM collected_days"""
+    )
+    abstract suspend fun stats(): StatsRow
 
     @Query("SELECT MAX(collected_at) FROM collected_days")
     abstract suspend fun lastCollectedAt(): Long?

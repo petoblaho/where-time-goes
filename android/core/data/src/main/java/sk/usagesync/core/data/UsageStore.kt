@@ -68,7 +68,7 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
     data class Stats(val oldestDay: LocalDate?, val storedDays: Int, val lastCollectedAt: Long?)
 
     suspend fun stats(): Stats =
-        Stats(dao.oldestDay()?.let(LocalDate::parse), dao.storedDayCount(), dao.lastCollectedAt())
+        dao.stats().let { Stats(it.oldestDay?.let(LocalDate::parse), it.storedDays, it.lastCollectedAt) }
 
     companion object {
         /**
@@ -81,7 +81,7 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
 
         @Volatile private var instance: UsageStore? = null
 
-        /** Bytes the database takes on disk, with its WAL and shared-memory files. */
+        /** Bytes the database takes on disk, with its WAL, shared-memory and rollback-journal files. */
         fun databaseSize(context: Context): Long {
             val db = context.getDatabasePath(DB_NAME)
             return listOf(db, File(db.path + "-wal"), File(db.path + "-shm"), File(db.path + "-journal"))

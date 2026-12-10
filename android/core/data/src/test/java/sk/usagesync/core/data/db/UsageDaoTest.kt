@@ -183,14 +183,12 @@ class UsageDaoTest {
 
     @Test
     fun `oldest day and stored day count`() = runTest {
-        assertNull(dao.oldestDay())
-        assertEquals(0, dao.storedDayCount())
+        assertEquals(StatsRow(null, 0, null), dao.stats())
 
-        dao.saveDay("2026-12-08", emptyList(), emptyList(), false, 1)
-        dao.saveDay("2026-11-30", emptyList(), emptyList(), true, 1)
+        dao.saveDay("2026-12-08", emptyList(), emptyList(), false, 7)
+        dao.saveDay("2026-11-30", emptyList(), emptyList(), true, 3)
 
-        assertEquals("2026-11-30", dao.oldestDay())
-        assertEquals(2, dao.storedDayCount())
+        assertEquals(StatsRow("2026-11-30", 2, 7), dao.stats())
     }
 
     @Test
