@@ -3,7 +3,7 @@ package sk.usagesync.core.data
 import android.content.Context
 import androidx.room3.Room
 import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
-import sk.usagesync.core.data.db.AppEntity
+import sk.usagesync.core.data.db.AppUpdate
 import sk.usagesync.core.data.db.AppUsageDailyEntity
 import sk.usagesync.core.data.db.UsageDatabase
 import java.io.File
@@ -34,15 +34,14 @@ class UsageStore(private val db: UsageDatabase) {
         return dao.saveDay(
             day = key,
             rows = rows.map { AppUsageDailyEntity(key, it.pkg, it.foregroundMs, it.launches) },
-            // is_system is filled in by the collector work in #6; false until then.
-            apps = rows.map { AppEntity(it.pkg, it.label, isSystem = false) },
+            apps = rows.map { AppUpdate(it.pkg, it.label, it.isSystem) },
             complete = complete,
             collectedAt = collectedAt,
         )
     }
 
     suspend fun appsForDay(day: LocalDate): List<AppDay> =
-        dao.appsForDay(day.toString()).map { AppDay(day, it.pkg, it.label, it.foregroundMs, it.launches) }
+        dao.appsForDay(day.toString()).map { AppDay(day, it.pkg, it.label, it.foregroundMs, it.launches, it.isSystem) }
 
     /** Per-day totals for [from]..[to], leaving out [excluded] packages (e.g. the launcher). */
     suspend fun dailyTotals(from: LocalDate, to: LocalDate, excluded: Set<String>): List<DayTotal> =

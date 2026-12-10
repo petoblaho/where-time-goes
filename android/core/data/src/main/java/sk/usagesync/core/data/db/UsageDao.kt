@@ -7,14 +7,21 @@ import androidx.room3.Query
 import androidx.room3.Transaction
 import androidx.room3.Upsert
 
-/** One app's use on one day, joined with its label. */
+/** One app's use on one day, joined with its label and system flag. */
 data class AppDayRow(
     val day: String,
     val pkg: String,
     val label: String,
     val foregroundMs: Long,
     val launches: Int,
+    val isSystem: Boolean,
 )
+
+/**
+ * What the collector knows about an app. [isSystem] is null when the app is no longer
+ * installed: then a new row is added with what is known, but a stored row is left alone.
+ */
+data class AppUpdate(val pkg: String, val label: String, val isSystem: Boolean?)
 
 /** Totals for one day. */
 data class DayTotalRow(
@@ -37,7 +44,8 @@ abstract class UsageDao {
 
     @Query(
         """SELECT u.day AS day, u.package AS pkg, COALESCE(a.label, u.package) AS label,
-                  u.foreground_ms AS foregroundMs, u.launches AS launches
+                  u.foreground_ms AS foregroundMs, u.launches AS launches,
+                  COALESCE(a.is_system, 0) AS isSystem
            FROM app_usage_daily u LEFT JOIN apps a ON a.package = u.package
            WHERE u.day = :day
            ORDER BY u.foreground_ms DESC"""
@@ -61,17 +69,16 @@ abstract class UsageDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun insertAppsIfMissing(apps: List<AppEntity>)
 
-    @Query("UPDATE apps SET label = :label WHERE package = :pkg")
-    protected abstract suspend fun updateLabel(pkg: String, label: String)
+    @Query("UPDATE apps SET label = :label, is_system = :isSystem WHERE package = :pkg")
+    protected abstract suspend fun updateApp(pkg: String, label: String, isSystem: Boolean)
 
     /**
-     * Adds new apps and refreshes labels, but never overwrites `is_system` (set elsewhere)
-     * and never replaces a real label with the package-name fallback that an uninstalled
-     * app gets.
+     * Adds new apps and refreshes label and `is_system` of known ones, but only from apps that
+     * are still installed, so an uninstalled app keeps what was stored while it was installed.
      */
-    private suspend fun saveApps(apps: List<AppEntity>) {
-        insertAppsIfMissing(apps)
-        apps.filter { it.label != it.pkg }.forEach { updateLabel(it.pkg, it.label) }
+    private suspend fun saveApps(apps: List<AppUpdate>) {
+        insertAppsIfMissing(apps.map { AppEntity(it.pkg, it.label, it.isSystem ?: false) })
+        apps.forEach { if (it.isSystem != null) updateApp(it.pkg, it.label, it.isSystem) }
     }
 
     @Upsert
@@ -87,18 +94,19 @@ abstract class UsageDao {
     open suspend fun saveDay(
         day: String,
         rows: List<AppUsageDailyEntity>,
-        apps: List<AppEntity>,
+        apps: List<AppUpdate>,
         complete: Boolean,
         collectedAt: Long,
     ): Boolean {
         require(rows.all { it.day == day && it.foregroundMs >= 0 && it.launches >= 0 }) {
             "Invalid usage rows for $day"
         }
+        // App info is current even when the day itself is kept.
+        saveApps(apps)
         val newTotal = rows.sumOf { it.foregroundMs }
         val oldTotal = storedTotal(day)
         if (oldTotal != null && newTotal < oldTotal) return false
 
-        saveApps(apps)
         deleteDay(day)
         insertUsage(rows)
         upsertCollectedDay(CollectedDayEntity(day, newTotal, complete, collectedAt))

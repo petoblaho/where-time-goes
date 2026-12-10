@@ -43,7 +43,7 @@ class EncryptedStoreTest {
     fun dataSurvivesReopeningWithTheStoredKey() = runTest {
         val day = LocalDate.of(2026, 12, 8)
         open().apply {
-            saveDay(day, listOf(AppDay(day, "a", "App A", 60_000, 2)), complete = true, collectedAt = 1)
+            saveDay(day, listOf(AppDay(day, "a", "App A", 60_000, 2, isSystem = false)), complete = true, collectedAt = 1)
             close()
         }
 

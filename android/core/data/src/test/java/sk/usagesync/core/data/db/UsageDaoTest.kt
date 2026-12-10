@@ -33,7 +33,7 @@ class UsageDaoTest {
     private fun usage(day: String, pkg: String, ms: Long, launches: Int = 1) =
         AppUsageDailyEntity(day, pkg, ms, launches)
 
-    private fun app(pkg: String, label: String = pkg) = AppEntity(pkg, label, isSystem = false)
+    private fun app(pkg: String, label: String = pkg, isSystem: Boolean? = false) = AppUpdate(pkg, label, isSystem)
 
     @Test
     fun `saves a day and reads it back with labels, longest first`() = runTest {
@@ -102,7 +102,7 @@ class UsageDaoTest {
     fun `an uninstalled app's package-name fallback doesn't replace its real label`() = runTest {
         dao.saveDay("2026-12-07", listOf(usage("2026-12-07", "com.whatsapp", 1_000)), listOf(app("com.whatsapp", "WhatsApp")), true, 1)
 
-        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "com.whatsapp", 1_000)), listOf(app("com.whatsapp", "com.whatsapp")), false, 2)
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "com.whatsapp", 1_000)), listOf(app("com.whatsapp", "com.whatsapp", isSystem = null)), false, 2)
 
         assertEquals("WhatsApp", dao.appsForDay("2026-12-07").single().label)
     }
@@ -114,6 +114,35 @@ class UsageDaoTest {
         dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 1_000)), listOf(app("a", "New")), false, 2)
 
         assertEquals("New", dao.appsForDay("2026-12-07").single().label)
+    }
+
+    @Test
+    fun `the system flag is stored and refreshed`() = runTest {
+        dao.saveDay("2026-12-07", listOf(usage("2026-12-07", "kb", 1_000)), listOf(app("kb", "Keyboard", isSystem = true)), true, 1)
+        assertTrue(dao.appsForDay("2026-12-07").single().isSystem)
+
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "kb", 1_000)), listOf(app("kb", "Keyboard", isSystem = false)), false, 2)
+
+        assertFalse(dao.appsForDay("2026-12-07").single().isSystem)
+    }
+
+    @Test
+    fun `app info is refreshed even when a smaller day is kept`() = runTest {
+        dao.saveDay("2026-12-07", listOf(usage("2026-12-07", "kb", 9_000)), listOf(app("kb", "Keyboard")), true, 1)
+
+        val written = dao.saveDay("2026-12-07", listOf(usage("2026-12-07", "kb", 1_000)), listOf(app("kb", "Keyboard", isSystem = true)), true, 2)
+
+        assertFalse(written)
+        assertTrue(dao.appsForDay("2026-12-07").single().isSystem)
+    }
+
+    @Test
+    fun `an uninstalled app doesn't reset its system flag`() = runTest {
+        dao.saveDay("2026-12-07", listOf(usage("2026-12-07", "kb", 1_000)), listOf(app("kb", "Keyboard", isSystem = true)), true, 1)
+
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "kb", 1_000)), listOf(app("kb", "kb", isSystem = null)), false, 2)
+
+        assertTrue(dao.appsForDay("2026-12-07").single().isSystem)
     }
 
     @Test
