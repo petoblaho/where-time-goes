@@ -11,8 +11,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import sk.usagesync.core.data.AppDay
-import sk.usagesync.core.data.LocalStore
+import kotlinx.coroutines.runBlocking
 import sk.usagesync.core.data.UsageCollector
+import sk.usagesync.core.data.UsageStore
 import java.text.DateFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -104,8 +105,8 @@ class MainActivity : Activity() {
     }
 
     private fun collectAndShow() {
-        io.execute {
-            CollectWorker.collectNow(this)
+        runIo {
+            runBlocking { CollectWorker.collectNow(this@MainActivity) }
             runOnUiThread { show() }
         }
     }
@@ -114,20 +115,44 @@ class MainActivity : Activity() {
         val today = LocalDate.now()
         if (day > today) day = today
         val selected = day
-        io.execute {
-            val store = LocalStore.get(this)
-            val apps = store.appsForDay(selected)
-            val week = store.dailyTotals(today.minusDays(6), today, homePackages)
-            val last = store.lastCollectedAt()
+        runIo {
+            val store = UsageStore.get(this)
+            val (apps, week, last) = runBlocking {
+                Triple(
+                    store.appsForDay(selected),
+                    store.dailyTotals(today.minusDays(6), today, homePackages),
+                    store.lastCollectedAt(),
+                )
+            }
             runOnUiThread { render(selected, today, apps, week, last) }
         }
+    }
+
+    /**
+     * Runs [block] on the IO thread unless the activity is gone. A failure (for example a
+     * database key that can't be loaded) is shown instead of crashing the app.
+     */
+    private fun runIo(block: () -> Unit) {
+        if (isDestroyed || io.isShutdown) return
+        io.execute {
+            try {
+                block()
+            } catch (t: Throwable) {
+                runOnUiThread { showError(t) }
+            }
+        }
+    }
+
+    private fun showError(t: Throwable) {
+        if (isFinishing || isDestroyed) return
+        status.text = "Can't read the usage database: ${t.message ?: t.javaClass.simpleName}"
     }
 
     private fun render(
         selected: LocalDate,
         today: LocalDate,
         apps: List<AppDay>,
-        week: List<LocalStore.DayTotal>,
+        week: List<UsageStore.DayTotal>,
         lastCollected: Long,
     ) {
         if (isFinishing || isDestroyed) return

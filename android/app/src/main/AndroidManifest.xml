@@ -14,6 +14,7 @@
 
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="Usage Sync"
         android:theme="@android:style/Theme.Material.Light">
 
