@@ -8,7 +8,7 @@
 - Branch: `<type>/<issue>-<slug>`, e.g. `feat/4-room-sqlcipher`. Types: `feat`, `fix`, `refactor`, `chore`, `ci`, `docs`, `test`.
 - PR title in Conventional Commits form (`feat(android): ...`); it becomes the squash commit message.
 - Before asking for review, run the `code-review` skill on the PR diff, post its findings as a PR comment, then fix each one or answer it with a reason.
-- Never merge your own PR and never use the ruleset bypass. Peter merges.
+- Merge your own PR (squash) once CI is green and every AI review finding is fixed or answered (Peter delegated this on 2026-12-10). PRs that change what leaves the phone or are labelled `type:security` wait for Peter's explicit OK. Never use the ruleset bypass.
 - Commit trailer: `Co-Authored-By: Claude <noreply@anthropic.com>`. No model names in commits or PRs.
 
 ## Code
