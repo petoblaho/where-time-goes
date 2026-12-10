@@ -37,7 +37,8 @@ internal object ForegroundTime {
      * Moving between two activities of one app logs PAUSED(A), RESUMED(B), STOPPED(A), so the
      * app is briefly in the background. A resume this soon after the same app's own pause,
      * with no other app or screen-off in between, continues the session: no new launch, and
-     * the gap counts as foreground time.
+     * the gap counts as foreground time. A session continued across midnight keeps its launch
+     * on the day it started, like a session that runs through midnight without a break.
      */
     const val CONTINUATION_MS = 2_000L
 

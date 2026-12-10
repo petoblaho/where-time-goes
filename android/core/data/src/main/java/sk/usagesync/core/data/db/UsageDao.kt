@@ -17,6 +17,12 @@ data class AppDayRow(
     val isSystem: Boolean,
 )
 
+/**
+ * What the collector knows about an app. [isSystem] is null when the app is no longer
+ * installed: then a new row is added with what is known, but a stored row is left alone.
+ */
+data class AppUpdate(val pkg: String, val label: String, val isSystem: Boolean?)
+
 /** Totals for one day. */
 data class DayTotalRow(
     val day: String,
@@ -67,13 +73,12 @@ abstract class UsageDao {
     protected abstract suspend fun updateApp(pkg: String, label: String, isSystem: Boolean)
 
     /**
-     * Adds new apps and refreshes label and `is_system` of known ones, but only from an app
-     * that is still installed: an uninstalled app comes with its package name as label and
-     * `is_system` false, and must not replace what was stored while it was installed.
+     * Adds new apps and refreshes label and `is_system` of known ones, but only from apps that
+     * are still installed, so an uninstalled app keeps what was stored while it was installed.
      */
-    private suspend fun saveApps(apps: List<AppEntity>) {
-        insertAppsIfMissing(apps)
-        apps.filter { it.label != it.pkg }.forEach { updateApp(it.pkg, it.label, it.isSystem) }
+    private suspend fun saveApps(apps: List<AppUpdate>) {
+        insertAppsIfMissing(apps.map { AppEntity(it.pkg, it.label, it.isSystem ?: false) })
+        apps.forEach { if (it.isSystem != null) updateApp(it.pkg, it.label, it.isSystem) }
     }
 
     @Upsert
@@ -89,18 +94,19 @@ abstract class UsageDao {
     open suspend fun saveDay(
         day: String,
         rows: List<AppUsageDailyEntity>,
-        apps: List<AppEntity>,
+        apps: List<AppUpdate>,
         complete: Boolean,
         collectedAt: Long,
     ): Boolean {
         require(rows.all { it.day == day && it.foregroundMs >= 0 && it.launches >= 0 }) {
             "Invalid usage rows for $day"
         }
+        // App info is current even when the day itself is kept.
+        saveApps(apps)
         val newTotal = rows.sumOf { it.foregroundMs }
         val oldTotal = storedTotal(day)
         if (oldTotal != null && newTotal < oldTotal) return false
 
-        saveApps(apps)
         deleteDay(day)
         insertUsage(rows)
         upsertCollectedDay(CollectedDayEntity(day, newTotal, complete, collectedAt))
