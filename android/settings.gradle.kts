@@ -16,3 +16,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "UsageSync"
 include(":app")
+include(":core:data")
+include(":core:tools")
+include(":core:auth")

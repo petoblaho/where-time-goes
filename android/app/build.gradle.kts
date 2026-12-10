@@ -4,12 +4,12 @@ plugins {
 
 android {
     namespace = "sk.usagesync"
-    compileSdk = 37
+    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
         applicationId = "sk.usagesync"
-        minSdk = 29
-        targetSdk = 35
+        minSdk = libs.versions.minSdk.get().toInt()
+        targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 2
         versionName = "0.2-local"
     }
@@ -21,5 +21,6 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:data"))
     implementation(libs.androidx.work.runtime.ktx)
 }
