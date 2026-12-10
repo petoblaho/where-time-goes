@@ -64,6 +64,12 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
 
     suspend fun lastCollectedAt(): Long = dao.lastCollectedAt() ?: 0L
 
+    /** What the Settings screen shows about the stored history. */
+    data class Stats(val oldestDay: LocalDate?, val storedDays: Int, val lastCollectedAt: Long?)
+
+    suspend fun stats(): Stats =
+        Stats(dao.oldestDay()?.let(LocalDate::parse), dao.storedDayCount(), dao.lastCollectedAt())
+
     companion object {
         /**
          * Until sign-in exists (Stage 1b) there is one database, `local.db`. Its passphrase
@@ -74,6 +80,13 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
         private const val KEY_ALIAS = "usage-db-local"
 
         @Volatile private var instance: UsageStore? = null
+
+        /** Bytes the database takes on disk, with its WAL and shared-memory files. */
+        fun databaseSize(context: Context): Long {
+            val db = context.getDatabasePath(DB_NAME)
+            return listOf(db, File(db.path + "-wal"), File(db.path + "-shm"), File(db.path + "-journal"))
+                .sumOf { if (it.isFile) it.length() else 0L }
+        }
 
         fun get(context: Context): UsageStore =
             instance ?: synchronized(this) {

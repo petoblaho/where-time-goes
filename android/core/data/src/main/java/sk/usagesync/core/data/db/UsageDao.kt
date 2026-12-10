@@ -51,6 +51,12 @@ abstract class UsageDao {
     @Query("SELECT total_ms FROM collected_days WHERE day = :day")
     abstract suspend fun storedTotal(day: String): Long?
 
+    @Query("SELECT MIN(day) FROM collected_days")
+    abstract suspend fun oldestDay(): String?
+
+    @Query("SELECT COUNT(*) FROM collected_days")
+    abstract suspend fun storedDayCount(): Int
+
     @Query("SELECT MAX(collected_at) FROM collected_days")
     abstract suspend fun lastCollectedAt(): Long?
 

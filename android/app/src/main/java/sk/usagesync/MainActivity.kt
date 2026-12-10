@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,6 +16,7 @@ import sk.usagesync.core.data.UsageStore
 import sk.usagesync.core.tools.ToolResult
 import sk.usagesync.core.tools.UsageTools
 import sk.usagesync.ui.DayUsage
+import sk.usagesync.ui.SettingsInfo
 import sk.usagesync.ui.Trend
 import sk.usagesync.ui.UsageSource
 import sk.usagesync.ui.appHistory
@@ -36,6 +38,7 @@ class MainActivity : ComponentActivity() {
                     openUsageAccessSettings = ::openUsageAccessSettings,
                     collectNow = { CollectWorker.collectNow(applicationContext) },
                     source = Source(),
+                    openBatterySettings = ::openBatterySettings,
                 )
             }
         }
@@ -65,12 +68,29 @@ class MainActivity : ComponentActivity() {
             appHistory(pkg, totals, usage)
         }
 
+        override suspend fun settings() = io {
+            val stats = UsageStore.get(applicationContext).stats()
+            SettingsInfo(
+                version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?",
+                databaseBytes = UsageStore.databaseSize(applicationContext),
+                oldestDay = stats.oldestDay,
+                storedDays = stats.storedDays,
+                lastCollectedAt = stats.lastCollectedAt,
+                batteryUnrestricted = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
+            )
+        }
+
         private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 
         private fun <T> ToolResult<T>.get(): T = when (this) {
             is ToolResult.Ok -> value
             is ToolResult.InvalidInput -> error(message)
         }
+    }
+
+    /** The app's own system page, where Battery (Unrestricted) lives on Pixel and Samsung. */
+    private fun openBatterySettings() {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
     }
 
     /** Opens our own entry where the phone supports it, else the full Usage access list. */

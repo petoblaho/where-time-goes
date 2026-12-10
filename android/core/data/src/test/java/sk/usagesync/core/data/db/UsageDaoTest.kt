@@ -182,6 +182,18 @@ class UsageDaoTest {
     }
 
     @Test
+    fun `oldest day and stored day count`() = runTest {
+        assertNull(dao.oldestDay())
+        assertEquals(0, dao.storedDayCount())
+
+        dao.saveDay("2026-12-08", emptyList(), emptyList(), false, 1)
+        dao.saveDay("2026-11-30", emptyList(), emptyList(), true, 1)
+
+        assertEquals("2026-11-30", dao.oldestDay())
+        assertEquals(2, dao.storedDayCount())
+    }
+
+    @Test
     fun `negative values are rejected`() = runTest {
         val result = runCatching {
             dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", -1)), listOf(app("a")), true, 1)
