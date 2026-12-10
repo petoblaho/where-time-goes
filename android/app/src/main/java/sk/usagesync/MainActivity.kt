@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Not cached on failure: a missing key throws, and the next load tries again.
+    // Not cached on failure, so a passing problem (disk, Keystore busy) clears on the next load.
+    // A lost key (DatabaseKeyException) stays lost; the Today screen says so without a retry.
     private val tools by lazy { UsageTools(UsageStore.get(applicationContext)) }
 
     /** Opening the database touches the Keystore and disk, so it runs on IO. */

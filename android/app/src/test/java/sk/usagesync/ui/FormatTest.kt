@@ -3,6 +3,7 @@ package sk.usagesync.ui
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 
 class FormatTest {
@@ -23,5 +24,16 @@ class FormatTest {
         assertEquals("Today", dayTitle(today, today))
         assertEquals("Yesterday", dayTitle(today.minusDays(1), today))
         assertEquals("Tue 8 Dec", dayTitle(today.minusDays(2), today, Locale.ENGLISH))
+    }
+
+    @Test
+    fun `the updated time names the day when it isn't today`() {
+        val zone = ZoneId.of("Europe/Bratislava")
+        val today = LocalDate.of(2026, 12, 10)
+        fun at(day: LocalDate, h: Int, m: Int) = day.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+
+        assertEquals("10:42", formatUpdated(at(today, 10, 42), today, zone, Locale.UK))
+        assertEquals("yesterday 22:42", formatUpdated(at(today.minusDays(1), 22, 42), today, zone, Locale.UK))
+        assertEquals("8 Dec 10:02", formatUpdated(at(today.minusDays(2), 10, 2), today, zone, Locale.UK))
     }
 }

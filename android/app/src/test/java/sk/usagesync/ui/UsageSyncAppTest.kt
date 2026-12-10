@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.tools.RankedApp
 import sk.usagesync.core.tools.TopApps
 import sk.usagesync.ui.theme.UsageSyncTheme
@@ -50,7 +51,9 @@ class UsageSyncAppTest {
         ),
         updatedAt = null,
     )
-    private val emptyDay = DayUsage(TopApps(0, 0, emptyList()), updatedAt = null)
+    private val emptyDay = DayUsage(TopApps(0, 0, emptyList()), updatedAt = 1L)
+    private val neverCollected = DayUsage(TopApps(0, 0, emptyList()), updatedAt = null)
+    private var now = today
 
     private fun setApp(
         access: Boolean,
@@ -65,7 +68,7 @@ class UsageSyncAppTest {
                     openUsageAccessSettings = onOpen,
                     collectNow = collect,
                     loader = loader,
-                    today = { today },
+                    today = { now },
                 )
             }
         }
@@ -107,6 +110,47 @@ class UsageSyncAppTest {
         setApp(access = true, loader = FakeLoader { _, _ -> emptyDay })
 
         compose.onNodeWithText("No app use recorded for this day.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `before the first collection the screen says nothing was collected yet`() {
+        setApp(access = true, loader = FakeLoader { _, _ -> neverCollected })
+
+        compose.onNodeWithText("Nothing collected yet", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a lost database key is explained without a retry button`() {
+        setApp(access = true, loader = FakeLoader { _, _ -> throw DatabaseKeyException("gone", null) })
+
+        compose.onNodeWithText("key of the usage database is no longer available", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+    }
+
+    @Test
+    fun `after midnight the screen follows the new day`() {
+        var runs = 0
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, collect = { ++runs }, loader = loader)
+        compose.waitForIdle()
+
+        now = today.plusDays(1)
+        compose.onNodeWithText("Collect now").performClick() // any recomposition picks up the date
+        compose.waitForIdle()
+
+        assertEquals(today.plusDays(1), loader.calls.last().first)
+        compose.onNodeWithContentDescription("Next day").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a reload after collecting keeps the list`() {
+        var runs = 0
+        setApp(access = true, collect = { ++runs })
+        compose.onNodeWithText("YouTube").assertIsDisplayed()
+
+        compose.onNodeWithText("Collect now").performClick()
+
+        compose.onNodeWithText("YouTube").assertIsDisplayed()
     }
 
     @Test

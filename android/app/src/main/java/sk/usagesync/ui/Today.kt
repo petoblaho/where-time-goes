@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.tools.RankedApp
 import sk.usagesync.core.tools.TopApps
 import java.time.Instant
@@ -51,8 +52,8 @@ fun interface DayLoader {
 
 private sealed interface DayState {
     data object Loading : DayState
-    data class Loaded(val usage: DayUsage) : DayState
-    data class Failed(val message: String) : DayState
+    data class Loaded(val day: LocalDate, val includeSystem: Boolean, val usage: DayUsage) : DayState
+    data class Failed(val message: String, val canRetry: Boolean) : DayState
 }
 
 /**
@@ -68,24 +69,37 @@ fun TodayScreen(
     today: () -> LocalDate,
     modifier: Modifier = Modifier,
 ) {
-    var day by rememberSaveable { mutableStateOf(today()) }
+    // null follows the current date, so an app left open over midnight moves on to the new day.
+    var pinnedDay by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    val currentDay = today()
+    val day = pinnedDay ?: currentDay
     var includeSystem by rememberSaveable { mutableStateOf(false) }
     var retry by remember { mutableStateOf(0) }
     var state by remember { mutableStateOf<DayState>(DayState.Loading) }
 
     LaunchedEffect(day, includeSystem, dataVersion, retry) {
-        state = DayState.Loading
+        // A reload of the same view (after a collection) keeps the list on screen meanwhile.
+        val current = state
+        if (current !is DayState.Loaded || current.day != day || current.includeSystem != includeSystem) {
+            state = DayState.Loading
+        }
         state = try {
-            DayState.Loaded(loader.load(day, includeSystem))
+            DayState.Loaded(day, includeSystem, loader.load(day, includeSystem))
         } catch (e: CancellationException) {
             throw e
+        } catch (e: DatabaseKeyException) {
+            DayState.Failed(
+                "The key of the usage database is no longer available, for example after the " +
+                    "screen lock was removed, so the stored history can't be read.",
+                canRetry = false,
+            )
         } catch (e: Exception) {
-            DayState.Failed(e.message ?: e.javaClass.simpleName)
+            DayState.Failed("Couldn't read the usage database: ${e.message ?: e.javaClass.simpleName}", canRetry = true)
         }
     }
 
     Column(modifier.padding(horizontal = 16.dp)) {
-        DayPicker(day, today(), onDay = { day = it })
+        DayPicker(day, currentDay, onDay = { pinnedDay = it.takeIf { d -> d != currentDay } })
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -106,10 +120,10 @@ fun TodayScreen(
                 CircularProgressIndicator()
             }
             is DayState.Failed -> Message(
-                "Couldn't read the usage database: ${s.message}",
-                action = { OutlinedButton(onClick = { retry++ }) { Text("Try again") } },
+                s.message,
+                action = { if (s.canRetry) OutlinedButton(onClick = { retry++ }) { Text("Try again") } },
             )
-            is DayState.Loaded -> DayContent(s.usage)
+            is DayState.Loaded -> DayContent(s.usage, currentDay)
         }
     }
 }
@@ -135,7 +149,7 @@ private fun DayPicker(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Un
 }
 
 @Composable
-private fun DayContent(usage: DayUsage) {
+private fun DayContent(usage: DayUsage, today: LocalDate) {
     val apps = usage.apps
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(
@@ -144,13 +158,19 @@ private fun DayContent(usage: DayUsage) {
             fontWeight = FontWeight.SemiBold,
         )
         Text(
-            "${apps.totalLaunches} launches" + (usage.updatedAt?.let { " · updated ${formatTime(it)}" } ?: ""),
+            "${apps.totalLaunches} launches" + (usage.updatedAt?.let { " · updated ${formatUpdated(it, today)}" } ?: ""),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     if (apps.apps.isEmpty()) {
-        Message("No app use recorded for this day.")
+        Message(
+            if (usage.updatedAt == null) {
+                "Nothing collected yet. Usage is collected when you open the app and about every 6 hours."
+            } else {
+                "No app use recorded for this day."
+            },
+        )
         return
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -217,6 +237,18 @@ internal fun dayTitle(day: LocalDate, today: LocalDate, locale: Locale = Locale.
     else -> day.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))
 }
 
-private fun formatTime(epochMs: Long): String =
-    Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).toLocalTime()
-        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+/** "10:42" today, "yesterday 22:10", or "8 Dec 10:02", so an old collection doesn't look fresh. */
+internal fun formatUpdated(
+    epochMs: Long,
+    today: LocalDate,
+    zone: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
+): String {
+    val at = Instant.ofEpochMilli(epochMs).atZone(zone)
+    val time = at.toLocalTime().format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
+    return when (at.toLocalDate()) {
+        today -> time
+        today.minusDays(1) -> "yesterday $time"
+        else -> at.format(DateTimeFormatter.ofPattern("d MMM", locale)) + " $time"
+    }
+}

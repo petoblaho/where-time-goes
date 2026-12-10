@@ -60,7 +60,11 @@ class UsageTools(private val reader: UsageReader) {
         return ToolResult.Ok(TopApps(totalMs, apps.sumOf { it.launches }, ranked))
     }
 
-    /** When the newest collection ran (epoch ms), the `data_through` of the envelope. */
+    /**
+     * When the newest collection that wrote a day ran (epoch ms). A collection reads events
+     * up to the moment it runs, so this is also the newest event it could see: the envelope's
+     * `data_through`.
+     */
     suspend fun dataThrough(): Long? = reader.lastCollectedAtOrNull()
 
     private fun checkRange(start: LocalDate, end: LocalDate): ToolResult.InvalidInput? = when {
