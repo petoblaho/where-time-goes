@@ -1,6 +1,6 @@
 # usage-sync: notes for Claude Code
 
-`README.md` covers what the app does; `CONTRIBUTING.md` is the development process and is binding for agents too.
+`README.md` covers what the app does; `CONTRIBUTING.md` is the development process and is binding for agents too. `docs/architecture.md` is the design for all stages; `docs/tools.md` is the MCP tool contract shared by the Kotlin and TypeScript sides (change it only together with both implementations).
 
 ## Process (short form of CONTRIBUTING.md)
 

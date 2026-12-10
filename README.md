@@ -17,6 +17,8 @@ It reads per-app foreground time from Android's `UsageStatsManager`: the same si
 
 ## Privacy modes (planned)
 
+Design details: [docs/architecture.md](docs/architecture.md); the AI tools: [docs/tools.md](docs/tools.md).
+
 1. **Local only:** data never leaves the phone.
 2. **Relay:** the AI's question is pushed to the phone, the phone answers it; the server stores no usage data.
 3. **Cloud:** daily per-app totals are uploaded to your own Cloudflare account so the AI can query them while the phone is offline.
