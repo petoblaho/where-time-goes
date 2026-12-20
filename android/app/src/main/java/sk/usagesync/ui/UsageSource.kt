@@ -22,20 +22,35 @@ data class DayUsage(
     val previousMs: Long? = null,
 )
 
-/** The Trends screen: every day of the period, and the apps ranked over it. */
-data class Trend(val days: List<LocalDate>, val totals: DailyTotals, val top: TopApps)
+/**
+ * The Trends screen: every day of the period, and the apps ranked over it. [hours] is the time
+ * per clock hour when the period is a single day with stored hours, else empty.
+ */
+data class Trend(
+    val days: List<LocalDate>,
+    val totals: DailyTotals,
+    val top: TopApps,
+    val hours: Map<Int, Long> = emptyMap(),
+)
 
-/** One app over a period: a value per day (null where nothing was collected). */
+/** One app on one day. [ms] and [launches] are null where nothing was collected. */
+data class AppHistoryDay(val day: LocalDate, val ms: Long?, val launches: Int?, val partial: Boolean = false)
+
+/** One app over a period that ends with the day the user was looking at. */
 data class AppHistory(
     val pkg: String,
     val label: String,
-    val days: List<LocalDate>,
-    val values: List<Long?>,
-    val totalMs: Long,
-    val totalLaunches: Int,
-    /** Over the complete days with data, unrounded; null if there are none. */
-    val averageMs: Double?,
-)
+    /** Every day of the period, oldest first. */
+    val days: List<AppHistoryDay>,
+    /** Of all apps' time over the last 7 days, as in the app lists. */
+    val share: Double,
+) {
+    private val lastWeek get() = days.takeLast(7)
+    val weekMs: Long get() = lastWeek.sumOf { it.ms ?: 0L }
+
+    /** Over the last week's complete days with data, unrounded; null if there are none. */
+    val averageMs: Double? get() = lastWeek.filter { !it.partial }.mapNotNull { it.ms }.let { if (it.isEmpty()) null else it.average() }
+}
 
 /** The screens' view of the database. Every call may throw when the database can't be read. */
 interface UsageSource {
@@ -61,21 +76,21 @@ interface UsageSource {
  * Joins `daily_totals` (which days have data) with one app's `usage_by_app` rows: a collected
  * day without that app is 0, a day never collected is null.
  */
-internal fun appHistory(pkg: String, totals: DailyTotals, usage: AppUsage?): AppHistory {
+internal fun appHistory(pkg: String, totals: DailyTotals, usage: AppUsage?, share: Double): AppHistory {
     val byDay = usage?.days.orEmpty().associateBy { it.day }
-    val days = totals.days.map { it.day }
-    val values = totals.days.map { d ->
-        byDay[d.day]?.foregroundMs ?: if (d.foregroundMs == null) null else 0L
-    }
-    // Today's partial day is shown but, as in daily_totals, left out of the average.
-    val withData = values.filterIndexed { i, _ -> !totals.days[i].partial }.filterNotNull()
     return AppHistory(
         pkg = pkg,
         label = usage?.label ?: pkg,
-        days = days,
-        values = values,
-        totalMs = usage?.totalMs ?: 0L,
-        totalLaunches = usage?.totalLaunches ?: 0,
-        averageMs = if (withData.isEmpty()) null else withData.sum().toDouble() / withData.size,
+        days = totals.days.map { d ->
+            val use = byDay[d.day]
+            val collected = d.foregroundMs != null
+            AppHistoryDay(
+                d.day,
+                ms = use?.foregroundMs ?: if (collected) 0L else null,
+                launches = use?.launches ?: if (collected) 0 else null,
+                partial = d.partial,
+            )
+        },
+        share = share,
     )
 }

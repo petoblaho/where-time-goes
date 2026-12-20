@@ -1,0 +1,242 @@
+package sk.usagesync.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.IsoFields
+import java.time.temporal.TemporalAdjusters
+
+/** The week chart's length: this week and the 7 before it. */
+private const val WEEKS = 8
+
+/** Days from the Monday 7 weeks before [end]'s week up to [end], so every week but the last is whole. */
+internal fun detailDays(end: LocalDate): Int =
+    ((WEEKS - 1) * 7 + end.dayOfWeek.value)
+
+/** One app: its day, the last 7 days and the last 8 weeks, up to [end]. */
+@Composable
+fun AppDetailScreen(
+    pkg: String,
+    end: LocalDate,
+    source: UsageSource,
+    dataVersion: Int,
+    onBack: () -> Unit,
+    today: () -> LocalDate,
+    modifier: Modifier = Modifier,
+) {
+    val days = detailDays(end)
+    val (load, retry) = rememberLoad(Triple(pkg, end, days), dataVersion) { source.appHistory(pkg, end, days) }
+
+    Column(modifier.padding(horizontal = 20.dp)) {
+        Row(
+            Modifier.padding(top = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledIconButton(
+                onClick = onBack,
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) { Icon(AppIcons.Back, contentDescription = "Back") }
+            Text("App detail", style = MaterialTheme.typography.headlineSmall)
+        }
+        LoadContent(load, retry) { history ->
+            Column(
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 18.dp, bottom = LocalBottomSpace.current),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                AppHeader(history)
+                DayTiles(history.days.last(), today())
+                WeekStats(history)
+                WeeksCard(history, today())
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppHeader(history: AppHistory) {
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(history.pkg, history.label, 68.dp)
+        Column {
+            Text(history.label, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(history.pkg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun DayTiles(day: AppHistoryDay, today: LocalDate) {
+    val colors = MaterialTheme.colorScheme
+    val title = dayTitle(day.day, today)
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tile(
+            title, day.ms?.let(::formatDuration) ?: "No data", day.ms?.let(::spokenDuration),
+            RoundedCornerShape(topStart = 36.dp, bottomStart = 36.dp, topEnd = 12.dp, bottomEnd = 12.dp),
+            colors.primary, colors.onPrimary, Modifier.weight(1f).fillMaxHeight(),
+        )
+        Tile(
+            "Opens " + if (day.day == today || day.day == today.minusDays(1)) title.lowercase() else "that day",
+            day.launches?.toString() ?: "No data", null,
+            RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 36.dp, bottomEnd = 36.dp),
+            colors.tertiaryContainer, colors.onTertiaryContainer, Modifier.weight(1f).fillMaxHeight(),
+        )
+    }
+}
+
+@Composable
+private fun Tile(label: String, value: String, spoken: String?, shape: Shape, color: Color, content: Color, modifier: Modifier) {
+    Surface(modifier, shape = shape, color = color, contentColor = content) {
+        Column(Modifier.padding(20.dp)) {
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            Text(
+                value,
+                Modifier.semantics { if (spoken != null) contentDescription = spoken },
+                style = MaterialTheme.typography.displaySmall,
+                autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = 34.sp),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeekStats(history: AppHistory) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 16.dp)) {
+            val average = history.averageMs?.toLong()
+            Stat(average?.let(::formatDuration) ?: "–", average?.let(::spokenDuration) ?: "No data", "7-day average", Modifier.weight(1f))
+            Stat(formatDuration(history.weekMs), spokenDuration(history.weekMs), "7-day total", Modifier.weight(1f))
+            val share = "${(history.share * 100).roundHalfUp()}%"
+            Stat(share, share, "Of screen time", Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun Stat(value: String, spoken: String, label: String, modifier: Modifier) {
+    Column(modifier.semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, Modifier.semantics { contentDescription = spoken }, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** One week of an app. [ms] is null when no day of it has data. */
+internal data class WeekUse(
+    /** ISO week number, the same in every locale. */
+    val number: Int,
+    val ms: Long?,
+    /** The week [AppHistory] ends in, when it ends before Sunday or on a day still running. */
+    val unfinished: Boolean,
+    /** Some day of a finished week has no data or only part of it, so the week shows too little. */
+    val gaps: Boolean,
+)
+
+internal fun weeks(days: List<AppHistoryDay>, today: LocalDate): List<WeekUse> {
+    val last = days.last().day
+    return days.groupBy { it.day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }.map { (monday, week) ->
+        val unfinished = last in monday..monday.plusDays(6) && (last < monday.plusDays(6) || last == today)
+        val collected = week.mapNotNull { it.ms }
+        WeekUse(
+            number = monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR),
+            ms = if (collected.isEmpty()) null else collected.sum(),
+            unfinished = unfinished,
+            gaps = !unfinished && collected.isNotEmpty() && week.any { it.ms == null || it.partial },
+        )
+    }
+}
+
+@Composable
+private fun WeeksCard(history: AppHistory, today: LocalDate) {
+    val colors = MaterialTheme.colorScheme
+    val weeks = weeks(history.days, today)
+    val last = weeks.last()
+    val end = history.days.last().day
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp), color = colors.surfaceContainer) {
+        Column(
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Last $WEEKS weeks", style = MaterialTheme.typography.titleMedium)
+            if (weeks.all { (it.ms ?: 0L) == 0L }) {
+                Text("Not used in this time.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                return@Column
+            }
+            fun summary(format: (Long) -> String) = buildString {
+                append("Hours per week.")
+                if (last.unfinished && last.ms != null) {
+                    append(if (end == today) " This week so far: " else " The last week up to ${dayTitle(end, today)}: ")
+                    append("${format(last.ms)}.")
+                }
+                if (weeks.any { it.gaps }) append(" Lighter weeks have days without data.")
+            }
+            Text(
+                summary(::formatDuration),
+                Modifier.semantics { contentDescription = summary(::spokenDuration) },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            Bars(
+                weeks.map {
+                    Bar(
+                        it.ms,
+                        color = if (it.gaps) colors.primary.copy(alpha = 0.36f) else colors.primary,
+                        label = "W${it.number}",
+                        dashed = it.unfinished,
+                    )
+                },
+                barHeight = 126.dp,
+                showValues = true,
+                description = weeksDescription(weeks),
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+/** What a screen reader says for the chart: the busiest week. */
+internal fun weeksDescription(weeks: List<WeekUse>): String {
+    val busiest = weeks.filter { it.ms != null }.maxByOrNull { it.ms!! } ?: return "Time per week"
+    return "Time per week. Most in week ${busiest.number}: ${spokenDuration(busiest.ms!!)}."
+}

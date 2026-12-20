@@ -24,39 +24,44 @@ private val CHART_HEIGHT = 64.dp
 /** The day's time per clock hour, 24 bars; an hour without use is a low grey bar. */
 @Composable
 internal fun HourCard(hours: Map<Int, Long>, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val max = (hours.values.maxOrNull() ?: 0L).coerceAtLeast(1L)
-    val description = hoursDescription(hours)
-    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
             Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("By hour", style = MaterialTheme.typography.titleMedium)
-            Column(
-                Modifier.clearAndSetSemantics { contentDescription = description },
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().height(CHART_HEIGHT),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    repeat(24) { hour ->
-                        val ms = hours[hour] ?: 0L
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height((CHART_HEIGHT * (ms.toFloat() / max)).coerceAtLeast(4.dp))
-                                .background(if (ms > 0) colors.primary else colors.outlineVariant, RoundedCornerShape(4.dp)),
-                        )
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    listOf("00", "06", "12", "18", "24").forEach {
-                        Text(it, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                    }
-                }
+            HourBars(hours)
+        }
+    }
+}
+
+@Composable
+internal fun HourBars(hours: Map<Int, Long>, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val max = (hours.values.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    val description = hoursDescription(hours)
+    Column(
+        modifier.clearAndSetSemantics { contentDescription = description },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(CHART_HEIGHT),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            repeat(24) { hour ->
+                val ms = hours[hour] ?: 0L
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height((CHART_HEIGHT * (ms.toFloat() / max)).coerceAtLeast(4.dp))
+                        .background(if (ms > 0) colors.primary else colors.outlineVariant, RoundedCornerShape(4.dp)),
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("00", "06", "12", "18", "24").forEach {
+                Text(it, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
         }
     }
