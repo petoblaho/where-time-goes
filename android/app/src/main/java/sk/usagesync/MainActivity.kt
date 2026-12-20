@@ -34,7 +34,10 @@ import sk.usagesync.ui.InsightDay
 import sk.usagesync.ui.Insights
 import sk.usagesync.ui.toInsight
 import sk.usagesync.ui.SettingsInfo
+import sk.usagesync.ui.EFFECT_DAYS
 import sk.usagesync.ui.PAUSE_SUGGESTIONS
+import sk.usagesync.ui.PauseEffect
+import sk.usagesync.ui.pauseEffect
 import sk.usagesync.ui.PauseApp
 import sk.usagesync.ui.PauseSetup
 import sk.usagesync.ui.Trend
@@ -177,7 +180,23 @@ class MainActivity : ComponentActivity() {
                     .filter { it.launches > 0 }
                     .sortedWith(compareByDescending<RankedApp> { it.launches }.thenBy { it.pkg })
                     .take(5),
+                pauseEffects = pauseEffects(store, end),
             )
+        }
+
+        /** Before and after, for every app whose pause is old enough; see [pauseEffect]. */
+        private suspend fun pauseEffects(store: UsageStore, today: LocalDate): List<PauseEffect> {
+            val since = pauses.since()
+            if (since.isEmpty()) return emptyList()
+            val from = since.values.min().minusDays(EFFECT_DAYS.toLong())
+            val to = today.minusDays(1)
+            val whole = store.collectedDays(from, to).filterValues { it }.keys
+            val rows = store.appDays(from, to).filter { it.pkg in since }.groupBy { it.pkg }
+            return since.mapNotNull { (pkg, day) ->
+                val used = rows[pkg].orEmpty()
+                val label = used.lastOrNull()?.label ?: installedLabel(pkg)
+                pauseEffect(pkg, label, day, today, whole, used.associate { it.day to it.foregroundMs })
+            }.sortedBy { it.label }
         }
 
 

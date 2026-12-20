@@ -160,6 +160,19 @@ class InsightsScreenTest {
     }
 
     @Test
+    fun `an app with an old enough pause gets its before and after`() {
+        val insights = Insights(
+            days = (6 downTo 1).map { day(it.toLong(), pickups = 60, quick = 40) },
+            mostOpened = emptyList(),
+            pauseEffects = listOf(PauseEffect("yt", "YouTube", beforeMs = 72.0 * min, afterMs = 48.0 * min)),
+        )
+        show(insights)
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Before and after the pause"))
+        compose.onNodeWithText("YouTube: 24m a day less than before the pause (48m, was 1h 12m).").assertIsDisplayed()
+    }
+
+    @Test
     fun `without habits it explains why instead of showing zeros`() {
         show(Insights(days = (6 downTo 0).map { InsightDay(today.minusDays(it.toLong()), null) }, mostOpened = emptyList()))
 
