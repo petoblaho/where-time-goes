@@ -235,7 +235,7 @@ private fun LazyListScope.dayContent(
         return
     }
     if (!usage.hasData) {
-        item(key = "message") { MessageBody("No data stored for this day.") }
+        item(key = "message") { MessageBody(tr("No data stored for this day.", "Pre tento deň nie sú uložené žiadne údaje.")) }
         return
     }
     item(key = "total") { TotalCard(usage, day, today) }
@@ -257,7 +257,7 @@ private fun LazyListScope.dayContent(
         }
     }
     if (apps.apps.isEmpty()) {
-        item(key = "message") { MessageBody("No app use recorded for this day.") }
+        item(key = "message") { MessageBody(tr("No app use recorded for this day.", "V tento deň nie je zaznamenané žiadne používanie aplikácií.")) }
         return
     }
     if (usage.hours.isNotEmpty()) item(key = "hours") { HourCard(usage.hours) }

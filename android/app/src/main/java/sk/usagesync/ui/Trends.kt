@@ -95,7 +95,7 @@ fun TrendsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = LocalBottomSpace.current),
     ) {
-        item(key = "title") { Text("Trends", style = MaterialTheme.typography.headlineLarge) }
+        item(key = "title") { Text(tr("Trends", "Trendy"), style = MaterialTheme.typography.headlineLarge) }
         item(key = "period") { ChoicePills(periods(), period, onSelect = { period = it }, modifier = Modifier.fillMaxWidth()) }
         when (load) {
             Load.Loading -> item(key = "loading") { LoadingBody() }
