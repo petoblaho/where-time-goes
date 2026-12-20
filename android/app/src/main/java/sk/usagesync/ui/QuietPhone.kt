@@ -5,14 +5,18 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,8 +27,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -141,51 +150,83 @@ internal fun rememberQuietPhone(source: UsageSource): QuietPhoneState {
     )
 }
 
-/** The one-time changes as a card: what, why from the person's own numbers, and one button each. */
+/** The picture of a change, and the few words under its title while it is still to be made. */
+private fun QuietItem.icon(): ImageVector = when (step) {
+    QuietStep.GREY_EVENINGS -> AppIcons.Grey
+    QuietStep.NOTIFICATIONS_OFF -> AppIcons.BellOff
+    QuietStep.OFF_HOME_SCREEN -> AppIcons.Home
+}
+
+private fun QuietItem.hint(): String = action ?: "Long-press its icon, choose Remove"
+
+/**
+ * The one-time changes as short rows: an icon, what to change, and a tap that opens the system
+ * page for it. A made change shows a tick; the bars at the top count them.
+ */
 @Composable
 internal fun QuietPhoneCard(insights: Insights, state: QuietPhoneState, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val items = quietItems(insights, state.done) { it.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)) }
-    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("A quieter phone", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Changes you make once. After that they work on their own, with no willpower needed.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+    val made = items.count { it.done }
+    Tile(modifier.fillMaxWidth(), merged = false) {
+        Column(Modifier.padding(start = 18.dp, end = 10.dp, top = 18.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("A quieter phone", style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+                    Text("Change once, works on its own", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                Row(
+                    Modifier.clearAndSetSemantics { contentDescription = "$made of ${items.size} done" },
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    items.forEachIndexed { i, _ ->
+                        Box(Modifier.size(width = 22.dp, height = 6.dp).background(if (i < made) QuietDone.fill else colors.surfaceContainerHighest, CircleShape))
+                    }
+                }
             }
             items.forEach { item ->
-                if (item.done) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("${item.title}: done", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        TextButton(
-                            onClick = { state.mark(item, false) },
-                            modifier = Modifier.semantics { contentDescription = "Undo ${item.title}" },
-                        ) { Text("Undo") }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(item.title, style = MaterialTheme.typography.titleMedium)
-                        Text(item.reason, style = MaterialTheme.typography.bodyMedium)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item.action?.let { action ->
-                                Button(onClick = { openQuietSettings(context, item) }) { Text(action) }
-                            }
-                            TextButton(
-                                onClick = { state.mark(item, true) },
-                                modifier = Modifier.semantics { contentDescription = "Mark ${item.title} as done" },
-                            ) { Text("Done") }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val opens = !item.done && item.action != null
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clip(MaterialTheme.shapes.medium)
+                            .then(if (opens) Modifier.clickable(role = Role.Button) { openQuietSettings(context, item) } else Modifier)
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (item.done) {
+                            Badge(AppIcons.Check, Tint(colors.surfaceContainerHighest, colors.onSurface))
+                        } else {
+                            Badge(item.icon(), Tint(colors.primary, colors.onPrimary))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(item.title, style = MaterialTheme.typography.titleSmall, color = if (item.done) colors.onSurfaceVariant else colors.onSurface)
+                            Text(if (item.done) "Done" else item.hint(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
+                    TextButton(
+                        onClick = { state.mark(item, !item.done) },
+                        modifier = Modifier.semantics {
+                            contentDescription = if (item.done) "Undo ${item.title}" else "Mark ${item.title} as done"
+                        },
+                    ) { Text(if (item.done) "Undo" else "Done") }
                 }
             }
             state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
         }
     }
 }
+
+/** The green of a made change. */
+private val QuietDone = Tint(Color(0xFF6FBF7C), Color(0xFF0B3A17))
 
 /**
  * Opens the system page where [item]'s change is made; the app itself changes no setting.

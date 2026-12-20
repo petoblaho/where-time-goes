@@ -42,6 +42,19 @@ internal object AppIcons {
     val Delete by lazy { icon("Delete", "M5,7h14M10,7V5h4v2M7,7l1,12h8l1,-12M10,11v5M14,11v5") }
     val Tag by lazy { icon("Tag", "M4,4h7l9,9 -7,7 -9,-9zM8,8h0.01") }
 
+    // Insights: one per number, so each is found by its picture.
+    val Bolt by lazy { icon("Bolt", "M13,2L4.5,13.5H12L11,22l8.5,-11.5H12z") }
+    val Hourglass by lazy { icon("Hourglass", "M6,3h12M6,21h12M7,3c0,5 5,6 5,9s-5,4 -5,9M17,3c0,5 -5,6 -5,9s5,4 5,9") }
+    val Sunrise by lazy { icon("Sunrise", "M4,18h16M7,18a5,5 0 0,1 10,0M12,5v3M4.5,10.5l2,2M19.5,10.5l-2,2") }
+    val Moon by lazy { icon("Moon", "M20,14.5A8,8 0 0,1 9.5,4A8,8 0 1,0 20,14.5z") }
+    val MoonStar by lazy { icon("MoonStar", "M18,14.5A7,7 0 0,1 8.5,5A7,7 0 1,0 18,14.5zM17,3v4M15,5h4") }
+    val Less by lazy { icon("Less", "M12,5v14M6,13l6,6 6,-6") }
+    val More by lazy { icon("More", "M12,19V5M6,11l6,-6 6,6") }
+    val Same by lazy { icon("Same", "M6,9h12M6,15h12") }
+    val BellOff by lazy { icon("BellOff", "M6,16V11a6,6 0 0,1 9,-5.2M18,11v5l1.5,2H9M10,21h4M4,4l16,16") }
+    val Home by lazy { icon("Home", "M4,11.5L12,4l8,7.5V20h-5v-5H9v5H4z") }
+    val Grey by lazy { icon("Grey", "M3,12a9,9 0 1,0 18,0a9,9 0 1,0 -18,0M12,3v18M12,8h7.5M12,12h9M12,16h7.5") }
+
     /** One line icon per built-in category, in the same style as the others; a tag for the user's own. */
     fun category(category: Category): ImageVector = category.builtIn?.let { categoryIcons.getValue(it) } ?: Tag
 
