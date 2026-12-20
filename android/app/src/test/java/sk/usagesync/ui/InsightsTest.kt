@@ -127,8 +127,10 @@ class InsightsTest {
         assertEquals(0f, lateShare(LocalTime.of(7, 0), LocalTime.of(22, 30)), 0f)
         // 7:00 to 23:30 is 990 minutes, 30 of them late.
         assertEquals(30f / 990f, lateShare(LocalTime.of(7, 0), LocalTime.of(23, 30)), 0.0001f)
-        // A day that only starts late is late all along; a line that would run backwards has no late part.
+        // A day that only starts late is late all along.
         assertEquals(1f, lateShare(LocalTime.of(23, 10), LocalTime.of(23, 50)), 0f)
-        assertEquals(0f, lateShare(LocalTime.of(9, 0), LocalTime.of(8, 0)), 0f)
+        // A last app at 0:40 is after midnight: 7:00 to 0:40 is 1060 minutes, 100 of them from 23:00.
+        assertEquals(100f / 1060f, lateShare(LocalTime.of(7, 0), LocalTime.of(0, 40)), 0.0001f)
+        assertEquals(0f, lateShare(LocalTime.of(7, 0), LocalTime.of(7, 0)), 0f)
     }
 }

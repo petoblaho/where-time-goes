@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,7 +45,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sk.usagesync.core.data.DayHabits
-import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -128,14 +129,16 @@ fun InsightsScreen(
                     if (insights.hasTimesOfDay) {
                         val first = insights.usualFirstUse
                         val last = insights.usualLastUse
-                        if (first != null && last != null) item(key = "day") { PhoneDayTile(first, last) }
+                        if (first != null || last != null) item(key = "day") { PhoneDayTile(first, last) }
                         item(key = "night") { LateNightTile(insights, end) }
                     }
                     if (insights.mostOpened.isNotEmpty()) item(key = "opened") { OpenedTile(insights, onOpenApp) }
                     insights.pauseEffects.forEach { effect ->
                         item(key = "pause:" + effect.pkg) { PauseEffectTile(effect) }
                     }
-                    item(key = "quiet") { QuietPhoneCard(insights, quiet) }
+                    // Not before the marks are read, or made changes would flash as still open. When
+                    // they can't be read the card shows, with every change open.
+                    if (quiet.loaded || quiet.failed) item(key = "quiet") { QuietPhoneCard(insights, quiet) }
                 }
             }
         }
@@ -163,10 +166,10 @@ internal fun Badge(icon: ImageVector, tint: Tint, size: Dp = 44.dp) {
 
 /** The big number of a tile; [spoken] is what a screen reader says instead ("1 hour 5 minutes"). */
 @Composable
-private fun BigNumber(text: String, spoken: String? = null, large: Boolean = false) {
+private fun BigNumber(text: String, modifier: Modifier = Modifier, spoken: String? = null, large: Boolean = false) {
     Text(
         text,
-        Modifier.semantics { if (spoken != null) contentDescription = spoken },
+        modifier.semantics { if (spoken != null) contentDescription = spoken },
         style = if (large) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
         autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = if (large) 52.sp else 30.sp),
@@ -177,6 +180,19 @@ private fun BigNumber(text: String, spoken: String? = null, large: Boolean = fal
 @Composable
 private fun Label(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = MaterialTheme.typography.titleSmall)
+
+/**
+ * A number with its words beside it. The words keep their line; a long number gets smaller
+ * to leave them room.
+ */
+@Composable
+private fun NumberAndLabel(number: String, label: String, spoken: String? = null) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // A weighted child is measured after the others, so the words are never the ones squeezed.
+        BigNumber(number, Modifier.weight(1f, fill = false), spoken = spoken)
+        Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+    }
+}
 
 @Composable
 private fun Caption(text: String, modifier: Modifier = Modifier) =
@@ -239,12 +255,18 @@ private fun QuickChecksTile(insights: Insights, modifier: Modifier) {
             Label("quick checks")
             Caption((if (insights.quickChecksAverage != null) "a day" else "today") + ", under 2 min")
             if (ofTen != null) {
+                // Ten dots always: they share the width, so a narrow tile makes them smaller, not fewer.
                 Row(
-                    Modifier.clearAndSetSemantics { contentDescription = "$ofTen of 10 pickups" },
+                    Modifier.widthIn(max = 136.dp).fillMaxWidth().clearAndSetSemantics { contentDescription = "$ofTen of 10 pickups" },
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     repeat(10) { i ->
-                        Box(Modifier.size(10.dp).background(if (i < ofTen) colors.tertiary else colors.surfaceContainerHighest, CircleShape))
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .background(if (i < ofTen) colors.tertiary else colors.surfaceContainerHighest, CircleShape),
+                        )
                     }
                 }
                 Caption("$ofTen of 10 pickups", Modifier.clearAndSetSemantics {})
@@ -266,18 +288,22 @@ private fun LongestTile(longest: InsightDay, today: LocalDate, modifier: Modifie
     }
 }
 
-/** How much of the line from [first] to [last] is late night: 0 when the day ends before it. */
+/**
+ * How much of the line from [first] to [last] is late night, which starts at 23:00: 0 when the
+ * day ends before it. A [last] earlier on the clock than [first] is after midnight.
+ */
 internal fun lateShare(first: LocalTime, last: LocalTime): Float {
-    val whole = Duration.between(first, last).toMinutes()
-    val late = Duration.between(maxOf(first, LATE_FROM), last).toMinutes()
-    return if (whole <= 0 || late <= 0) 0f else (late.toFloat() / whole).coerceAtMost(1f)
+    val start = first.toSecondOfDay() / 60
+    val end = (last.toSecondOfDay() / 60).let { if (it < start) it + 24 * 60 else it }
+    val late = end - maxOf(start, LATE_FROM.toSecondOfDay() / 60)
+    return if (end <= start || late <= 0) 0f else late.toFloat() / (end - start)
 }
 
 /** The phone's usual day as one line, from the first app in the morning to the last at night. */
 @Composable
-private fun PhoneDayTile(first: LocalTime, last: LocalTime) {
+private fun PhoneDayTile(first: LocalTime?, last: LocalTime?) {
     val colors = MaterialTheme.colorScheme
-    val late = lateShare(first, last)
+    val late = if (first != null && last != null) lateShare(first, last) else 0f
     Tile(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Your phone's day", style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
@@ -291,11 +317,11 @@ private fun PhoneDayTile(first: LocalTime, last: LocalTime) {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    BigNumber(formatTimeOfDay(first))
+                    BigNumber(first?.let { formatTimeOfDay(it) } ?: "–")
                     Caption("first app")
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    BigNumber(formatTimeOfDay(last))
+                    BigNumber(last?.let { formatTimeOfDay(it) } ?: "–")
                     Caption("last app")
                 }
             }
@@ -312,10 +338,7 @@ private fun LateNightTile(insights: Insights, today: LocalDate) {
         Row(Modifier.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Badge(AppIcons.MoonStar, Purple)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BigNumber(ms?.let(::formatDuration) ?: "–", spoken = ms?.let(::spokenDuration))
-                    Label("late night")
-                }
+                NumberAndLabel(ms?.let(::formatDuration) ?: "–", "late night", spoken = ms?.let(::spokenDuration))
                 Caption(
                     when {
                         insights.noLateNight -> "Nothing between 23:00 and 5:00"
@@ -411,16 +434,14 @@ private fun PauseEffectTile(effect: PauseEffect) {
                 else -> Badge(AppIcons.Same, Tint(colors.secondaryContainer, colors.onSecondaryContainer))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BigNumber(formatDuration(shown))
-                    Label(
-                        when {
-                            minutes < 0 -> "less a day"
-                            minutes > 0 -> "more a day"
-                            else -> "a day, same as before"
-                        },
-                    )
-                }
+                NumberAndLabel(
+                    formatDuration(shown),
+                    when {
+                        minutes < 0 -> "less a day"
+                        minutes > 0 -> "more a day"
+                        else -> "a day, as before"
+                    },
+                )
                 Caption("${effect.label}, $EFFECT_DAYS days with the pause against $EFFECT_DAYS before. A hint, not proof.")
             }
         }
