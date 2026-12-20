@@ -3,10 +3,8 @@
     <!-- Window theme only; Compose draws everything else. Dark in values-night, so no white flash. -->
     <style name="Theme.UsageSync" parent="android:Theme.Material.Light.NoActionBar" />
 
-    <!-- The pause card: the app under it stays visible around the card. -->
+    <!-- The pause card: a full, opaque screen, so nothing of the app under it shows. -->
     <style name="Theme.UsageSync.Pause">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>
 </resources>

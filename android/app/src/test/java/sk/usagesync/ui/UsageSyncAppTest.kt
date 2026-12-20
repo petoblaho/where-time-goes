@@ -107,8 +107,11 @@ class UsageSyncAppTest {
         override suspend fun pauseSetup(end: LocalDate) = PauseSetup(
             sampleDay.apps.apps.map { PauseApp(it.pkg, it.label, pauses[it.pkg]) },
             canShow = canShowPause,
+            waitSeconds = pauseWait,
         )
+        var pauseWait = 3
         override suspend fun savePause(rule: PauseRule) { pauses[rule.pkg] = rule }
+        override suspend fun savePauseWait(seconds: Int) { pauseWait = seconds }
         override suspend fun removePause(pkg: String) { pauses.remove(pkg) }
         override fun device() = DeviceInfo("0.4-local", batteryUnrestricted = false)
     }
@@ -772,6 +775,11 @@ class UsageSyncAppTest {
         compose.waitForIdle()
         assertEquals(PauseRule("com.instagram.android", PauseMode.AFTER_LIMIT, 30), loader.pauses["com.instagram.android"])
         compose.onNodeWithText("A card once it has had 30m today.").assertExists()
+
+        // One wait for every card, chosen under the apps.
+        clickSetting("10 s")
+        compose.waitForIdle()
+        assertEquals(10, loader.pauseWait)
 
         clickSetting("Instagram")
         compose.waitForIdle()

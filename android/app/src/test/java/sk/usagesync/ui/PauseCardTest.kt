@@ -100,4 +100,35 @@ class PauseCardTest {
 
         assertEquals(listOf("not now", "open"), taps)
     }
+
+    @Test
+    fun `with a wait the buttons come only after the countdown`() {
+        var waited = 0
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            UsageSyncTheme {
+                PauseCard(
+                    "yt", "YouTube", "Open YouTube now?", "spoken",
+                    onNotNow = {}, onOpen = {},
+                    waitSeconds = 3, onWaited = { waited++ },
+                )
+            }
+        }
+        compose.mainClock.advanceTimeByFrame()
+
+        compose.onNodeWithText("Open YouTube now?").assertIsDisplayed()
+        compose.onNodeWithText("3").assertIsDisplayed()
+        compose.onNodeWithText("Not now").assertDoesNotExist()
+        compose.onNodeWithText("Open YouTube").assertDoesNotExist()
+        assertEquals(0, waited)
+
+        compose.mainClock.advanceTimeBy(2_100)
+        compose.onNodeWithText("1").assertIsDisplayed()
+        compose.onNodeWithText("Not now").assertDoesNotExist()
+
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.onNodeWithText("Not now").assertIsDisplayed()
+        compose.onNodeWithText("Open YouTube").assertIsDisplayed()
+        assertEquals(1, waited)
+    }
 }

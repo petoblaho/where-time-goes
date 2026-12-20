@@ -130,4 +130,21 @@ class PauseTest {
         preferences.save(PauseRule("ig"), today = day.plusDays(9))
         assertEquals(day.plusDays(9), preferences.since()["ig"])
     }
+
+    @Test
+    fun `the wait before the buttons is one of the choices, three seconds unless changed`() {
+        val preferences = PausePreferences(context)
+        assertEquals(3, preferences.waitSeconds())
+
+        preferences.saveWait(10)
+        assertEquals(10, PausePreferences(context).waitSeconds())
+        preferences.saveWait(0)
+        assertEquals(0, preferences.waitSeconds())
+
+        assertTrue(runCatching { preferences.saveWait(7) }.isFailure)
+        // Kept apart from the rules, where every entry is an app.
+        assertEquals(emptyMap<String, PauseRule>(), preferences.rules())
+        context.getSharedPreferences("pause_card", Context.MODE_PRIVATE).edit().putInt("wait_seconds", 99).commit()
+        assertEquals(3, preferences.waitSeconds())
+    }
 }

@@ -116,6 +116,7 @@ class PausePreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("pause", Context.MODE_PRIVATE)
 
     // Apart from the rules, so every entry there stays a rule.
+    private val card = context.applicationContext.getSharedPreferences("pause_card", Context.MODE_PRIVATE)
     private val started = context.applicationContext.getSharedPreferences("pause_since", Context.MODE_PRIVATE)
 
     /** Every app with a rule, by package. A rule that can't be read counts as none. */
@@ -145,10 +146,32 @@ class PausePreferences(context: Context) {
         started.all.forEach { (pkg, day) -> if (pkg in paused && day is Long) put(pkg, LocalDate.ofEpochDay(day)) }
     }
 
+    /**
+     * Seconds the card waits before its buttons appear, one of [WAIT_CHOICES]; 0 is no wait.
+     * A value that isn't a choice counts as the default.
+     */
+    fun waitSeconds(): Int = card.getInt(WAIT, DEFAULT_WAIT_SECONDS).takeIf { it in WAIT_CHOICES } ?: DEFAULT_WAIT_SECONDS
+
+    /** Throws if it can't be written, or [seconds] isn't one of [WAIT_CHOICES]. */
+    fun saveWait(seconds: Int) {
+        require(seconds in WAIT_CHOICES) { "Not a wait to choose: $seconds" }
+        check(card.edit().putInt(WAIT, seconds).commit()) { "Couldn't save the pause" }
+    }
+
     private fun parse(pkg: String, value: String?): PauseRule? {
         val parts = value?.split(':') ?: return null
         val mode = PauseMode.entries.find { it.name == parts.getOrNull(0) } ?: return null
         val minutes = parts.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..PauseRule.MAX_LIMIT_MINUTES } ?: return null
         return PauseRule(pkg, mode, minutes)
+    }
+
+    companion object {
+        private const val WAIT = "wait_seconds"
+
+        /** The waits to choose from, in seconds; 0 is none. */
+        val WAIT_CHOICES = listOf(0, 3, 5, 10)
+
+        /** Short enough not to annoy, long enough that the tap is no longer a reflex. */
+        const val DEFAULT_WAIT_SECONDS = 3
     }
 }
