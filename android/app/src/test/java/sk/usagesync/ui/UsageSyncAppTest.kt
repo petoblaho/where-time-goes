@@ -135,6 +135,25 @@ class UsageSyncAppTest {
     /** Scrolling stops when the row is just visible, which can be behind the navigation, so go on a bit. */
     private fun clickSetting(title: String) = clickAboveNav { compose.onNodeWithText(title) }
 
+    /**
+     * Opens a category name dialog over the app, types [text] and confirms with [confirm]. Over
+     * the whole app (window insets) the dialog's focused field keeps Robolectric's frames coming
+     * for ever, so the test clock is paused while it is open.
+     */
+    private fun nameDialog(open: () -> Unit, text: String, confirm: String, replace: Boolean = false) {
+        open()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.mainClock.advanceTimeBy(1_000)
+            val field = compose.onNode(hasSetTextAction())
+            if (replace) field.performTextReplacement(text) else field.performTextInput(text)
+            compose.onNodeWithText(confirm).performClick()
+            compose.mainClock.advanceTimeBy(1_000)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
     /** Scrolls [node] into view and out from under the floating navigation, then clicks it. */
     private fun clickAboveNav(node: () -> SemanticsNodeInteraction) {
         node().performScrollTo()
@@ -477,9 +496,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
 
         compose.onNodeWithText("YouTube").performClick()
-        compose.onNodeWithText("New category").performClick()
-        compose.onNode(hasSetTextAction()).performTextInput("Evening")
-        compose.onNodeWithText("Create").performClick()
+        nameDialog(open = { compose.onNodeWithText("New category").performClick() }, "Evening", "Create")
         compose.waitForIdle()
 
         assertEquals(listOf("Evening"), loader.own.map { it.label })
@@ -493,15 +510,11 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
         openTab("Settings")
 
-        clickSetting("Add category")
-        compose.onNode(hasSetTextAction()).performTextInput("Work")
-        compose.onNodeWithText("Create").performClick()
+        nameDialog(open = { clickSetting("Add category") }, "Work", "Create")
         compose.waitForIdle()
         compose.onNodeWithText("Work").performScrollTo().assertIsDisplayed()
 
-        clickAboveNav { compose.onNodeWithContentDescription("Rename Work") }
-        compose.onNode(hasSetTextAction()).performTextReplacement("Job")
-        compose.onNodeWithText("Rename").performClick()
+        nameDialog(open = { clickAboveNav { compose.onNodeWithContentDescription("Rename Work") } }, "Job", "Rename", replace = true)
         compose.waitForIdle()
         assertEquals(listOf("Job"), loader.own.map { it.label })
 
