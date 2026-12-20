@@ -4,6 +4,7 @@ import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.data.QuietStep
+import sk.usagesync.core.data.TimeBack
 import sk.usagesync.core.tools.AppUsage
 import sk.usagesync.core.tools.DailyTotals
 import sk.usagesync.core.tools.TopApps
@@ -29,6 +30,8 @@ data class DayUsage(
      * other days and without enough history per hour.
      */
     val usualByNowMs: Double? = null,
+    /** What "Not now" on a pause has kept so far, over all days. */
+    val timeBack: TimeBack = TimeBack(),
     /** Each listed app's category; an app missing here is Other. */
     val categories: Map<String, Category> = emptyMap(),
 )

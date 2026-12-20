@@ -242,6 +242,22 @@ private fun LazyListScope.dayContent(
         return
     }
     item(key = "total") { TotalCard(usage, day, today) }
+    // A total over all days, so it belongs to today only.
+    val timeBack = timeBackLine(usage.timeBack).takeIf { day == today }
+    if (timeBack != null) {
+        item(key = "time-back") {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                Text(
+                    timeBack,
+                    Modifier
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .semantics { contentDescription = timeBackLine(usage.timeBack, ::spokenDuration).orEmpty() },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+            }
+        }
+    }
     if (apps.apps.isEmpty()) {
         item(key = "message") { MessageBody("No app use recorded for this day.") }
         return
