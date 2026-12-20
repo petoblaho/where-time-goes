@@ -17,8 +17,8 @@ android {
         applicationId = "sk.usagesync"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 24
-        versionName = "0.24-local"
+        versionCode = 25
+        versionName = "0.25-local"
     }
 
     compileOptions {

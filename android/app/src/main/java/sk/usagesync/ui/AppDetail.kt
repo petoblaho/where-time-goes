@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +44,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import sk.usagesync.R
 import sk.usagesync.core.data.AppCategories
 import sk.usagesync.core.data.Category
 import java.time.DayOfWeek
@@ -113,11 +115,13 @@ private fun AppHeader(history: AppHistory) {
             Text(history.label, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             // How the app is used rather than its package name, which says nothing to most people.
             if (openHabit(history) != null) {
-                Text(
+                HintTitle(
                     openHabit(history).orEmpty(),
-                    Modifier.semantics { contentDescription = openHabit(history, ::spokenDuration).orEmpty() },
+                    stringResource(R.string.hint_open_habit),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    spokenTitle = openHabit(history, ::spokenDuration).orEmpty(),
+                    maxLines = 2,
                 )
             }
         }
@@ -271,12 +275,20 @@ private fun Tile(label: String, value: String, spoken: String?, shape: Shape, co
 @Composable
 private fun WeekStats(history: AppHistory) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 16.dp)) {
-            val average = history.averageMs?.toLong()
-            Stat(average?.let(::formatDuration) ?: "–", average?.let(::spokenDuration) ?: "No data", "7-day average", Modifier.weight(1f))
-            Stat(formatDuration(history.weekMs), spokenDuration(history.weekMs), "7-day total", Modifier.weight(1f))
-            val share = "${(history.share * 100).roundHalfUp()}%"
-            Stat(share, share, "Of screen time", Modifier.weight(1f))
+        Column(Modifier.padding(top = 14.dp)) {
+            HintTitle(
+                stringResource(R.string.app_detail_week_title),
+                stringResource(R.string.hint_week_stats),
+                Modifier.padding(horizontal = 20.dp),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
+                val average = history.averageMs?.toLong()
+                Stat(average?.let(::formatDuration) ?: "–", average?.let(::spokenDuration) ?: "No data", "7-day average", Modifier.weight(1f))
+                Stat(formatDuration(history.weekMs), spokenDuration(history.weekMs), "7-day total", Modifier.weight(1f))
+                val share = "${(history.share * 100).roundHalfUp()}%"
+                Stat(share, share, "Of screen time", Modifier.weight(1f))
+            }
         }
     }
 }
@@ -338,7 +350,7 @@ private fun WeeksCard(history: AppHistory, today: LocalDate) {
             Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("Last $WEEKS weeks", style = MaterialTheme.typography.titleMedium)
+            HintTitle("Last $WEEKS weeks", stringResource(R.string.hint_weeks))
             if (weeks.all { (it.ms ?: 0L) == 0L }) {
                 Text("Not used in this time.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 return@Column

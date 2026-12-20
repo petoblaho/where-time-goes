@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import sk.usagesync.R
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.tools.CategoryTotal
@@ -70,8 +72,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 private sealed interface DayState {
     data object Loading : DayState
@@ -244,13 +246,14 @@ private fun LazyListScope.dayContent(
     if (timeBack != null) {
         item(key = "time-back") {
             Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.tertiaryContainer) {
-                Text(
+                HintTitle(
                     timeBack,
-                    Modifier
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
-                        .semantics { contentDescription = timeBackLine(usage.timeBack, ::spokenDuration).orEmpty() },
+                    stringResource(R.string.hint_time_back),
+                    Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    spokenTitle = timeBackLine(usage.timeBack, ::spokenDuration).orEmpty(),
+                    maxLines = 2,
                 )
             }
         }
@@ -299,22 +302,31 @@ private fun LazyListScope.dayContent(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ListHeader(byCategory: Boolean, onByCategory: (Boolean) -> Unit) {
-    FlowRow(
-        Modifier.fillMaxWidth().padding(top = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            if (byCategory) "Categories" else "Top apps",
-            Modifier.padding(end = 12.dp),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        ChoicePills(
-            options = listOf(false to "Apps", true to "Categories"),
-            selected = byCategory,
-            onSelect = onByCategory,
-            fill = false,
+    var hint by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            HintLabel(
+                if (byCategory) "Categories" else "Top apps",
+                hint,
+                onToggle = { hint = !hint },
+                Modifier.padding(end = 12.dp),
+            )
+            ChoicePills(
+                options = listOf(false to "Apps", true to "Categories"),
+                selected = byCategory,
+                onSelect = onByCategory,
+                fill = false,
+            )
+        }
+        HintText(
+            hint,
+            stringResource(if (byCategory) R.string.hint_categories else R.string.hint_top_apps),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -399,7 +411,7 @@ private fun TotalCard(usage: DayUsage, day: LocalDate, today: LocalDate) {
                     .background(colors.onPrimary.copy(alpha = 0.14f), MaterialShapes.Cookie9Sided.toShape()),
             )
             Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Screen time", style = MaterialTheme.typography.titleSmall)
+                HintTitle("Screen time", stringResource(R.string.hint_screen_time), style = MaterialTheme.typography.titleSmall)
                 Text(
                     formatDuration(total),
                     modifier = Modifier.semantics { contentDescription = spokenDuration(total) },
