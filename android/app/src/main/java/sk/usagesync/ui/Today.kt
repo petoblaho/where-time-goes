@@ -52,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -61,7 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
-import sk.usagesync.R
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.tools.CategoryTotal
@@ -139,7 +137,7 @@ fun TodayScreen(
             is DayState.Failed -> item(key = "failed") {
                 MessageBody(
                     s.message,
-                    action = { if (s.canRetry) OutlinedButton(onClick = { retry++ }) { Text("Try again") } },
+                    action = { if (s.canRetry) OutlinedButton(onClick = { retry++ }) { Text(tr("Try again", "Skúsiť znova")) } },
                 )
             }
             is DayState.Loaded -> dayContent(
@@ -186,10 +184,10 @@ private fun Header(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit,
                 Text(dayTitle(day, today), style = MaterialTheme.typography.headlineLarge)
                 Text(daySubtitle(day, today), style = MaterialTheme.typography.bodyMedium, color = muted)
             }
-            IconButton(onClick = { onDay(day.minusDays(1)) }) { Icon(AppIcons.Previous, contentDescription = "Previous day") }
+            IconButton(onClick = { onDay(day.minusDays(1)) }) { Icon(AppIcons.Previous, contentDescription = tr("Previous day", "Predchádzajúci deň")) }
             // The arrow itself, not its touch area, lines up with the cards' edge.
             IconButton(onClick = { onDay(day.plusDays(1)) }, Modifier.offset(x = 12.dp), enabled = day < today) {
-                Icon(AppIcons.Next, contentDescription = "Next day")
+                Icon(AppIcons.Next, contentDescription = tr("Next day", "Nasledujúci deň"))
             }
         }
         if (collectStatus != null) {
@@ -207,10 +205,10 @@ private fun Footer(includeSystem: Boolean, onIncludeSystem: (Boolean) -> Unit, o
             FilterChip(
                 selected = includeSystem,
                 onClick = { onIncludeSystem(!includeSystem) },
-                label = { Text("Include system apps", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { Text(tr("Include system apps", "Aj systémové aplikácie"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
         }
-        IconButton(onClick = onCollect, Modifier.offset(x = 12.dp)) { Icon(AppIcons.Refresh, contentDescription = "Collect now") }
+        IconButton(onClick = onCollect, Modifier.offset(x = 12.dp)) { Icon(AppIcons.Refresh, contentDescription = tr("Collect now", "Zozbierať teraz")) }
     }
 }
 
@@ -232,12 +230,12 @@ private fun LazyListScope.dayContent(
     val apps = usage.apps
     if (usage.updatedAt == null && apps.apps.isEmpty()) {
         item(key = "message") {
-            MessageBody("Nothing collected yet. Usage is collected when you open the app and about every 6 hours.")
+            MessageBody(tr("Nothing collected yet. Usage is collected when you open the app and about every 6 hours.", "Zatiaľ nič nezozbierané. Používanie sa zbiera, keď otvoríš aplikáciu, a približne každých 6 hodín."))
         }
         return
     }
     if (!usage.hasData) {
-        item(key = "message") { MessageBody("No data stored for this day.") }
+        item(key = "message") { MessageBody(tr("No data stored for this day.", "Pre tento deň nie sú uložené žiadne údaje.")) }
         return
     }
     item(key = "total") { TotalCard(usage, day, today) }
@@ -248,7 +246,7 @@ private fun LazyListScope.dayContent(
             Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.tertiaryContainer) {
                 HintTitle(
                     timeBack,
-                    stringResource(R.string.hint_time_back),
+                    Hints.timeBack(),
                     Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -259,7 +257,7 @@ private fun LazyListScope.dayContent(
         }
     }
     if (apps.apps.isEmpty()) {
-        item(key = "message") { MessageBody("No app use recorded for this day.") }
+        item(key = "message") { MessageBody(tr("No app use recorded for this day.", "V tento deň nie je zaznamenané žiadne používanie aplikácií.")) }
         return
     }
     if (usage.hours.isNotEmpty()) item(key = "hours") { HourCard(usage.hours) }
@@ -273,7 +271,7 @@ private fun LazyListScope.dayContent(
         if (apps.apps.size > TOP_APPS) {
             item(key = "all") {
                 TextButton(onClick = { onShowAll(!showAll) }, Modifier.fillMaxWidth()) {
-                    Text(if (showAll) "Show top $TOP_APPS" else "Show all ${apps.apps.size} apps")
+                    Text(if (showAll) tr("Show top $TOP_APPS", "Ukázať top $TOP_APPS") else tr("Show all ${apps.apps.size} apps", "Ukázať všetkých ${apps.apps.size}"))
                 }
             }
         }
@@ -311,13 +309,13 @@ private fun ListHeader(byCategory: Boolean, onByCategory: (Boolean) -> Unit) {
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             HintLabel(
-                if (byCategory) "Categories" else "Top apps",
+                if (byCategory) tr("Categories", "Kategórie") else tr("Top apps", "Top aplikácie"),
                 hint,
                 onToggle = { hint = !hint },
                 Modifier.padding(end = 12.dp),
             )
             ChoicePills(
-                options = listOf(false to "Apps", true to "Categories"),
+                options = listOf(false to tr("Apps", "Aplikácie"), true to tr("Categories", "Kategórie")),
                 selected = byCategory,
                 onSelect = onByCategory,
                 fill = false,
@@ -325,7 +323,7 @@ private fun ListHeader(byCategory: Boolean, onByCategory: (Boolean) -> Unit) {
         }
         HintText(
             hint,
-            stringResource(if (byCategory) R.string.hint_categories else R.string.hint_top_apps),
+            if (byCategory) Hints.categories() else Hints.topApps(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -337,12 +335,12 @@ private fun ListHeader(byCategory: Boolean, onByCategory: (Boolean) -> Unit) {
 private fun CategoryRow(category: CategoryTotal, top: Long, open: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val (container, content) = categoryColors(category.category)
-    val label = category.category.label
+    val label = category.category.shownLabel
     Row(
         Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClickLabel = if (open) "Hide apps in $label" else "Show apps in $label", onClick = onClick)
+            .clickable(onClickLabel = if (open) tr("Hide apps in $label", "Skryť aplikácie v kategórii $label") else tr("Show apps in $label", "Ukázať aplikácie v kategórii $label"), onClick = onClick)
             .heightIn(min = 54.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -368,7 +366,7 @@ private fun CategoryRow(category: CategoryTotal, top: Long, open: Boolean, onCli
             }
             val count = category.apps.size
             Text(
-                "$count ${if (count == 1) "app" else "apps"} · ${category.launches} launches · ${(category.share * 100).roundHalfUp()} %",
+                "$count ${plural(count, "app", "apps", "aplikácia", "aplikácie", "aplikácií")} · ${launches(category.launches)} · ${(category.share * 100).roundHalfUp()} %",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
@@ -411,7 +409,7 @@ private fun TotalCard(usage: DayUsage, day: LocalDate, today: LocalDate) {
                     .background(colors.onPrimary.copy(alpha = 0.14f), MaterialShapes.Cookie9Sided.toShape()),
             )
             Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                HintTitle("Screen time", stringResource(R.string.hint_screen_time), style = MaterialTheme.typography.titleSmall)
+                HintTitle(tr("Screen time", "Čas na obrazovke"), Hints.screenTime(), style = MaterialTheme.typography.titleSmall)
                 Text(
                     formatDuration(total),
                     modifier = Modifier.semantics { contentDescription = spokenDuration(total) },
@@ -451,11 +449,11 @@ private fun TotalCard(usage: DayUsage, day: LocalDate, today: LocalDate) {
                     }
                 }
                 Text(
-                    "${usage.apps.totalLaunches} launches" + (usage.updatedAt?.let { " · updated ${formatUpdated(it, today)}" } ?: ""),
+                    launches(usage.apps.totalLaunches) + (usage.updatedAt?.let { tr(" · updated ", " · aktualizované ") + formatUpdated(it, today) } ?: ""),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (usage.partial && !isToday) {
-                    Text("Only part of this day was collected.", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("Only part of this day was collected.", "Z tohto dňa sa zozbierala len časť."), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -468,7 +466,7 @@ internal fun AppRow(app: RankedApp, top: Long, onClick: () -> Unit, modifier: Mo
         modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClickLabel = "Open ${app.label}", onClick = onClick)
+            .clickable(onClickLabel = tr("Open ${app.label}", "Otvoriť ${app.label}"), onClick = onClick)
             .heightIn(min = 54.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -495,7 +493,7 @@ internal fun AppRow(app: RankedApp, top: Long, onClick: () -> Unit, modifier: Mo
                 Box(Modifier.fillMaxWidth(part).widthIn(min = 8.dp).height(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
             }
             Text(
-                "${app.launches} launches · ${(app.share * 100).roundHalfUp()} %",
+                "${launches(app.launches)} · ${(app.share * 100).roundHalfUp()} %",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -532,10 +530,14 @@ internal fun MessageBody(text: String, action: @Composable () -> Unit = {}) {
 /** The message for a failed load; a lost key gets its own, since retrying can't fix it. */
 internal fun loadErrorMessage(e: Exception): String =
     if (e is DatabaseKeyException) {
-        "The key of the usage database is no longer available, for example after the " +
-            "screen lock was removed, so the stored history can't be read."
+        tr(
+            "The key of the usage database is no longer available, for example after the " +
+                "screen lock was removed, so the stored history can't be read.",
+            "Kľúč k databáze používania už nie je dostupný, napríklad po odstránení zámky " +
+                "obrazovky, takže uloženú históriu nemožno prečítať.",
+        )
     } else {
-        "Couldn't read the usage database: ${e.message ?: e.javaClass.simpleName}"
+        tr("Couldn't read the usage database: ", "Databázu používania sa nepodarilo prečítať: ") + (e.message ?: e.javaClass.simpleName)
     }
 
 internal fun Double.roundHalfUp(): Long = Math.floor(this + 0.5).toLong()
@@ -546,6 +548,9 @@ internal fun formatDuration(ms: Long): String {
     val h = minutes / 60
     val m = minutes % 60
     return when {
+        slovak() && h == 0L -> "$m min"
+        slovak() && m == 0L -> "$h h"
+        slovak() -> "$h h ${m.toString().padStart(2, '0')} min"
         h == 0L -> "${m}m"
         m == 0L -> "${h}h"
         else -> "${h}h ${m.toString().padStart(2, '0')}m"
@@ -555,12 +560,11 @@ internal fun formatDuration(ms: Long): String {
 /** [formatDuration] for screen readers, which may read "m" as metres: "1 hour 5 minutes". */
 internal fun spokenDuration(ms: Long): String {
     val minutes = roundedMinutes(ms)
-    fun count(n: Long, unit: String) = "$n $unit" + if (n == 1L) "" else "s"
     val h = minutes / 60
     val m = minutes % 60
     return listOfNotNull(
-        count(h, "hour").takeIf { h > 0 },
-        count(m, "minute").takeIf { m > 0 || h == 0L },
+        "$h ${plural(h, "hour", "hours", "hodina", "hodiny", "hodín")}".takeIf { h > 0 },
+        "$m ${plural(m, "minute", "minutes", "minúta", "minúty", "minút")}".takeIf { m > 0 || h == 0L },
     ).joinToString(" ")
 }
 
@@ -577,11 +581,11 @@ private fun roundedMinutes(ms: Long) = (ms + 30_000) / 60_000
 internal fun comparison(ms: Long, beforeMs: Long, isToday: Boolean, format: (Long) -> String = ::formatDuration): String {
     // From the rounded times on screen, so the difference always matches them.
     val minutes = roundedMinutes(ms) - roundedMinutes(beforeMs)
-    val before = if (isToday) "all of yesterday" else "the day before"
+    val before = if (isToday) tr("all of yesterday", "celý včerajšok") else tr("the day before", "deň predtým")
     return when {
-        minutes == 0L -> "Same as $before"
-        minutes < 0 -> "${format(-minutes * 60_000)} less than $before"
-        else -> "${format(minutes * 60_000)} more than $before"
+        minutes == 0L -> tr("Same as $before", "Rovnako ako $before")
+        minutes < 0 -> format(-minutes * 60_000) + tr(" less than $before", " menej ako $before")
+        else -> format(minutes * 60_000) + tr(" more than $before", " viac ako $before")
     }
 }
 
@@ -593,9 +597,9 @@ internal fun comparison(ms: Long, beforeMs: Long, isToday: Boolean, format: (Lon
 internal fun usualComparison(ms: Long, usualMs: Long, format: (Long) -> String = ::formatDuration): String {
     val minutes = roundedMinutes(ms) - roundedMinutes(usualMs)
     return when {
-        minutes in -ABOUT_USUAL_MINUTES..ABOUT_USUAL_MINUTES -> "About your usual by now"
-        minutes < 0 -> "${format(-minutes * 60_000)} less than usual by now"
-        else -> "${format(minutes * 60_000)} more than usual by now"
+        minutes in -ABOUT_USUAL_MINUTES..ABOUT_USUAL_MINUTES -> tr("About your usual by now", "Zatiaľ ako obvykle")
+        minutes < 0 -> format(-minutes * 60_000) + tr(" less than usual by now", " menej ako obvykle do tejto hodiny")
+        else -> format(minutes * 60_000) + tr(" more than usual by now", " viac ako obvykle do tejto hodiny")
     }
 }
 
@@ -604,13 +608,14 @@ private const val ABOUT_USUAL_MINUTES = 5L
 /** Under [dayTitle]: the full date, or for older days, whose title is the date, how long ago. */
 internal fun daySubtitle(day: LocalDate, today: LocalDate, locale: Locale = Locale.getDefault()): String {
     val ago = ChronoUnit.DAYS.between(day, today)
-    return if (ago in 0..1) day.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)) else "$ago days ago"
+    return if (ago in 0..1) day.format(DateTimeFormatter.ofPattern(if (locale.language == "sk") "EEEE d. MMMM" else "EEEE, d MMMM", locale))
+    else tr("$ago days ago", "pred $ago dňami")
 }
 
 internal fun dayTitle(day: LocalDate, today: LocalDate, locale: Locale = Locale.getDefault()): String = when (day) {
-    today -> "Today"
-    today.minusDays(1) -> "Yesterday"
-    else -> day.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))
+    today -> tr("Today", "Dnes")
+    today.minusDays(1) -> tr("Yesterday", "Včera")
+    else -> day.format(DateTimeFormatter.ofPattern(if (locale.language == "sk") "EEE d. MMM" else "EEE d MMM", locale))
 }
 
 /** "10:42" today, "yesterday 22:10", or "8 Dec 10:02", so an old collection doesn't look fresh. */
@@ -624,7 +629,7 @@ internal fun formatUpdated(
     val time = at.toLocalTime().format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
     return when (at.toLocalDate()) {
         today -> time
-        today.minusDays(1) -> "yesterday $time"
-        else -> at.format(DateTimeFormatter.ofPattern("d MMM", locale)) + " $time"
+        today.minusDays(1) -> tr("yesterday $time", "včera $time")
+        else -> at.format(DateTimeFormatter.ofPattern(if (locale.language == "sk") "d. MMM" else "d MMM", locale)) + " $time"
     }
 }

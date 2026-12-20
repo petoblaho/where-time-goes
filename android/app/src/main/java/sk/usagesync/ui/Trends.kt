@@ -25,13 +25,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
-import sk.usagesync.R
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.tools.DailyTotals
 import java.time.LocalDate
@@ -70,13 +68,13 @@ internal fun <T> LoadContent(load: Load<T>, retry: () -> Unit, content: @Composa
     when (load) {
         Load.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         is Load.Failed -> Message(load.message, action = {
-            if (load.canRetry) OutlinedButton(onClick = retry) { Text("Try again") }
+            if (load.canRetry) OutlinedButton(onClick = retry) { Text(tr("Try again", "Skúsiť znova")) }
         })
         is Load.Loaded -> content(load.value)
     }
 }
 
-private val PERIODS = listOf(1 to "Day", 7 to "7 days", 30 to "30 days")
+private fun periods() = listOf(1 to tr("Day", "Deň"), 7 to tr("7 days", "7 dní"), 30 to tr("30 days", "30 dní"))
 
 /** The daily average over the last 7 or 30 days, or today by hour, and the apps that took the most time. */
 @Composable
@@ -97,13 +95,13 @@ fun TrendsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = LocalBottomSpace.current),
     ) {
-        item(key = "title") { Text("Trends", style = MaterialTheme.typography.headlineLarge) }
-        item(key = "period") { ChoicePills(PERIODS, period, onSelect = { period = it }, modifier = Modifier.fillMaxWidth()) }
+        item(key = "title") { Text(tr("Trends", "Trendy"), style = MaterialTheme.typography.headlineLarge) }
+        item(key = "period") { ChoicePills(periods(), period, onSelect = { period = it }, modifier = Modifier.fillMaxWidth()) }
         when (load) {
             Load.Loading -> item(key = "loading") { LoadingBody() }
             is Load.Failed -> item(key = "failed") {
                 MessageBody(load.message, action = {
-                    if (load.canRetry) OutlinedButton(onClick = retry) { Text("Try again") }
+                    if (load.canRetry) OutlinedButton(onClick = retry) { Text(tr("Try again", "Skúsiť znova")) }
                 })
             }
             is Load.Loaded -> {
@@ -112,8 +110,8 @@ fun TrendsScreen(
                 if (trend.top.apps.isNotEmpty()) {
                     item(key = "apps") {
                         HintTitle(
-                            if (trend.days.size == 1) "Top apps today" else "Top apps, last ${trend.days.size} days",
-                            stringResource(R.string.hint_trend_top_apps),
+                            if (trend.days.size == 1) tr("Top apps today", "Top aplikácie dnes") else tr("Top apps, last ${trend.days.size} days", "Top aplikácie, posledných ${trend.days.size} dní"),
+                            Hints.trendTopApps(),
                             Modifier.padding(top = 4.dp),
                         )
                     }
@@ -138,13 +136,13 @@ private fun TrendCard(trend: Trend, today: LocalDate) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             HintTitle(
-                if (oneDay) "Today so far" else "Daily average",
-                stringResource(if (oneDay) R.string.hint_trend_day else R.string.hint_trend_average),
+                if (oneDay) tr("Today so far", "Dnes zatiaľ") else tr("Daily average", "Denný priemer"),
+                if (oneDay) Hints.trendDay() else Hints.trendAverage(),
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.onSurfaceVariant,
             )
             Text(
-                main?.let(::formatDuration) ?: "No data yet",
+                main?.let(::formatDuration) ?: tr("No data yet", "Zatiaľ bez údajov"),
                 modifier = Modifier.semantics { if (main != null) contentDescription = spokenDuration(main) },
                 style = MaterialTheme.typography.displayMedium,
                 autoSize = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 52.sp),
@@ -154,7 +152,7 @@ private fun TrendCard(trend: Trend, today: LocalDate) {
             fun summary(format: (Long) -> String) =
                 if (oneDay) daySubtitle(today, today)
                 else trendTakeaway(trend.totals, trend.previousAverageMs, format)
-                    ?: "${format(trend.top.totalMs)} in total, ${dayTitle(trend.days.first(), today)} to today"
+                    ?: format(trend.top.totalMs) + tr(" in total, ${dayTitle(trend.days.first(), today)} to today", " spolu, ${dayTitle(trend.days.first(), today)} až dnes")
             Text(
                 summary(::formatDuration),
                 Modifier.semantics { contentDescription = summary(::spokenDuration) },
@@ -197,11 +195,11 @@ internal fun trendTakeaway(totals: DailyTotals, previousAverageMs: Double?, form
     val average = totals.steadyAverageMs() ?: return null
     if (previousAverageMs == null) return null
     val minutes = (average / 60_000).roundHalfUp() - (previousAverageMs / 60_000).roundHalfUp()
-    val before = "the ${totals.days.size} days before"
+    val before = tr("the ${totals.days.size} days before", "predchádzajúcich ${totals.days.size} dní")
     return when {
-        abs(minutes) < SAME_MINUTES -> "About the same as $before"
-        minutes < 0 -> "${format(-minutes * 60_000)} a day less than $before"
-        else -> "${format(minutes * 60_000)} a day more than $before"
+        abs(minutes) < SAME_MINUTES -> tr("About the same as $before", "Približne rovnako ako $before")
+        minutes < 0 -> format(-minutes * 60_000) + tr(" a day less than $before", " denne menej ako $before")
+        else -> format(minutes * 60_000) + tr(" a day more than $before", " denne viac ako $before")
     }
 }
 
@@ -215,6 +213,6 @@ internal fun lightAndHeavy(totals: DailyTotals, today: LocalDate, format: (Long)
     val light = whole.minBy { it.foregroundMs!! }
     val heavy = whole.maxBy { it.foregroundMs!! }
     if (light.foregroundMs == heavy.foregroundMs) return null
-    return "Lightest day: ${dayTitle(light.day, today)}, ${format(light.foregroundMs!!)}. " +
-        "Heaviest: ${dayTitle(heavy.day, today)}, ${format(heavy.foregroundMs!!)}."
+    return tr("Lightest day: ", "Najľahší deň: ") + "${dayTitle(light.day, today)}, ${format(light.foregroundMs!!)}. " +
+        tr("Heaviest: ", "Najťažší: ") + "${dayTitle(heavy.day, today)}, ${format(heavy.foregroundMs!!)}."
 }

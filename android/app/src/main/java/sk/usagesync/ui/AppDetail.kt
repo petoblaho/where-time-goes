@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -44,7 +43,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import sk.usagesync.R
 import sk.usagesync.core.data.AppCategories
 import sk.usagesync.core.data.Category
 import java.time.DayOfWeek
@@ -87,8 +85,8 @@ fun AppDetailScreen(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
-            ) { Icon(AppIcons.Back, contentDescription = "Back") }
-            Text("App detail", style = MaterialTheme.typography.headlineSmall)
+            ) { Icon(AppIcons.Back, contentDescription = tr("Back", "Späť")) }
+            Text(tr("App detail", "Detail aplikácie"), style = MaterialTheme.typography.headlineSmall)
         }
         LoadContent(load, retry) { history ->
             Column(
@@ -117,7 +115,7 @@ private fun AppHeader(history: AppHistory) {
             if (openHabit(history) != null) {
                 HintTitle(
                     openHabit(history).orEmpty(),
-                    stringResource(R.string.hint_open_habit),
+                    Hints.openHabit(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     spokenTitle = openHabit(history, ::spokenDuration).orEmpty(),
@@ -136,11 +134,10 @@ internal fun openHabit(history: AppHistory, format: (Long) -> String = ::formatD
     val opens = history.opensPerDay ?: return null
     val each = history.msPerOpen ?: return null
     val perDay = when (val n = opens.roundHalfUp()) {
-        0L -> "Less than one open a day"
-        1L -> "About 1 open a day"
-        else -> "About $n opens a day"
+        0L -> tr("Less than one open a day", "Menej ako jedno otvorenie denne")
+        else -> tr("About $n ", "Približne $n ") + plural(n, "open a day", "opens a day", "otvorenie denne", "otvorenia denne", "otvorení denne")
     }
-    return perDay + " · " + if (each < 60_000) "under a minute each" else "about ${format(each)} each"
+    return perDay + " · " + if (each < 60_000) tr("under a minute each", "zakaždým menej ako minúta") else tr("about ${format(each)} each", "zakaždým približne ${format(each)}")
 }
 
 /** A category the user picked here; its own object, so a late failure undoes only itself. */
@@ -186,37 +183,37 @@ private fun CategoryChip(history: AppHistory, source: UsageSource) {
         Box(Modifier.weight(1f, fill = false)) {
             AssistChip(
                 onClick = { menu = true },
-                label = { Text(shown.label + if (chosen == null) "" else " · your choice", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { Text(shown.shownLabel + if (chosen == null) "" else tr(" · your choice", " · tvoja voľba"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(AppIcons.category(shown), contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
                 trailingIcon = { Icon(AppIcons.Expand, contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
-                modifier = Modifier.semantics { contentDescription = "Category: ${shown.label}. Change category" },
+                modifier = Modifier.semantics { contentDescription = tr("Category: ${shown.shownLabel}. Change category", "Kategória: ${shown.shownLabel}. Zmeniť kategóriu") },
             )
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
-                    text = { Text("Automatic (${history.automaticCategory.label})") },
+                    text = { Text(tr("Automatic", "Automaticky") + " (${history.automaticCategory.shownLabel})") },
                     onClick = { choose(null) },
-                    trailingIcon = { if (chosen == null) Icon(AppIcons.Check, contentDescription = "Selected") },
+                    trailingIcon = { if (chosen == null) Icon(AppIcons.Check, contentDescription = tr("Selected", "Vybraté")) },
                 )
                 HorizontalDivider()
                 options.forEach { category ->
                     DropdownMenuItem(
-                        text = { Text(category.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        text = { Text(category.shownLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         onClick = { choose(category) },
                         leadingIcon = { CategoryBadge(category) },
-                        trailingIcon = { if (chosen?.id == category.id) Icon(AppIcons.Check, contentDescription = "Selected") },
+                        trailingIcon = { if (chosen?.id == category.id) Icon(AppIcons.Check, contentDescription = tr("Selected", "Vybraté")) },
                     )
                 }
             }
         }
         AssistChip(
             onClick = { naming = true },
-            label = { Text("New category") },
+            label = { Text(tr("New category", "Nová kategória")) },
             leadingIcon = { Icon(AppIcons.Add, contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
         )
     }
     if (naming) {
         CategoryNameField(
-            confirm = "Create",
+            confirm = tr("Create", "Vytvoriť"),
             onCancel = { naming = false },
             onConfirm = { name ->
                 naming = false
@@ -243,13 +240,13 @@ private fun DayTiles(day: AppHistoryDay, today: LocalDate) {
     // are wrong for auto-sized text and cut it off.
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Tile(
-            title, day.ms?.let(::formatDuration) ?: "No data", day.ms?.let(::spokenDuration),
+            title, day.ms?.let(::formatDuration) ?: tr("No data", "Bez údajov"), day.ms?.let(::spokenDuration),
             RoundedCornerShape(topStart = 36.dp, bottomStart = 36.dp, topEnd = 12.dp, bottomEnd = 12.dp),
             colors.primary, colors.onPrimary, Modifier.weight(1f),
         )
         Tile(
-            "Opens " + if (day.day == today || day.day == today.minusDays(1)) title.lowercase() else "that day",
-            day.launches?.toString() ?: "No data", null,
+            tr("Opens ", "Otvorenia ") + if (day.day == today || day.day == today.minusDays(1)) title.lowercase() else tr("that day", "v ten deň"),
+            day.launches?.toString() ?: tr("No data", "Bez údajov"), null,
             RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 36.dp, bottomEnd = 36.dp),
             colors.tertiaryContainer, colors.onTertiaryContainer, Modifier.weight(1f),
         )
@@ -277,17 +274,17 @@ private fun WeekStats(history: AppHistory) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(top = 14.dp)) {
             HintTitle(
-                stringResource(R.string.app_detail_week_title),
-                stringResource(R.string.hint_week_stats),
+                tr("Last 7 days", "Posledných 7 dní"),
+                Hints.weekStats(),
                 Modifier.padding(horizontal = 20.dp),
                 style = MaterialTheme.typography.titleSmall,
             )
             Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
                 val average = history.averageMs?.toLong()
-                Stat(average?.let(::formatDuration) ?: "–", average?.let(::spokenDuration) ?: "No data", "7-day average", Modifier.weight(1f))
-                Stat(formatDuration(history.weekMs), spokenDuration(history.weekMs), "7-day total", Modifier.weight(1f))
+                Stat(average?.let(::formatDuration) ?: "–", average?.let(::spokenDuration) ?: tr("No data", "Bez údajov"), tr("7-day average", "Priemer za 7 dní"), Modifier.weight(1f))
+                Stat(formatDuration(history.weekMs), spokenDuration(history.weekMs), tr("7-day total", "Spolu za 7 dní"), Modifier.weight(1f))
                 val share = "${(history.share * 100).roundHalfUp()}%"
-                Stat(share, share, "Of screen time", Modifier.weight(1f))
+                Stat(share, share, tr("Of screen time", "Z času na obrazovke"), Modifier.weight(1f))
             }
         }
     }
@@ -350,18 +347,18 @@ private fun WeeksCard(history: AppHistory, today: LocalDate) {
             Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            HintTitle("Last $WEEKS weeks", stringResource(R.string.hint_weeks))
+            HintTitle(tr("Last $WEEKS weeks", "Posledných $WEEKS týždňov"), Hints.weeks())
             if (weeks.all { (it.ms ?: 0L) == 0L }) {
-                Text("Not used in this time.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                Text(tr("Not used in this time.", "V tomto čase nepoužitá."), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 return@Column
             }
             fun summary(format: (Long) -> String) = buildString {
-                append("Hours per week.")
+                append(tr("Hours per week.", "Hodiny za týždeň."))
                 if (last.unfinished && last.ms != null) {
-                    append(if (end == today) " This week so far: " else " The last week up to ${dayTitle(end, today)}: ")
+                    append(if (end == today) tr(" This week so far: ", " Tento týždeň zatiaľ: ") else tr(" The last week up to ${dayTitle(end, today)}: ", " Posledný týždeň do ${dayTitle(end, today)}: "))
                     append("${format(last.ms)}.")
                 }
-                if (weeks.any { it.gaps }) append(" Lighter weeks have days without data.")
+                if (weeks.any { it.gaps }) append(tr(" Lighter weeks have days without data.", " Slabšie týždne majú dni bez údajov."))
             }
             Text(
                 summary(::formatDuration),
@@ -374,7 +371,7 @@ private fun WeeksCard(history: AppHistory, today: LocalDate) {
                     Bar(
                         it.ms,
                         color = if (it.gaps) colors.primary.copy(alpha = 0.36f) else colors.primary,
-                        label = "W${it.number}",
+                        label = tr("W", "T") + it.number,
                         dashed = it.unfinished,
                     )
                 },
@@ -389,6 +386,6 @@ private fun WeeksCard(history: AppHistory, today: LocalDate) {
 
 /** What a screen reader says for the chart: the busiest week. */
 internal fun weeksDescription(weeks: List<WeekUse>): String {
-    val busiest = weeks.filter { it.ms != null }.maxByOrNull { it.ms!! } ?: return "Time per week"
-    return "Time per week. Most in week ${busiest.number}: ${spokenDuration(busiest.ms!!)}."
+    val busiest = weeks.filter { it.ms != null }.maxByOrNull { it.ms!! } ?: return tr("Time per week", "Čas po týždňoch")
+    return tr("Time per week. Most in week ${busiest.number}: ", "Čas po týždňoch. Najviac v týždni ${busiest.number}: ") + spokenDuration(busiest.ms!!) + "."
 }

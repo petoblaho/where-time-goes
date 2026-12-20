@@ -155,11 +155,11 @@ private fun busiestIndex(values: List<Long?>): Int? =
 
 /** What a screen reader says for the chart: range, average and the busiest day. */
 internal fun chartDescription(days: List<LocalDate>, values: List<Long?>, averageMs: Double?, today: LocalDate): String {
-    if (days.isEmpty()) return "No days"
+    if (days.isEmpty()) return tr("No days", "Žiadne dni")
     val busiest = busiestIndex(values)
     return buildString {
-        append("Daily time from ${dayTitle(days.first(), today)} to ${dayTitle(days.last(), today)}.")
-        if (averageMs != null) append(" Average ${spokenDuration(averageMs.toLong())}.")
-        if (busiest != null) append(" Most on ${dayTitle(days[busiest], today)}: ${spokenDuration(values[busiest]!!)}.")
+        append(tr("Daily time from ${dayTitle(days.first(), today)} to ${dayTitle(days.last(), today)}.", "Čas po dňoch od ${dayTitle(days.first(), today)} do ${dayTitle(days.last(), today)}."))
+        if (averageMs != null) append(tr(" Average ", " Priemer ") + spokenDuration(averageMs.toLong()) + ".")
+        if (busiest != null) append(tr(" Most on ${dayTitle(days[busiest], today)}: ", " Najviac ${dayTitle(days[busiest], today)}: ") + spokenDuration(values[busiest]!!) + ".")
     }
 }

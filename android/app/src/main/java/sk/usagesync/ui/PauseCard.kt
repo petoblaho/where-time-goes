@@ -54,39 +54,47 @@ internal fun pauseHeadline(
     val usual = moment.usual
     val forecast = pauseForecastMs(reason, usual)
     val hour = usual.hourMs?.toLong()?.takeIf { it >= WORTH_SAYING_MS }
-    val oneOpen = forecast?.let { "One open of $label usually lasts ${format(it)}." }
+    val oneOpen = forecast?.let { tr("One open of $label usually lasts ${format(it)}.", "Jedno otvorenie $label obvykle trvá ${format(it)}.") }
+    val openNow = tr("Open $label now?", "Otvoriť $label teraz?")
     return when (reason) {
         PauseReason.OVER_LIMIT ->
-            "$label has had ${format(moment.usedTodayMs)} today. Your limit is ${format(rule.limitMinutes * 60_000L)}."
+            tr(
+                "$label has had ${format(moment.usedTodayMs)} today. Your limit is ${format(rule.limitMinutes * 60_000L)}.",
+                "$label mala dnes ${format(moment.usedTodayMs)}. Tvoj limit je ${format(rule.limitMinutes * 60_000L)}.",
+            )
         PauseReason.LATE_NIGHT ->
-            if (hour != null) "At this hour of the night, $label usually takes you ${format(hour)}."
-            else oneOpen ?: "It's late. Open $label now?"
+            if (hour != null) tr("At this hour of the night, $label usually takes you ${format(hour)}.", "V túto nočnú hodinu ti $label obvykle zaberie ${format(hour)}.")
+            else oneOpen ?: tr("It's late. Open $label now?", "Je neskoro. Otvoriť $label teraz?")
         PauseReason.HEAVY_HOUR ->
-            if (hour != null) "Around this hour, $label usually takes you ${format(hour)}." else oneOpen ?: "Open $label now?"
+            if (hour != null) tr("Around this hour, $label usually takes you ${format(hour)}.", "Okolo tejto hodiny ti $label obvykle zaberie ${format(hour)}.") else oneOpen ?: openNow
         PauseReason.MORE_THAN_USUAL -> {
             val usualOpens = usual.opensPerDay?.let { Math.floor(it).toInt() }
-            if (usualOpens != null) "Open number ${moment.opensToday} of $label today. A usual day has $usualOpens."
-            else oneOpen ?: "Open $label now?"
+            if (usualOpens != null) tr(
+                "Open number ${moment.opensToday} of $label today. A usual day has $usualOpens.",
+                "Dnes ${moment.opensToday}. otvorenie $label. Obvyklý deň ich má $usualOpens.",
+            )
+            else oneOpen ?: openNow
         }
-        PauseReason.EVERY_TIME -> oneOpen ?: "Open $label now?"
+        PauseReason.EVERY_TIME -> oneOpen ?: openNow
     }
 }
 
 /** After "Not now": what this one kept and the total, or just the count without a usual time. */
 internal fun keptLine(keptMs: Long?, total: TimeBack, format: (Long) -> String = ::formatDuration): String = when {
-    keptMs != null && keptMs >= WORTH_SAYING_MS -> "${format(keptMs)} kept. ${format(total.keptMs)} so far."
-    total.keptMs >= WORTH_SAYING_MS -> "${format(total.keptMs)} kept so far."
-    else -> "Okay, not now."
+    keptMs != null && keptMs >= WORTH_SAYING_MS -> tr("${format(keptMs)} kept. ${format(total.keptMs)} so far.", "Získané ${format(keptMs)}. Zatiaľ spolu ${format(total.keptMs)}.")
+    total.keptMs >= WORTH_SAYING_MS -> tr("${format(total.keptMs)} kept so far.", "Zatiaľ získané ${format(total.keptMs)}.")
+    else -> tr("Okay, not now.", "Dobre, teraz nie.")
 }
 
 /** On Today: "Time back: 2h 10m, from 14 pauses". Null before the first "Not now". */
 internal fun timeBackLine(total: TimeBack, format: (Long) -> String = ::formatDuration): String? = when {
     total.pauses == 0 -> null
-    total.keptMs < WORTH_SAYING_MS -> "Not now chosen ${times(total.pauses)}"
-    else -> "Time back: ${format(total.keptMs)}, from ${total.pauses} ${if (total.pauses == 1) "pause" else "pauses"}"
+    total.keptMs < WORTH_SAYING_MS -> tr("Not now chosen ", "Teraz nie zvolené ") + times(total.pauses)
+    else -> tr("Time back: ", "Získaný čas: ") + format(total.keptMs) +
+        tr(", from ${total.pauses} ", ", z ${total.pauses} ") + plural(total.pauses, "pause", "pauses", "pauzy", "páuz", "páuz")
 }
 
-private fun times(n: Int) = if (n == 1) "once" else "$n times"
+private fun times(n: Int) = if (n == 1) tr("once", "raz") else "$n " + plural(n, "time", "times", "raz", "razy", "ráz")
 
 /**
  * The pause shown when a chosen app is opened: its icon, one sentence, and two buttons of
@@ -117,8 +125,8 @@ internal fun PauseCard(
                 textAlign = TextAlign.Center,
             )
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onNotNow, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Not now") }
-                OutlinedButton(onClick = onOpen, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Open $label") }
+                Button(onClick = onNotNow, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(tr("Not now", "Teraz nie")) }
+                OutlinedButton(onClick = onOpen, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(tr("Open $label", "Otvoriť $label")) }
             }
         }
     }

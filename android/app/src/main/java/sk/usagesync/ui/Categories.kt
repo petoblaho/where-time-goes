@@ -71,14 +71,14 @@ internal fun CategoryNameField(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it.take(AppCategories.MAX_NAME) },
-                label = { Text("Category name") },
+                label = { Text(tr("Category name", "Názov kategórie")) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (valid) onConfirm(name) }),
                 modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onCancel) { Text("Cancel") }
+                TextButton(onClick = onCancel) { Text(tr("Cancel", "Zrušiť")) }
                 TextButton(onClick = { onConfirm(name) }, enabled = valid) { Text(confirm) }
             }
         }
@@ -106,24 +106,24 @@ internal fun CategoriesSection(source: UsageSource) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                "Couldn't save: ${e.message ?: e.javaClass.simpleName}"
+                tr("Couldn't save: ", "Nepodarilo sa uložiť: ") + (e.message ?: e.javaClass.simpleName)
             }
             reload++
         }
     }
 
     when (load) {
-        Load.Loading -> GroupRow("Loading…", groupShape(0, 1))
+        Load.Loading -> GroupRow(tr("Loading…", "Načítava sa…"), groupShape(0, 1))
         is Load.Failed -> GroupRow(
             load.message, groupShape(0, 1),
-            control = Modifier.clickable(onClickLabel = "Try again", role = Role.Button, onClick = retry),
+            control = Modifier.clickable(onClickLabel = tr("Try again", "Skúsiť znova"), role = Role.Button, onClick = retry),
         )
         is Load.Loaded -> {
             val own = load.value
             val count = own.size + 1
             own.forEachIndexed { i, category ->
                 if (renaming?.id == category.id) {
-                    CategoryNameField("Rename", initial = category.label, shape = groupShape(i, count), onCancel = { renaming = null }, onConfirm = { name ->
+                    CategoryNameField(tr("Rename", "Premenovať"), initial = category.label, shape = groupShape(i, count), onCancel = { renaming = null }, onConfirm = { name ->
                         renaming = null
                         run { source.renameCategory(category.id, name) }
                     })
@@ -134,20 +134,20 @@ internal fun CategoriesSection(source: UsageSource) {
                     icon = null,
                     value = null,
                     trailing = {
-                        IconButton(onClick = { renaming = category }) { Icon(AppIcons.Edit, contentDescription = "Rename ${category.label}") }
-                        IconButton(onClick = { deleting = category }) { Icon(AppIcons.Delete, contentDescription = "Delete ${category.label}") }
+                        IconButton(onClick = { renaming = category }) { Icon(AppIcons.Edit, contentDescription = tr("Rename ${category.label}", "Premenovať ${category.label}")) }
+                        IconButton(onClick = { deleting = category }) { Icon(AppIcons.Delete, contentDescription = tr("Delete ${category.label}", "Zmazať ${category.label}")) }
                     },
                     leading = { CategoryBadge(category) },
                 )
             }
             if (adding) {
-                CategoryNameField("Create", shape = groupShape(own.size, count), onCancel = { adding = false }, onConfirm = { name ->
+                CategoryNameField(tr("Create", "Vytvoriť"), shape = groupShape(own.size, count), onCancel = { adding = false }, onConfirm = { name ->
                     adding = false
                     run { source.createCategory(name) }
                 })
             } else GroupRow(
-                "Add category", groupShape(own.size, count), icon = AppIcons.Add,
-                detail = if (own.isEmpty()) "Your own groups next to Social, Video and the rest. Move apps into them in App detail." else null,
+                tr("Add category", "Pridať kategóriu"), groupShape(own.size, count), icon = AppIcons.Add,
+                detail = if (own.isEmpty()) tr("Your own groups next to Social, Video and the rest. Move apps into them in App detail.", "Vlastné skupiny popri Sociálnych sieťach, Videu a ďalších. Aplikácie do nich presunieš v detaile aplikácie.") else null,
                 control = Modifier.clickable(role = Role.Button) { adding = true },
             )
         }
@@ -157,15 +157,15 @@ internal fun CategoriesSection(source: UsageSource) {
     deleting?.let { category ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete ${category.label}?") },
-            text = { Text("Its apps go back to their automatic category. Usage history isn't touched.") },
+            title = { Text(tr("Delete ${category.label}?", "Zmazať ${category.label}?")) },
+            text = { Text(tr("Its apps go back to their automatic category. Usage history isn't touched.", "Jej aplikácie sa vrátia do automatickej kategórie. História používania zostane nedotknutá.")) },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
                     run { source.deleteCategory(category.id) }
-                }) { Text("Delete") }
+                }) { Text(tr("Delete", "Zmazať")) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr("Cancel", "Zrušiť")) } },
         )
     }
 }

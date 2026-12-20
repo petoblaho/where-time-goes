@@ -76,10 +76,13 @@ internal fun quietItems(insights: Insights, done: Map<QuietStep, String>, time: 
     add(
         QuietItem(
             QuietStep.GREY_EVENINGS,
-            title = if (grey != null) "Grey screen from ${time(grey)}" else "Grey screen in the evening",
-            reason = (if (grey != null) "Your phone's day usually ends around ${time(insights.usualLastUse!!)}. " else "") +
-                "Colour is much of the pull. Bedtime mode (Sleep mode on Samsung) can switch it off on a schedule.",
-            action = "Open Bedtime mode",
+            title = if (grey != null) tr("Grey screen from ${time(grey)}", "Šedá obrazovka od ${time(grey)}") else tr("Grey screen in the evening", "Šedá obrazovka večer"),
+            reason = (if (grey != null) tr("Your phone's day usually ends around ${time(insights.usualLastUse!!)}. ", "Tvoj deň s telefónom obvykle končí okolo ${time(insights.usualLastUse!!)}. ") else "") +
+                tr(
+                    "Colour is much of the pull. Bedtime mode (Sleep mode on Samsung) can switch it off on a schedule.",
+                    "Farby sú veľká časť príťažlivosti. Režim večierky (na Samsungu režim Spánok) ich vie podľa plánu vypnúť.",
+                ),
+            action = tr("Open Bedtime mode", "Otvoriť režim večierky"),
             pkg = "",
             done = QuietStep.GREY_EVENINGS in done,
         ),
@@ -88,9 +91,12 @@ internal fun quietItems(insights: Insights, done: Map<QuietStep, String>, time: 
         add(
             QuietItem(
                 QuietStep.NOTIFICATIONS_OFF,
-                title = "${app.label} notifications off",
-                reason = "You open ${app.label} ${perDay(app.launches, insights.daysWithData)}, more than any other app. Fewer pings, fewer pickups.",
-                action = "Open its notification settings",
+                title = tr("${app.label} notifications off", "Vypnúť upozornenia ${app.label}"),
+                reason = tr(
+                    "You open ${app.label} ${perDay(app.launches, insights.daysWithData)}, more than any other app. Fewer pings, fewer pickups.",
+                    "${app.label} otváraš ${perDay(app.launches, insights.daysWithData)}, viac ako ktorúkoľvek inú aplikáciu. Menej pípnutí, menej zdvihnutí.",
+                ),
+                action = tr("Open its notification settings", "Otvoriť jej nastavenia upozornení"),
                 pkg = app.pkg,
                 done = done[QuietStep.NOTIFICATIONS_OFF] == app.pkg,
             ),
@@ -98,8 +104,11 @@ internal fun quietItems(insights: Insights, done: Map<QuietStep, String>, time: 
         add(
             QuietItem(
                 QuietStep.OFF_HOME_SCREEN,
-                title = "${app.label} off the home screen",
-                reason = "One more step to reach it is often enough. Long-press its icon and choose Remove; the app stays installed.",
+                title = tr("${app.label} off the home screen", "${app.label} preč z plochy"),
+                reason = tr(
+                    "One more step to reach it is often enough. Long-press its icon and choose Remove; the app stays installed.",
+                    "Jeden krok navyše často stačí. Podrž jej ikonu a zvoľ Odstrániť; aplikácia zostane nainštalovaná.",
+                ),
                 action = null,
                 pkg = app.pkg,
                 done = done[QuietStep.OFF_HOME_SCREEN] == app.pkg,
@@ -142,7 +151,7 @@ internal fun rememberQuietPhone(source: UsageSource): QuietPhoneState {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    e.message ?: "Couldn't save that."
+                    e.message ?: tr("Couldn't save that.", "Nepodarilo sa to uložiť.")
                 }
                 changes++
             }
@@ -157,7 +166,7 @@ private fun QuietItem.icon(): ImageVector = when (step) {
     QuietStep.OFF_HOME_SCREEN -> AppIcons.Home
 }
 
-private fun QuietItem.hint(): String = action ?: "Long-press its icon, choose Remove"
+private fun QuietItem.hint(): String = action ?: tr("Long-press its icon, choose Remove", "Podrž jej ikonu, zvoľ Odstrániť")
 
 /**
  * The one-time changes as short rows: an icon, what to change, and a tap that opens the system
@@ -174,11 +183,11 @@ internal fun QuietPhoneCard(insights: Insights, state: QuietPhoneState, modifier
         Column(Modifier.padding(start = 18.dp, end = 10.dp, top = 18.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("A quieter phone", style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
-                    Text("Change once, works on its own", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text(tr("A quieter phone", "Tichší telefón"), style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+                    Text(tr("Change once, works on its own", "Zmeň raz, funguje samo"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
                 Row(
-                    Modifier.clearAndSetSemantics { contentDescription = "$made of ${items.size} done" },
+                    Modifier.clearAndSetSemantics { contentDescription = tr("$made of ${items.size} done", "Hotovo $made z ${items.size}") },
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     items.forEachIndexed { i, _ ->
@@ -209,15 +218,15 @@ internal fun QuietPhoneCard(insights: Insights, state: QuietPhoneState, modifier
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(item.title, style = MaterialTheme.typography.titleSmall, color = if (item.done) colors.onSurfaceVariant else colors.onSurface)
-                            Text(if (item.done) "Done" else item.hint(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            Text(if (item.done) tr("Done", "Hotovo") else item.hint(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
                     TextButton(
                         onClick = { state.mark(item, !item.done) },
                         modifier = Modifier.semantics {
-                            contentDescription = if (item.done) "Undo ${item.title}" else "Mark ${item.title} as done"
+                            contentDescription = if (item.done) tr("Undo ${item.title}", "Vrátiť ${item.title}") else tr("Mark ${item.title} as done", "Označiť ${item.title} ako hotové")
                         },
-                    ) { Text(if (item.done) "Undo" else "Done") }
+                    ) { Text(if (item.done) tr("Undo", "Vrátiť") else tr("Done", "Hotovo")) }
                 }
             }
             state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
