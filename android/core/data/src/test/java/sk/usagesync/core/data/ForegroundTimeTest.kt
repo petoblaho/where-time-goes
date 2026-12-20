@@ -181,8 +181,54 @@ class ForegroundTimeTest {
     }
 
     @Test
+    fun `a window that comes back counts up to a screen-off only if its stop follows at once`() {
+        fun day(stopAt: Long) = compute(
+            screenOn(1 * hour), paused("yt", 1 * hour),
+            screenOff(1 * hour + 3 * min), stopped("yt", stopAt),
+        )
+
+        assertEquals(EventTotal(0, 0, pipMs = 3 * min), day(1 * hour + 3 * min)["yt"])
+        // Seven hours later: a stop at the next unlock says nothing about that window.
+        assertNull(day(8 * hour)["yt"])
+    }
+
+    @Test
+    fun `a window that comes back counts nothing while its stop is not seen`() {
+        val r = compute(screenOn(1 * hour), paused("yt", 1 * hour))
+
+        assertTrue(r.isEmpty())
+    }
+
+    @Test
+    fun `a pause without a resume is ignored`() {
+        val r = compute(paused("a", 1 * hour))
+
+        assertTrue(r.isEmpty())
+    }
+
+    @Test
+    fun `a lone pause long after the screen came on is ignored`() {
+        val r = compute(screenOn(1 * hour), paused("a", 1 * hour + 1 * min), screenOff(2 * hour))
+
+        assertTrue(r.isEmpty())
+    }
+
+    @Test
+    fun `a pause after the stop without a new resume adds nothing`() {
+        // Seen on a Galaxy S24; Digital Wellbeing doesn't count it either.
+        val r = compute(
+            resumed("yt", 1 * hour), paused("yt", 1 * hour + 1 * min), stopped("yt", 1 * hour + 2 * min),
+            paused("yt", 1 * hour + 4 * min),
+            screenOff(1 * hour + 9 * min),
+        )
+
+        assertEquals(EventTotal(1 * min, 1, pipMs = 1 * min), r["yt"])
+    }
+
+    @Test
     fun `a window that comes back is not counted if the app comes to the front first`() {
         val r = compute(
+            screenOn(1 * hour),
             paused("yt", 1 * hour), resumed("b", 1 * hour),
             *left("b", 1 * hour + 3 * min),
             resumed("yt", 1 * hour + 3 * min),
@@ -195,6 +241,7 @@ class ForegroundTimeTest {
     @Test
     fun `picture-in-picture over the home screen counts in the total, over another app it doesn't`() {
         val counts = { pkg: String -> pkg != "home" }
+        val intervals = ArrayList<UsageInterval>()
         val r = ForegroundTime.compute(
             sequenceOf(
                 resumed("yt", 1 * hour),
@@ -203,10 +250,12 @@ class ForegroundTimeTest {
                 stopped("yt", 1 * hour + 10 * min),
                 *left("b", 1 * hour + 20 * min),
             ),
-            start, end, counts,
+            start, end, counts, intervals::add,
         )
 
         assertEquals(EventTotal(5 * min + 3 * min, 1, pipMs = 2 * min), r["yt"])
+        // Screen time, but not picking up the phone.
+        assertEquals(3 * min, intervals.filter { it.visibleOnly }.sumOf { it.until - it.from })
         assertEquals(EventTotal(12 * min, 1), r["b"])
     }
 

@@ -77,9 +77,12 @@ internal class HabitsCounter(day: LocalDate, zone: ZoneId, private val start: Lo
         }
     }
 
-    /** Time in front only; picture-in-picture is watching alongside, not picking up the phone. */
+    /**
+     * Time in front only; picture-in-picture is watching alongside, not picking up the phone,
+     * also where it counts as screen time over the home screen.
+     */
     fun interval(interval: UsageInterval) {
-        if (!interval.pip) intervals += interval
+        if (!interval.pip && !interval.visibleOnly) intervals += interval
     }
 
     /**

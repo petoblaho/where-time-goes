@@ -40,8 +40,18 @@ internal data class UsageEvent(
  */
 internal data class EventTotal(val foregroundMs: Long, val launches: Int, val pipMs: Long = 0L)
 
-/** One stretch of [from, until) in which the app was in front, or only visible if [pip]. */
-internal data class UsageInterval(val pkg: String, val from: Long, val until: Long, val pip: Boolean)
+/**
+ * One stretch of [from, until) in which the app was in front, or only visible if [pip].
+ * [visibleOnly] marks visible time counted as foreground time because nothing else counted was
+ * in front (see [ForegroundTime.compute]): screen time, but no sign of picking up the phone.
+ */
+internal data class UsageInterval(
+    val pkg: String,
+    val from: Long,
+    val until: Long,
+    val pip: Boolean,
+    val visibleOnly: Boolean = false,
+)
 
 internal enum class Coverage { NONE, CUT, WHOLE }
 
@@ -69,6 +79,12 @@ internal object ForegroundTime {
      * soon after such a resume belongs to the old instance and must not end the new one.
      */
     const val OLD_INSTANCE_STOP_MS = 5_000L
+
+    /**
+     * A screen-off logs the visible apps' stops right after it. A window that came back (see
+     * the PAUSED case) and whose stop follows the screen-off this soon counts up to the screen-off.
+     */
+    const val STOP_AFTER_SCREEN_OFF_MS = 2_000L
 
     /**
      * The window to collect for [day]: local midnight to the next midnight (23 or 25 hours on
@@ -124,8 +140,9 @@ internal object ForegroundTime {
         var lastClosedAt = 0L
         // The app the pause card came up over, while nothing else was in front since.
         var cardOver: String? = null
-        // Off only after a screen-off seen in the events, so a look-back starts as on.
-        var screenOn = true
+        // On once a SCREEN_ON is seen, so a pause logged late while the screen was off is no window.
+        var screenOn = false
+        val windowAtOff = HashMap<String, Pair<Long, Long>>() // package -> window start, screen-off
 
         fun add(pkg: String, from: Long, until: Long, pip: Boolean) {
             val clippedFrom = maxOf(from, start)
@@ -137,10 +154,16 @@ internal object ForegroundTime {
             add(pkg, since.remove(pkg) ?: return, ts, pip = false)
         }
 
-        /** Ends [pkg]'s visible time at [ts]; [resumedNow] drops a bare one not stopped yet. */
-        fun endTail(pkg: String, ts: Long, resumedNow: Boolean = false) {
+        /**
+         * Ends [pkg]'s visible time at [ts]. A window that came back counts only once its stop is
+         * seen: it is dropped here unless stopped, and at a screen-off it waits for the stop.
+         */
+        fun endTail(pkg: String, ts: Long, screenOff: Boolean = false) {
             val tail = tails.remove(pkg) ?: return
-            if (resumedNow && tail.bare && tail.until == null) return
+            if (tail.bare && tail.until == null) {
+                if (screenOff) windowAtOff[pkg] = tail.from to ts
+                return
+            }
             add(pkg, tail.from, tail.until ?: ts, pip = true)
         }
 
@@ -165,6 +188,10 @@ internal object ForegroundTime {
                 if (e.kind == UsageEvent.Kind.RESUMED) cardOver = lastClosedPkg
                 continue
             }
+            val atOff = windowAtOff.remove(pkg)
+            if (atOff != null && e.kind == UsageEvent.Kind.STOPPED && ts - atOff.second <= STOP_AFTER_SCREEN_OFF_MS) {
+                add(pkg, atOff.first, atOff.second, pip = true)
+            }
             when (e.kind) {
                 UsageEvent.Kind.RESUMED -> {
                     // A new instance would be paused before another app comes to the front. If it
@@ -186,7 +213,7 @@ internal object ForegroundTime {
                             tails.remove(pkg) // behind the card: neither use nor picture-in-picture
                             since[pkg] = ts
                         } else {
-                            endTail(pkg, ts, resumedNow = true)
+                            endTail(pkg, ts)
                             since[pkg] = ts
                             if (ts >= start && ts < end) launches[pkg] = (launches[pkg] ?: 0) + 1
                         }
@@ -199,10 +226,9 @@ internal object ForegroundTime {
                 UsageEvent.Kind.PAUSED -> {
                     if (resumed[pkg]?.contains(e.className) != true) {
                         // A pause with no resume before it, from an app with nothing on screen:
-                        // its picture-in-picture window came back, typically as the screen comes
-                        // on. Digital Wellbeing counts it as visible up to the stop, but not if the
-                        // app comes to the front first.
-                        // A pause logged late, while the screen is off, is no window.
+                        // its picture-in-picture window is back, typically as the screen comes on.
+                        // Digital Wellbeing counts it as visible up to its stop, but not if the app
+                        // comes to the front first. Without a stop seen, it adds nothing.
                         val visible = paused[pkg]?.contains(e.className) == true || tails[pkg]?.until == null && pkg in tails
                         if (screenOn && resumed[pkg].isNullOrEmpty() && !visible) {
                             endTail(pkg, ts)
@@ -232,7 +258,7 @@ internal object ForegroundTime {
                 UsageEvent.Kind.SCREEN_OFF -> {
                     screenOn = false
                     since.keys.toList().forEach { close(it, ts) }
-                    tails.keys.toList().forEach { endTail(it, ts) }
+                    tails.keys.toList().forEach { endTail(it, ts, screenOff = true) }
                     resumed.clear()
                     paused.clear()
                     replacedAt.clear()
@@ -270,7 +296,7 @@ internal object ForegroundTime {
             var at = interval.from
             for ((from, until) in covered.gaps(interval.from, interval.until)) {
                 if (from > at) result += interval.copy(from = at, until = from)
-                result += interval.copy(from = from, until = until, pip = false)
+                result += interval.copy(from = from, until = until, pip = false, visibleOnly = true)
                 at = until
             }
             if (at < interval.until) result += interval.copy(from = at)
