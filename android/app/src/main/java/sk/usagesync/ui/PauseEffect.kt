@@ -42,15 +42,22 @@ internal fun pauseEffect(
     return PauseEffect(pkg, label, before, after)
 }
 
+/**
+ * Minutes a day after the pause minus before it: negative is less. 0 where the two are within
+ * [SAME_MINUTES], which reads as the same.
+ */
+internal fun pauseChangeMinutes(effect: PauseEffect): Long {
+    val minutes = (effect.afterMs / 60_000).roundHalfUp() - (effect.beforeMs / 60_000).roundHalfUp()
+    return if (kotlin.math.abs(minutes) < SAME_MINUTES) 0 else minutes
+}
+
 /** "YouTube: 24m a day less than before the pause (48m, was 1h 12m)." Says more and the same just as plainly. */
 internal fun pauseEffectLine(effect: PauseEffect, format: (Long) -> String = ::formatDuration): String {
-    val before = (effect.beforeMs / 60_000).roundHalfUp()
-    val after = (effect.afterMs / 60_000).roundHalfUp()
-    val minutes = after - before
-    val now = format(after * 60_000)
-    val was = format(before * 60_000)
+    val minutes = pauseChangeMinutes(effect)
+    val now = format((effect.afterMs / 60_000).roundHalfUp() * 60_000)
+    val was = format((effect.beforeMs / 60_000).roundHalfUp() * 60_000)
     return when {
-        kotlin.math.abs(minutes) < SAME_MINUTES -> "${effect.label}: about the same as before the pause ($now a day)."
+        minutes == 0L -> "${effect.label}: about the same as before the pause ($now a day)."
         minutes < 0 -> "${effect.label}: ${format(-minutes * 60_000)} a day less than before the pause ($now, was $was)."
         else -> "${effect.label}: ${format(minutes * 60_000)} a day more than before the pause ($now, was $was)."
     }

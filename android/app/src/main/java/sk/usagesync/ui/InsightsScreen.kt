@@ -5,45 +5,45 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sk.usagesync.core.data.DayHabits
-import sk.usagesync.core.tools.RankedApp
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -53,11 +53,29 @@ import kotlin.math.roundToLong
 
 private const val INSIGHT_DAYS = 7
 
+/** How many of the most opened apps fit side by side. */
+private const val OPENED_APPS = 4
+
+/** Late night starts here; see [DayHabits]. */
+private val LATE_FROM = LocalTime.of(23, 0)
+
+/** A badge's fill and the colour of the icon on it; the same in the light and the dark theme. */
+internal data class Tint(val fill: Color, val on: Color)
+
+private val Green = Tint(Color(0xFF9BD4A4), Color(0xFF0B3A17))
+private val Yellow = Tint(Color(0xFFFFE08A), Color(0xFF3D2F00))
+private val Purple = Tint(Color(0xFFC9A8FF), Color(0xFF2E0F66))
+
+/** Purple for lines and bars, dark enough to show on a light card. */
+@Composable
+private fun nightColor(): Color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Purple.fill else Color(0xFF6B3FC0)
+
 /**
  * Patterns behind the screen time over the last week: pickups, quick checks, when the phone's
- * day starts and ends, late-night use and the apps opened most. Meant to help notice a habit,
- * so it compares with the person's own usual day and never with a target. Right under the headline come a few
- * one-time changes to the phone, picked from the same numbers; see [QuietPhoneCard].
+ * day starts and ends, late-night use and the apps opened most. Every number is a tile with its
+ * own icon and a few words, all on one screen, so it reads at a glance. Meant to help notice a
+ * habit, never to judge it. The last card offers one-time changes to the phone, picked from the
+ * same numbers; see [QuietPhoneCard].
  */
 @Composable
 fun InsightsScreen(
@@ -70,29 +88,17 @@ fun InsightsScreen(
     val end = today()
     val (load, retry) = rememberLoad(end, dataVersion) { source.insights(end, INSIGHT_DAYS) }
     val quiet = rememberQuietPhone(source)
-    var more by rememberSaveable { mutableStateOf(false) }
-    // Where the one-time changes go: under the headline while any is still to be made, last once
-    // all are. Decided once per visit, so the card doesn't move away when the last one is marked.
-    val shown = (load as? Load.Loaded)?.value
-    var quietFirst by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(quiet.loaded, shown != null) {
-        if (quietFirst == null && quiet.loaded && shown != null) quietFirst = quiet.hasOpen(shown)
-    }
 
     LazyColumn(
         modifier.padding(horizontal = 20.dp),
         state = rememberRestoredListState(loaded = load is Load.Loaded),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = LocalBottomSpace.current),
     ) {
         item(key = "title") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Insights", style = MaterialTheme.typography.headlineLarge)
-                Text(
-                    "Patterns behind your screen time, last 7 days. Here to notice, not to judge.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("Your last 7 days", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         when (load) {
@@ -112,114 +118,185 @@ fun InsightsScreen(
                         )
                     }
                 } else {
-                    // One headline; what can be acted on comes next, the other numbers on request.
-                    item(key = "pickups") { PickupsCard(insights, end) }
-                    if (insights.pauseEffects.isNotEmpty()) item(key = "pause-effect") { PauseEffectCard(insights.pauseEffects) }
-                    if (quietFirst == true) item(key = "quiet") { QuietPhoneCard(insights, quiet) }
-                    item(key = "more") {
-                        TextButton(onClick = { more = !more }, Modifier.fillMaxWidth()) {
-                            Text(if (more) "Fewer patterns" else "More patterns")
+                    item(key = "pickups") { PickupsTile(insights, end) }
+                    item(key = "checks") {
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            QuickChecksTile(insights, Modifier.weight(1f).fillMaxHeight())
+                            insights.longestSession?.let { LongestTile(it, end, Modifier.weight(1f).fillMaxHeight()) }
                         }
                     }
-                    if (more) {
-                        item(key = "quick") { QuickChecksCard(insights) }
-                        if (insights.hasTimesOfDay) {
-                            item(key = "day") { DayEdgesRow(insights) }
-                            item(key = "night") { LateNightCard(insights, end) }
-                        }
-                        insights.longestSession?.let { longest -> item(key = "longest") { LongestCard(longest, end) } }
-                        if (insights.mostOpened.isNotEmpty()) {
-                            item(key = "opened-title") {
-                                Text("Opened most often", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
-                            }
-                            items(insights.mostOpened, key = { "app:" + it.pkg }) { app ->
-                                OpenedRow(app, days = insights.daysWithData, onClick = { onOpenApp(app.pkg) })
-                            }
-                        }
+                    if (insights.hasTimesOfDay) {
+                        val first = insights.usualFirstUse
+                        val last = insights.usualLastUse
+                        if (first != null && last != null) item(key = "day") { PhoneDayTile(first, last) }
+                        item(key = "night") { LateNightTile(insights, end) }
                     }
-                    // Also when the marks couldn't be read: the card then shows every change as open.
-                    if (quietFirst == false || (quietFirst == null && quiet.failed)) item(key = "quiet") { QuietPhoneCard(insights, quiet) }
+                    if (insights.mostOpened.isNotEmpty()) item(key = "opened") { OpenedTile(insights, onOpenApp) }
+                    insights.pauseEffects.forEach { effect ->
+                        item(key = "pause:" + effect.pkg) { PauseEffectTile(effect) }
+                    }
+                    item(key = "quiet") { QuietPhoneCard(insights, quiet) }
                 }
             }
         }
     }
 }
 
-/** What changed for the apps with a pause, one plain sentence each. */
+/** A card of the screen. With [merged], a screen reader says its texts as one. */
 @Composable
-private fun PauseEffectCard(effects: List<PauseEffect>) {
-    val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Before and after the pause", style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
-            effects.forEach { effect ->
-                Text(
-                    pauseEffectLine(effect),
-                    Modifier.semantics { contentDescription = pauseEffectLine(effect, ::spokenDuration) },
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-            Text(
-                "Time a day over the last $EFFECT_DAYS days, against the $EFFECT_DAYS days before the pause. Other things change too, so take it as a hint.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
-        }
+internal fun Tile(modifier: Modifier = Modifier, merged: Boolean = true, content: @Composable () -> Unit) {
+    Surface(
+        modifier.then(if (merged) Modifier.semantics(mergeDescendants = true) {} else Modifier),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        content = content,
+    )
+}
+
+/** The picture a number is found by: a line icon on a rounded square of its own colour. */
+@Composable
+internal fun Badge(icon: ImageVector, tint: Tint, size: Dp = 44.dp) {
+    Box(Modifier.size(size).background(tint.fill, RoundedCornerShape(size * 0.36f)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, Modifier.size(size * 0.55f), tint = tint.on)
     }
 }
 
-/** The headline card: pickups a day, with the week as bars. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** The big number of a tile; [spoken] is what a screen reader says instead ("1 hour 5 minutes"). */
 @Composable
-private fun PickupsCard(insights: Insights, today: LocalDate) {
+private fun BigNumber(text: String, spoken: String? = null, large: Boolean = false) {
+    Text(
+        text,
+        Modifier.semantics { if (spoken != null) contentDescription = spoken },
+        style = if (large) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.Bold,
+        autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = if (large) 52.sp else 30.sp),
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun Label(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, style = MaterialTheme.typography.titleSmall)
+
+@Composable
+private fun Caption(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun Chip(text: String) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Text(text, Modifier.padding(horizontal = 12.dp, vertical = 7.dp), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** The headline tile: pickups a day, with the week as bars. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PickupsTile(insights: Insights, today: LocalDate) {
     val colors = MaterialTheme.colorScheme
     val average = insights.pickupsAverage
     val todayPickups = insights.today?.pickups
     val main = average?.roundToLong() ?: todayPickups?.toLong()
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
-        Box {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 28.dp, y = (-28).dp)
-                    .size(120.dp)
-                    .background(colors.primary.copy(alpha = 0.10f), MaterialShapes.Cookie9Sided.toShape()),
-            )
-            Column(
-                Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+    Tile(Modifier.fillMaxWidth(), merged = false) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                Modifier.semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    if (average != null) "Pickups a day" else "Pickups today",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.onSurfaceVariant,
-                )
-                Text(
-                    main?.toString() ?: "–",
-                    style = MaterialTheme.typography.displayMedium,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 52.sp),
-                    maxLines = 1,
-                )
-                val note = if (average != null) pickupsNote(todayPickups, average) else null
-                Text(
-                    note ?: "How often you unlock the phone",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-                CountBars(
-                    insights.days,
-                    value = { it.pickups.toLong() },
-                    today = today,
-                    description = countDescription("Pickups", insights.days, today) { it.pickups.toLong() },
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                insights.busiestDay?.let {
-                    Text(
-                        "Most on ${dayTitle(it.day, today)}: ${it.insight!!.pickups}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                Badge(AppIcons.Phone, Tint(colors.primary, colors.onPrimary), size = 56.dp)
+                BigNumber(main?.toString() ?: "–", large = true)
+                Label(if (average != null) "pickups a day" else "pickups today", Modifier.weight(1f))
+            }
+            CountBars(
+                insights.days,
+                value = { it.pickups.toLong() },
+                today = today,
+                description = countDescription("Pickups", insights.days, today) { it.pickups.toLong() },
+            )
+            val note = if (average != null) pickupsNote(todayPickups, average) else null
+            val most = insights.busiestDay
+            if (note != null || most != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    note?.let { Chip(it) }
+                    most?.let { Chip("Most: ${dayTitle(it.day, today)}, ${it.insight!!.pickups}") }
+                }
+            }
+        }
+    }
+}
+
+/** Quick checks a day, and how many of ten pickups they are, as dots. */
+@Composable
+private fun QuickChecksTile(insights: Insights, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val average = insights.quickChecksAverage ?: insights.today?.quickChecks?.toDouble()
+    val ofTen = insights.quickCheckShare?.let { (it * 10).roundHalfUp().toInt().coerceIn(0, 10) }
+    Tile(modifier) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Badge(AppIcons.Bolt, Tint(colors.tertiary, colors.onTertiary))
+            BigNumber(average?.roundToLong()?.toString() ?: "–")
+            Label("quick checks")
+            Caption((if (insights.quickChecksAverage != null) "a day" else "today") + ", under 2 min")
+            if (ofTen != null) {
+                Row(
+                    Modifier.clearAndSetSemantics { contentDescription = "$ofTen of 10 pickups" },
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    repeat(10) { i ->
+                        Box(Modifier.size(10.dp).background(if (i < ofTen) colors.tertiary else colors.surfaceContainerHighest, CircleShape))
+                    }
+                }
+                Caption("$ofTen of 10 pickups", Modifier.clearAndSetSemantics {})
+            }
+        }
+    }
+}
+
+@Composable
+private fun LongestTile(longest: InsightDay, today: LocalDate, modifier: Modifier) {
+    val ms = longest.insight!!.longestSessionMs
+    Tile(modifier) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Badge(AppIcons.Hourglass, Green)
+            BigNumber(formatDuration(ms), spoken = spokenDuration(ms))
+            Label("longest session")
+            Caption(dayTitle(longest.day, today))
+        }
+    }
+}
+
+/** How much of the line from [first] to [last] is late night: 0 when the day ends before it. */
+internal fun lateShare(first: LocalTime, last: LocalTime): Float {
+    val whole = Duration.between(first, last).toMinutes()
+    val late = Duration.between(maxOf(first, LATE_FROM), last).toMinutes()
+    return if (whole <= 0 || late <= 0) 0f else (late.toFloat() / whole).coerceAtMost(1f)
+}
+
+/** The phone's usual day as one line, from the first app in the morning to the last at night. */
+@Composable
+private fun PhoneDayTile(first: LocalTime, last: LocalTime) {
+    val colors = MaterialTheme.colorScheme
+    val late = lateShare(first, last)
+    Tile(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Your phone's day", style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Badge(AppIcons.Sunrise, Yellow)
+                Row(Modifier.weight(1f).height(12.dp).clip(CircleShape)) {
+                    if (late < 1f) Box(Modifier.weight(1f - late).fillMaxHeight().background(colors.primary))
+                    if (late > 0f) Box(Modifier.weight(late).fillMaxHeight().background(nightColor()))
+                }
+                Badge(AppIcons.Moon, Purple)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BigNumber(formatTimeOfDay(first))
+                    Caption("first app")
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BigNumber(formatTimeOfDay(last))
+                    Caption("last app")
                 }
             }
         }
@@ -227,134 +304,126 @@ private fun PickupsCard(insights: Insights, today: LocalDate) {
 }
 
 @Composable
-private fun QuickChecksCard(insights: Insights) {
-    val average = insights.quickChecksAverage ?: insights.today?.quickChecks?.toDouble()
-    InfoCard(
-        title = "Quick checks",
-        value = average?.roundToLong()?.toString() ?: "–",
-        valueSuffix = if (insights.quickChecksAverage != null) "a day" else "today",
-        text = listOfNotNull("Unlocks that last under 2 minutes.", quickCheckNote(insights.quickCheckShare)).joinToString(" "),
-    )
-}
-
-/** When the phone's day usually starts and ends, side by side. */
-@Composable
-private fun DayEdgesRow(insights: Insights) {
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SmallTile("Usually first", insights.usualFirstUse, "first app of the day", Modifier.weight(1f))
-        SmallTile("Usually last", insights.usualLastUse, "last app of the day", Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun SmallTile(title: String, time: LocalTime?, caption: String, modifier: Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Surface(modifier.fillMaxHeight(), shape = MaterialTheme.shapes.extraLarge, color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(time?.let { formatTimeOfDay(it) } ?: "–", style = MaterialTheme.typography.headlineMedium, maxLines = 1)
-            Text(caption, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
-private fun LateNightCard(insights: Insights, today: LocalDate) {
-    val colors = MaterialTheme.colorScheme
+private fun LateNightTile(insights: Insights, today: LocalDate) {
     val average = insights.lateNightAverageMs
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Late night", style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
-            val ms = average?.roundToLong() ?: insights.today?.lateNightMs
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    ms?.let(::formatDuration) ?: "–",
-                    Modifier.semantics { if (ms != null) contentDescription = spokenDuration(ms) },
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                Text(
-                    if (average != null) "a day" else "today",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-            }
-            Text(
-                if (insights.noLateNight) "No use before 5:00 or after 23:00." else "Time in apps before 5:00 and after 23:00.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-            )
-            if (insights.days.any { (it.insight?.lateNightMs ?: 0L) > 0L }) {
-                Bars(
-                    insights.days.map { day ->
-                        Bar(
-                            day.insight?.lateNightMs,
-                            color = colors.tertiary.copy(alpha = if (day.day == today) 1f else 0.5f),
-                            label = weekday(day.day),
-                        )
+    val ms = average?.roundToLong() ?: insights.today?.lateNightMs
+    val night = nightColor()
+    Tile(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Badge(AppIcons.MoonStar, Purple)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BigNumber(ms?.let(::formatDuration) ?: "–", spoken = ms?.let(::spokenDuration))
+                    Label("late night")
+                }
+                Caption(
+                    when {
+                        insights.noLateNight -> "Nothing between 23:00 and 5:00"
+                        average != null -> "a day, between 23:00 and 5:00"
+                        else -> "today, between 23:00 and 5:00"
                     },
-                    barHeight = 56.dp,
-                    showValues = true,
-                    description = "Late-night time per day, ${dayTitle(insights.days.first().day, today)} to today.",
-                    modifier = Modifier.padding(top = 12.dp),
                 )
+            }
+            if (!insights.noLateNight) {
+                val max = insights.days.maxOf { it.insight?.lateNightMs ?: 0L }.coerceAtLeast(1L)
+                Row(
+                    Modifier.height(44.dp).clearAndSetSemantics {
+                        contentDescription = "Late-night time per day, ${dayTitle(insights.days.first().day, today)} to today."
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    insights.days.forEach { day ->
+                        val part = (day.insight?.lateNightMs ?: 0L).toFloat() / max
+                        Box(
+                            Modifier
+                                .width(8.dp)
+                                .height((44.dp * part).coerceAtLeast(6.dp))
+                                .background(night.copy(alpha = if (day.day == today) 1f else 0.5f), RoundedCornerShape(4.dp)),
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-@Composable
-private fun LongestCard(longest: InsightDay, today: LocalDate) {
-    val ms = longest.insight!!.longestSessionMs
-    InfoCard(
-        title = "Longest session",
-        value = formatDuration(ms),
-        valueDescription = spokenDuration(ms),
-        valueSuffix = dayTitle(longest.day, today),
-        text = "The longest stretch from unlocking to the screen going off.",
-    )
+/** "31×": opens a day, or "<1×" where rounding would say none. */
+internal fun opensADay(launches: Int, days: Int): String {
+    val rate = launches.toDouble() / days.coerceAtLeast(1)
+    return if (rate < 0.5) "<1×" else "${rate.roundHalfUp()}×"
 }
 
+/** The apps opened most, as their icons with opens a day; each opens the app's page. */
 @Composable
-private fun InfoCard(title: String, value: String, valueSuffix: String, text: String, valueDescription: String? = null) {
+private fun OpenedTile(insights: Insights, onOpenApp: (String) -> Unit) {
+    val apps = insights.mostOpened.take(OPENED_APPS)
+    Tile(Modifier.fillMaxWidth(), merged = false) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Opened most, per day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                apps.forEach { app ->
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable(onClickLabel = "Open ${app.label}") { onOpenApp(app.pkg) }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        AppIcon(app.pkg, app.label, 48.dp)
+                        Text(
+                            opensADay(app.launches, insights.daysWithData),
+                            Modifier.semantics { contentDescription = perDay(app.launches, insights.daysWithData) },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                        Text(
+                            app.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                // Fewer apps than places: keep each as wide as it would be in a full row.
+                repeat(OPENED_APPS - apps.size) { Box(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** What changed for an app with a pause: an arrow, the minutes a day, and whose they are. */
+@Composable
+private fun PauseEffectTile(effect: PauseEffect) {
     val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    value,
-                    Modifier.semantics { if (valueDescription != null) contentDescription = valueDescription },
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                Text(valueSuffix, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+    val minutes = pauseChangeMinutes(effect)
+    val shown = if (minutes == 0L) (effect.afterMs / 60_000).roundHalfUp() * 60_000 else kotlin.math.abs(minutes) * 60_000
+    Tile(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = pauseEffectLine(effect, ::spokenDuration) + " A hint, not proof." }) {
+        Row(Modifier.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            when {
+                minutes < 0 -> Badge(AppIcons.Less, Green)
+                minutes > 0 -> Badge(AppIcons.More, Tint(colors.tertiary, colors.onTertiary))
+                else -> Badge(AppIcons.Same, Tint(colors.secondaryContainer, colors.onSecondaryContainer))
             }
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BigNumber(formatDuration(shown))
+                    Label(
+                        when {
+                            minutes < 0 -> "less a day"
+                            minutes > 0 -> "more a day"
+                            else -> "a day, same as before"
+                        },
+                    )
+                }
+                Caption("${effect.label}, $EFFECT_DAYS days with the pause against $EFFECT_DAYS before. A hint, not proof.")
+            }
         }
-    }
-}
-
-@Composable
-private fun OpenedRow(app: RankedApp, days: Int, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClickLabel = "Open ${app.label}", onClick = onClick)
-            .heightIn(min = 54.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppIcon(app.pkg, app.label, 40.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(app.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                "${perDay(app.launches, days)} · ${formatDuration(app.foregroundMs)} in total",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Text("${app.launches} opens", style = MaterialTheme.typography.titleSmall)
     }
 }
 
