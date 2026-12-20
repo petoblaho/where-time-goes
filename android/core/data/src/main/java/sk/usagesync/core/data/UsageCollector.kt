@@ -73,11 +73,13 @@ object UsageCollector {
             val hourly = HourlyUse(zone)
             val habits = HabitsCounter(day, zone, start, end)
             val dayEvents = events(usm, start - LOOKBACK_MS, end).onEach(habits::event)
-            val rows = ForegroundTime.compute(dayEvents, start, end) { hourly.add(it); habits.interval(it) }.map { (pkg, t) ->
-                val info = apps.getOrPut(pkg) { appInfo(pm, pkg, home) }
-                AppDay(day, pkg, info.label, t.foregroundMs, t.launches, info.isSystem, t.pipMs, hourly.hours(pkg))
-            }
+            val info = { pkg: String -> apps.getOrPut(pkg) { appInfo(pm, pkg, home) } }
             // An uninstalled app (isSystem null) counts: it had a launcher icon when it was used.
+            val counts = { pkg: String -> info(pkg).isSystem != true }
+            val rows = ForegroundTime.compute(dayEvents, start, end, counts) { hourly.add(it); habits.interval(it) }.map { (pkg, t) ->
+                val app = info(pkg)
+                AppDay(day, pkg, app.label, t.foregroundMs, t.launches, app.isSystem, t.pipMs, hourly.hours(pkg))
+            }
             val counted = rows.filter { it.isSystem != true }.mapTo(HashSet()) { it.pkg }
             day to CollectedDay(rows, cut = coverage == Coverage.CUT, habits = habits.result { it in counted })
         }.toMap()
@@ -92,7 +94,7 @@ object UsageCollector {
 
     /**
      * Foreground time comes from ACTIVITY_RESUMED / ACTIVITY_PAUSED events and picture-in-picture
-     * time from the pause to ACTIVITY_STOPPED, which matches Digital Wellbeing. queryUsageStats(INTERVAL_DAILY) is avoided because its buckets
+     * time from the pause to ACTIVITY_STOPPED, which matches Digital Wellbeing (see [ForegroundTime]). queryUsageStats(INTERVAL_DAILY) is avoided because its buckets
      * don't line up with local midnight.
      */
     private fun events(usm: UsageStatsManager, from: Long, to: Long): Sequence<UsageEvent> = sequence {
@@ -107,10 +109,11 @@ object UsageCollector {
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE,
                 UsageEvents.Event.DEVICE_SHUTDOWN -> UsageEvent.Kind.SCREEN_OFF
                 UsageEvents.Event.KEYGUARD_HIDDEN -> UsageEvent.Kind.UNLOCKED
+                UsageEvents.Event.SCREEN_INTERACTIVE -> UsageEvent.Kind.SCREEN_ON
                 else -> continue
             }
-            // Keyguard events belong to "android"; any package will do for them.
-            val pkg = e.packageName ?: if (kind == UsageEvent.Kind.UNLOCKED) "android" else continue
+            // Keyguard and screen events belong to "android"; any package will do for them.
+            val pkg = e.packageName ?: if (kind == UsageEvent.Kind.UNLOCKED || kind == UsageEvent.Kind.SCREEN_ON) "android" else continue
             yield(UsageEvent(pkg, e.className.orEmpty(), kind, e.timeStamp))
         }
     }

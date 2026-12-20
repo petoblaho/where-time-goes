@@ -56,6 +56,7 @@ internal class HabitsCounter(day: LocalDate, zone: ZoneId, private val start: Lo
     private val intervals = ArrayList<UsageInterval>()
 
     fun event(e: UsageEvent) {
+        if (e.kind == UsageEvent.Kind.SCREEN_ON) return // not a sign of use by itself
         val previous = lastEventAt
         lastEventAt = e.timestamp
         when (e.kind) {

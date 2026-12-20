@@ -1,6 +1,8 @@
 package sk.usagesync.core.data.db
 
 import androidx.room3.Room
+import androidx.room3.executeSQL
+import androidx.room3.useWriterConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
@@ -75,6 +77,18 @@ class UsageDaoTest {
 
         // Coming straight back turns the last visible moment into foreground time.
         assertTrue(dao.saveDay("2026-12-08", listOf(row(12_000, 59_000)), listOf(app("yt")), true, 3))
+    }
+
+    @Test
+    fun `a finished day from before the last change of times takes the new times`() = runTest {
+        fun row(ms: Long, pip: Long) = AppUsageDailyEntity("2026-12-08", "yt", ms, 1, pipMs = pip)
+        dao.saveDay("2026-12-08", listOf(row(10_000, 60_000)), listOf(app("yt")), true, 1)
+        db.useWriterConnection { it.executeSQL("UPDATE collected_days SET calc_version = ${TIMES_VERSION - 1}") }
+
+        // The new calculation moves picture-in-picture time into foreground time and finds more.
+        assertTrue(dao.saveDay("2026-12-08", listOf(row(50_000, 30_000)), listOf(app("yt")), true, 2))
+        assertEquals(50_000L, dao.storedTotal("2026-12-08"))
+        assertEquals(listOf("2026-12-08"), dao.completeDays())
     }
 
     @Test
