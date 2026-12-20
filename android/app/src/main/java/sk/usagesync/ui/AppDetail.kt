@@ -154,36 +154,39 @@ private fun CategoryChip(history: AppHistory, source: UsageSource) {
             }
         }
     }
-    Box {
-        AssistChip(
-            onClick = { menu = true },
-            label = { Text(shown.label + if (chosen == null) "" else " · your choice", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { Icon(AppIcons.category(shown), contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
-            trailingIcon = { Icon(AppIcons.Expand, contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
-            modifier = Modifier.semantics { contentDescription = "Category: ${shown.label}. Change category" },
-        )
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text("Automatic (${history.automaticCategory.label})") },
-                onClick = { choose(null) },
-                trailingIcon = { if (chosen == null) Icon(AppIcons.Check, contentDescription = "Selected") },
+    // A chip of its own rather than a menu item: a dialog opening while the menu closes fights
+    // it for focus.
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f, fill = false)) {
+            AssistChip(
+                onClick = { menu = true },
+                label = { Text(shown.label + if (chosen == null) "" else " · your choice", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Icon(AppIcons.category(shown), contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
+                trailingIcon = { Icon(AppIcons.Expand, contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
+                modifier = Modifier.semantics { contentDescription = "Category: ${shown.label}. Change category" },
             )
-            HorizontalDivider()
-            options.forEach { category ->
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
-                    text = { Text(category.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    onClick = { choose(category) },
-                    leadingIcon = { CategoryBadge(category) },
-                    trailingIcon = { if (chosen?.id == category.id) Icon(AppIcons.Check, contentDescription = "Selected") },
+                    text = { Text("Automatic (${history.automaticCategory.label})") },
+                    onClick = { choose(null) },
+                    trailingIcon = { if (chosen == null) Icon(AppIcons.Check, contentDescription = "Selected") },
                 )
+                HorizontalDivider()
+                options.forEach { category ->
+                    DropdownMenuItem(
+                        text = { Text(category.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        onClick = { choose(category) },
+                        leadingIcon = { CategoryBadge(category) },
+                        trailingIcon = { if (chosen?.id == category.id) Icon(AppIcons.Check, contentDescription = "Selected") },
+                    )
+                }
             }
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text("New category…") },
-                onClick = { menu = false; naming = true },
-                leadingIcon = { Icon(AppIcons.Add, contentDescription = null) },
-            )
         }
+        AssistChip(
+            onClick = { naming = true },
+            label = { Text("New category") },
+            leadingIcon = { Icon(AppIcons.Add, contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
+        )
     }
     if (naming) {
         CategoryNameDialog(

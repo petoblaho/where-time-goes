@@ -1,5 +1,6 @@
 package sk.usagesync.ui
 
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -132,13 +133,16 @@ class UsageSyncAppTest {
     }
 
     /** Scrolling stops when the row is just visible, which can be behind the navigation, so go on a bit. */
-    private fun clickSetting(title: String) {
-        compose.onNodeWithText(title).performScrollTo()
+    private fun clickSetting(title: String) = clickAboveNav { compose.onNodeWithText(title) }
+
+    /** Scrolls [node] into view and out from under the floating navigation, then clicks it. */
+    private fun clickAboveNav(node: () -> SemanticsNodeInteraction) {
+        node().performScrollTo()
         val nav = compose.onNodeWithContentDescription("Trends").getUnclippedBoundsInRoot()
-        if (compose.onNodeWithText(title).getUnclippedBoundsInRoot().bottom > nav.top) {
+        if (node().getUnclippedBoundsInRoot().bottom > nav.top) {
             compose.onNode(hasScrollAction()).performTouchInput { swipeUp(startY = centerY, endY = centerY - 150f) }
         }
-        compose.onNodeWithText(title).performClick()
+        node().performClick()
     }
 
     /** Tabs that aren't current show only their icon. */
@@ -473,9 +477,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
 
         compose.onNodeWithText("YouTube").performClick()
-        compose.onNodeWithContentDescription("Category: Other. Change category").performClick()
-        compose.onNodeWithText("New category…").performClick()
-        compose.onNodeWithText("New category").assertExists()
+        compose.onNodeWithText("New category").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("Evening")
         compose.onNodeWithText("Create").performClick()
         compose.waitForIdle()
@@ -491,20 +493,19 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
         openTab("Settings")
 
-        compose.onNodeWithText("Add category").performScrollTo().performClick()
-        compose.onNodeWithText("New category").assertExists()
+        clickSetting("Add category")
         compose.onNode(hasSetTextAction()).performTextInput("Work")
         compose.onNodeWithText("Create").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Work").performScrollTo().assertIsDisplayed()
 
-        compose.onNodeWithContentDescription("Rename Work").performClick()
+        clickAboveNav { compose.onNodeWithContentDescription("Rename Work") }
         compose.onNode(hasSetTextAction()).performTextReplacement("Job")
         compose.onNodeWithText("Rename").performClick()
         compose.waitForIdle()
         assertEquals(listOf("Job"), loader.own.map { it.label })
 
-        compose.onNodeWithContentDescription("Delete Job").performScrollTo().performClick()
+        clickAboveNav { compose.onNodeWithContentDescription("Delete Job") }
         compose.onNodeWithText("Delete").performClick()
         compose.waitForIdle()
         assertTrue(loader.own.isEmpty())
