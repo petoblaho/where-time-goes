@@ -7,8 +7,11 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 @Database(
-    entities = [AppEntity::class, CollectedDayEntity::class, AppUsageDailyEntity::class, AppUsageHourlyEntity::class],
-    version = 3,
+    entities = [
+        AppEntity::class, CollectedDayEntity::class, AppUsageDailyEntity::class, AppUsageHourlyEntity::class,
+        DayHabitsEntity::class,
+    ],
+    version = 4,
     exportSchema = true,
 )
 abstract class UsageDatabase : RoomDatabase() {
@@ -33,6 +36,17 @@ internal val MIGRATION_2_3 = object : Migration(2, 3) {
             """CREATE TABLE IF NOT EXISTS `app_usage_hourly` (`day` TEXT NOT NULL, `package` TEXT NOT NULL,
                `hour` INTEGER NOT NULL, `foreground_ms` INTEGER NOT NULL, `pip_ms` INTEGER NOT NULL,
                PRIMARY KEY(`day`, `package`, `hour`))"""
+        )
+    }
+}
+
+/** Adds `day_habits`. The raised [CALC_VERSION] fills it for days Android still has. */
+internal val MIGRATION_3_4 = object : Migration(3, 4) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            """CREATE TABLE IF NOT EXISTS `day_habits` (`day` TEXT NOT NULL, `pickups` INTEGER NOT NULL,
+               `quick_checks` INTEGER NOT NULL, `longest_session_ms` INTEGER NOT NULL, `first_use_at` INTEGER,
+               `last_use_at` INTEGER, `late_night_ms` INTEGER NOT NULL, PRIMARY KEY(`day`))"""
         )
     }
 }

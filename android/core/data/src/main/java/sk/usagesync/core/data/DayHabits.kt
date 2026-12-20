@@ -1,0 +1,96 @@
+package sk.usagesync.core.data
+
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+
+/**
+ * How the phone was used on one day, beyond the time: the patterns that say more about a habit
+ * than the hours do. Times are epoch ms.
+ *
+ * - [pickups]: unlocks, as Digital Wellbeing counts them.
+ * - [quickChecks]: unlocked sessions (unlock to screen off) shorter than [QUICK_CHECK_MS].
+ * - [longestSessionMs]: the longest unlocked session, clipped to the day.
+ * - [firstUseAt], [lastUseAt]: when an app was first and last in front; null on a day without
+ *   use. Launchers and system UI don't count, as in the totals.
+ * - [lateNightMs]: time in apps before [NIGHT_ENDS] and from [NIGHT_STARTS].
+ */
+data class DayHabits(
+    val pickups: Int,
+    val quickChecks: Int,
+    val longestSessionMs: Long,
+    val firstUseAt: Long?,
+    val lastUseAt: Long?,
+    val lateNightMs: Long,
+) {
+    companion object {
+        const val QUICK_CHECK_MS = 2 * 60_000L
+        val NIGHT_ENDS: LocalTime = LocalTime.of(5, 0)
+        val NIGHT_STARTS: LocalTime = LocalTime.of(23, 0)
+    }
+}
+
+/**
+ * Pure part of the habits calculation, fed the same events and intervals as [ForegroundTime]
+ * while it runs over one day window [start, end), so the event log is read once. Events
+ * before [start] (the look-back) only open sessions; nothing before [start] is counted.
+ */
+internal class HabitsCounter(day: LocalDate, zone: ZoneId, private val start: Long, private val end: Long) {
+
+    private val nightEnds = day.atTime(DayHabits.NIGHT_ENDS).atZone(zone).toInstant().toEpochMilli()
+    private val nightStarts = day.atTime(DayHabits.NIGHT_STARTS).atZone(zone).toInstant().toEpochMilli()
+
+    private var pickups = 0
+    private var quickChecks = 0
+    private var longest = 0L
+    private var unlockedAt: Long? = null
+    private val intervals = ArrayList<UsageInterval>()
+
+    fun event(e: UsageEvent) {
+        when (e.kind) {
+            UsageEvent.Kind.UNLOCKED -> {
+                if (e.timestamp in start until end) pickups++
+                // The keyguard can come and go within one session; the first unlock opens it.
+                if (unlockedAt == null) unlockedAt = e.timestamp
+            }
+            UsageEvent.Kind.SCREEN_OFF -> {
+                val from = unlockedAt ?: return
+                unlockedAt = null
+                endSession(from, e.timestamp)
+                if (from >= start && from < end && e.timestamp - from < DayHabits.QUICK_CHECK_MS) quickChecks++
+            }
+            else -> Unit
+        }
+    }
+
+    /** Time in front only; picture-in-picture is watching alongside, not picking up the phone. */
+    fun interval(interval: UsageInterval) {
+        if (!interval.pip) intervals += interval
+    }
+
+    /**
+     * The day's habits. [counts] says which apps count for first and last use and late night:
+     * the collector leaves out system apps and apps it dropped as too short. A session still
+     * open at [end] (today, still in use) counts for the longest, but not as a quick check.
+     */
+    fun result(counts: (String) -> Boolean): DayHabits {
+        unlockedAt?.let { endSession(it, end) }
+        unlockedAt = null
+        val used = intervals.filter { counts(it.pkg) }
+        return DayHabits(
+            pickups = pickups,
+            quickChecks = quickChecks,
+            longestSessionMs = longest,
+            firstUseAt = used.minOfOrNull { it.from },
+            lastUseAt = used.maxOfOrNull { it.until },
+            lateNightMs = used.sumOf { overlap(it, start, nightEnds) + overlap(it, nightStarts, end) },
+        )
+    }
+
+    private fun endSession(from: Long, until: Long) {
+        val ms = minOf(until, end) - maxOf(from, start)
+        if (ms > longest) longest = ms
+    }
+
+    private fun overlap(i: UsageInterval, from: Long, until: Long) = maxOf(0L, minOf(i.until, until) - maxOf(i.from, from))
+}

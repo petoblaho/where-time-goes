@@ -91,7 +91,7 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                 val complete = now >= dayEnd && !collected.cut
                 val apps = if (history.keepHours) collected.apps else collected.apps.map { it.copy(hours = emptyList()) }
-                if (store.saveDay(day, apps, complete, collectedAt = now)) written++
+                if (store.saveDay(day, apps, complete, collectedAt = now, habits = collected.habits)) written++
             }
             store.deleteFalseZeroDays()
             written

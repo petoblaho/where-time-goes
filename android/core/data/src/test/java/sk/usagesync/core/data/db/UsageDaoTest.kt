@@ -322,4 +322,31 @@ class UsageDaoTest {
         dao.saveDay("2026-11-04", listOf(usage("2026-11-04", "old", 1_000)), listOf(app("old", "old", isSystem = null)), true, 2)
         assertEquals("old", dao.appsForDay("2026-11-04").single().label)
     }
+
+    private fun habits(day: String, pickups: Int) = DayHabitsEntity(day, pickups, 1, 60_000, 10L, 20L, 0)
+
+    @Test
+    fun `habits are saved with their day and only when the day is written`() = runTest {
+        assertTrue(dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 10_000)), listOf(app("a")), false, 1, habits = habits("2026-12-08", 5)))
+        // Less time: Android dropped events, so its habits would be short too.
+        assertFalse(dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 4_000)), listOf(app("a")), false, 2, habits = habits("2026-12-08", 2)))
+        assertEquals(listOf(habits("2026-12-08", 5)), dao.habitsBetween("2026-12-08", "2026-12-08"))
+
+        assertTrue(dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 20_000)), listOf(app("a")), true, 3, habits = habits("2026-12-08", 9)))
+        assertEquals(listOf(habits("2026-12-08", 9)), dao.habitsBetween("2026-12-08", "2026-12-08"))
+
+        // Without habits (a test, or none counted) the stored ones stay.
+        assertTrue(dao.saveDay("2026-12-09", listOf(usage("2026-12-09", "a", 1_000)), listOf(app("a")), true, 3))
+        assertEquals(listOf("2026-12-08"), dao.habitsBetween("2026-12-01", "2026-12-31").map { it.day })
+    }
+
+    @Test
+    fun `deleting old days deletes their habits`() = runTest {
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 10_000)), listOf(app("a")), true, 1, habits = habits("2026-12-08", 5))
+        dao.saveDay("2026-12-09", listOf(usage("2026-12-09", "a", 10_000)), listOf(app("a")), true, 1, habits = habits("2026-12-09", 6))
+
+        dao.deleteBefore("2026-12-09")
+
+        assertEquals(listOf("2026-12-09"), dao.habitsBetween("2026-12-01", "2026-12-31").map { it.day })
+    }
 }

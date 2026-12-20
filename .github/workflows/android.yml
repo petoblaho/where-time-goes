@@ -43,6 +43,13 @@ jobs:
       - name: Lint, unit tests, debug build
         run: ./gradlew --no-daemon --continue lint testDebugUnitTest assembleDebug
 
+      # Room writes the schema of each database version during the build; it must match
+      # what is committed, which migration tests and review rely on.
+      - name: Room schemas are committed and current
+        run: |
+          git add --intent-to-add core/data/schemas
+          git diff --exit-code -- core/data/schemas
+
       - name: Upload lint and test reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
