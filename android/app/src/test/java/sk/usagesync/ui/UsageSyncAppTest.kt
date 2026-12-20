@@ -225,14 +225,15 @@ class UsageSyncAppTest {
     }
 
     @Test
-    fun `an info icon shows what a number means and hides it again`() {
+    fun `an info icon shows what a number means in a small popup`() {
         setApp(access = true)
-        val hint = "Time apps were open on the screen this day"
+        val hint = "Time apps were on the screen this day"
 
         compose.onNodeWithText(hint, substring = true).assertDoesNotExist()
         compose.onNodeWithText("Screen time").performClick()
         compose.onNodeWithText(hint, substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Screen time").performClick()
+        // A tap on the popup closes it.
+        compose.onNodeWithText(hint, substring = true).performClick()
         compose.onNodeWithText(hint, substring = true).assertDoesNotExist()
     }
 
@@ -242,8 +243,9 @@ class UsageSyncAppTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Top apps"))
 
         clickAboveNav { compose.onNodeWithText("Top apps") }
-        compose.onNodeWithText("The percentage is its part", substring = true).assertExists()
+        compose.onNodeWithText("The percentage is its part", substring = true).performClick()
         clickAboveNav { compose.onNodeWithText("Categories") }
+        clickAboveNav { compose.onAllNodesWithText("Categories")[0] }
         compose.onNodeWithText("grouped by kind of app", substring = true).assertExists()
     }
 
