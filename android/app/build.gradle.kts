@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -30,6 +32,8 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // CI shows only the log: print a failing test's whole exception there.
+        unitTests.all { it.testLogging { exceptionFormat = TestExceptionFormat.FULL } }
     }
 }
 
