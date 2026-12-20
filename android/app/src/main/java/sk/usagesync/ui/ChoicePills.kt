@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /**
@@ -42,12 +43,14 @@ fun <T> ChoicePills(
                     .background(if (chosen) colors.primary else colors.surfaceContainer)
                     .selectable(selected = chosen, role = Role.RadioButton, onClick = { onSelect(value) })
                     .heightIn(min = 48.dp)
-                    .padding(horizontal = if (fill) 0.dp else 20.dp),
+                    .padding(horizontal = if (fill) 4.dp else 20.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
-                    maxLines = 1,
+                    // Sharing the width, a long label wraps and the pill grows; on its own it stays one line.
+                    maxLines = if (fill) Int.MAX_VALUE else 1,
+                    textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (chosen) colors.onPrimary else colors.onSurface,
                 )
