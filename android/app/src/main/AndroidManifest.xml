@@ -22,12 +22,17 @@
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
         android:label="WhereTimeGoes"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.UsageSync">
 
+        <!-- Short name under the launcher icon, where the full name would be cut off.
+             Everywhere else (system settings, usage access list, notifications) shows the app label. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:label="WTG">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
