@@ -184,6 +184,33 @@ abstract class UsageDao {
         apps.forEach { if (it.isSystem != null) updateApp(it.pkg, it.label, it.isSystem) }
     }
 
+    @Query("SELECT COUNT(*) FROM collected_days WHERE day < :day")
+    abstract suspend fun daysBefore(day: String): Int
+
+    @Query("DELETE FROM app_usage_daily WHERE day < :day")
+    protected abstract suspend fun deleteUsageBefore(day: String)
+
+    @Query("DELETE FROM app_usage_hourly WHERE day < :day")
+    protected abstract suspend fun deleteHoursBefore(day: String)
+
+    @Query("DELETE FROM collected_days WHERE day < :day")
+    protected abstract suspend fun deleteCollectedBefore(day: String)
+
+    @Query("DELETE FROM apps WHERE package NOT IN (SELECT package FROM app_usage_daily)")
+    protected abstract suspend fun deleteUnusedApps()
+
+    /** Deletes every trace of the days before [day], including apps used only then. */
+    @Transaction
+    open suspend fun deleteBefore(day: String) {
+        deleteUsageBefore(day)
+        deleteHoursBefore(day)
+        deleteCollectedBefore(day)
+        deleteUnusedApps()
+    }
+
+    @Query("DELETE FROM app_usage_hourly")
+    abstract suspend fun deleteAllHours()
+
     @Upsert
     protected abstract suspend fun upsertCollectedDay(day: CollectedDayEntity)
 

@@ -10,10 +10,13 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import sk.usagesync.core.data.DatabaseKeyException
+import sk.usagesync.core.data.HistoryPreferences
+import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.data.UsageCollector
 import sk.usagesync.core.data.UsageStore
 import java.time.LocalDate
@@ -69,10 +72,16 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         suspend fun collectNow(context: Context): Int = withContext(Dispatchers.IO) { collectLocked(context) }
 
         private suspend fun collectLocked(context: Context): Int = lock.withLock {
-            if (!UsageCollector.hasUsageAccess(context)) return 0
-            val store = UsageStore.get(context)
             val zone = ZoneId.systemDefault()
             val today = LocalDate.now(zone)
+            // Before the access check: the limit also holds when nothing can be collected.
+            val preferences = HistoryPreferences(context)
+            val history = preferences.load()
+            if (history != HistorySettings()) {
+                UsageStore.get(context).prune(history, preferences.pruneDay(today))
+            }
+            if (!UsageCollector.hasUsageAccess(context)) return 0
+            val store = UsageStore.get(context)
             val done = store.completeDays()
             val days = (0..BACKFILL_DAYS).map { today.minusDays(it) }.filter { it !in done }
 
@@ -81,11 +90,29 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             UsageCollector.collect(context, days).forEach { (day, collected) ->
                 val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                 val complete = now >= dayEnd && !collected.cut
-                if (store.saveDay(day, collected.apps, complete, collectedAt = now)) written++
+                val apps = if (history.keepHours) collected.apps else collected.apps.map { it.copy(hours = emptyList()) }
+                if (store.saveDay(day, apps, complete, collectedAt = now)) written++
             }
             store.deleteFalseZeroDays()
             written
         }
+
+        /**
+         * Saves what history to keep and deletes the rest. Waits for a running collection, so
+         * that one can't store anything by the old settings afterwards. The settings are saved
+         * first: if deleting fails, the next collection does it. The user has confirmed it, so
+         * leaving the screen doesn't cancel it.
+         */
+        suspend fun changeHistory(context: Context, settings: HistorySettings): Unit =
+            withContext(NonCancellable + Dispatchers.IO) {
+                lock.withLock {
+                    val today = LocalDate.now()
+                    val preferences = HistoryPreferences(context)
+                    preferences.save(settings)
+                    preferences.startPruning(today)
+                    UsageStore.get(context).prune(settings, today)
+                }
+            }
 
         private val lock = Mutex()
     }

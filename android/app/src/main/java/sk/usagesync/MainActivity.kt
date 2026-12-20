@@ -11,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import sk.usagesync.core.data.HistoryPreferences
+import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.data.UsageCollector
 import sk.usagesync.core.data.UsageStore
 import sk.usagesync.core.tools.ToolResult
@@ -52,7 +54,11 @@ class MainActivity : ComponentActivity() {
     /** The screens' queries; opening the database touches the Keystore and disk, so all run on IO. */
     private inner class Source : UsageSource {
         override suspend fun day(day: LocalDate, includeSystem: Boolean) = io {
-            DayUsage(tools.allApps(day, day, excludeSystem = !includeSystem).get(), tools.dataThrough())
+            DayUsage(
+                tools.allApps(day, day, excludeSystem = !includeSystem).get(),
+                tools.dataThrough(),
+                hasData = UsageStore.get(applicationContext).collectedDays(day, day).isNotEmpty(),
+            )
         }
 
         override suspend fun trend(end: LocalDate, days: Int) = io {
@@ -78,6 +84,15 @@ class MainActivity : ComponentActivity() {
                 lastCollectedAt = stats.lastCollectedAt,
             )
         }
+
+        override suspend fun history() = io { HistoryPreferences(applicationContext).load() }
+
+        override suspend fun daysToDelete(settings: HistorySettings) = io {
+            UsageStore.get(applicationContext).daysToDelete(settings, LocalDate.now())
+        }
+
+        override suspend fun changeHistory(settings: HistorySettings) =
+            CollectWorker.changeHistory(applicationContext, settings)
 
         override fun device() = DeviceInfo(
             version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?",

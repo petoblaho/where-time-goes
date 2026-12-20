@@ -1,12 +1,16 @@
 package sk.usagesync.ui
 
+import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.tools.AppUsage
 import sk.usagesync.core.tools.DailyTotals
 import sk.usagesync.core.tools.TopApps
 import java.time.LocalDate
 
-/** What the Today screen shows for one day. [updatedAt] is the last collection (epoch ms). */
-data class DayUsage(val apps: TopApps, val updatedAt: Long?)
+/**
+ * What the Today screen shows for one day. [updatedAt] is the last collection (epoch ms).
+ * [hasData] is false for a day that isn't stored, which is different from a day without use.
+ */
+data class DayUsage(val apps: TopApps, val updatedAt: Long?, val hasData: Boolean = true)
 
 /** The Trends screen: every day of the period, and the apps ranked over it. */
 data class Trend(val days: List<LocalDate>, val totals: DailyTotals, val top: TopApps)
@@ -29,6 +33,15 @@ interface UsageSource {
     suspend fun trend(end: LocalDate, days: Int): Trend
     suspend fun appHistory(pkg: String, end: LocalDate, days: Int): AppHistory
     suspend fun settings(): SettingsInfo
+
+    /** What history is kept; doesn't need the database. */
+    suspend fun history(): HistorySettings
+
+    /** How many stored days [settings] would delete. */
+    suspend fun daysToDelete(settings: HistorySettings): Int
+
+    /** Saves [settings] and deletes what they don't keep. */
+    suspend fun changeHistory(settings: HistorySettings)
 
     /** Cheap and never fails: no database involved. */
     fun device(): DeviceInfo

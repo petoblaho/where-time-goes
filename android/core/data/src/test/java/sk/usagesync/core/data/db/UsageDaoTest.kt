@@ -302,4 +302,24 @@ class UsageDaoTest {
 
         assertEquals(listOf("2026-12-08"), dao.completeDays())
     }
+
+    @Test
+    fun `deleting old days removes every trace of them and keeps the rest`() = runTest {
+        fun hourOf(day: String, pkg: String) = AppUsageHourlyEntity(day, pkg, 9, 1_000, 0)
+        for ((day, pkg) in listOf("2026-11-01" to "old", "2026-11-02" to "a", "2026-11-03" to "a")) {
+            dao.saveDay(day, listOf(usage(day, pkg, 1_000)), listOf(app(pkg, "Label $pkg")), true, 1, listOf(hourOf(day, pkg)))
+        }
+        assertEquals(2, dao.daysBefore("2026-11-03"))
+
+        dao.deleteBefore("2026-11-03")
+
+        assertEquals(0, dao.daysBefore("2026-11-03"))
+        assertEquals(StatsRow("2026-11-03", 1, 1), dao.stats())
+        assertEquals(listOf("Label a"), dao.appTotals("2026-01-01", "2026-12-31").map { it.label })
+        assertEquals(emptyList<AppUsageHourlyEntity>(), dao.hoursForDay("2026-11-02"))
+        assertEquals(1, dao.hoursForDay("2026-11-03").size)
+        // The label went with the last day of that app.
+        dao.saveDay("2026-11-04", listOf(usage("2026-11-04", "old", 1_000)), listOf(app("old", "old", isSystem = null)), true, 2)
+        assertEquals("old", dao.appsForDay("2026-11-04").single().label)
+    }
 }

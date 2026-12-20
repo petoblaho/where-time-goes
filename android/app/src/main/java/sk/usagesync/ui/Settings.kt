@@ -60,7 +60,8 @@ fun SettingsScreen(
         onPauseOrDispose { }
     }
     val device = remember(resumes) { source.device() }
-    val (load, retry) = rememberLoad("settings", dataVersion + resumes) { source.settings() }
+    var changes by remember { mutableStateOf(0) }
+    val (load, retry) = rememberLoad("settings", dataVersion + resumes + changes) { source.settings() }
 
     Column(modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(vertical = 12.dp))
@@ -80,9 +81,11 @@ fun SettingsScreen(
                     Value("Database size", formatBytes(info.databaseBytes))
                 }
             }
+            HistorySection(source, onChanged = { changes++ })
+            Value("Where", "This phone only")
             Text(
-                "Encrypted, on this phone only. Android keeps detailed usage for about a week; " +
-                    "this database keeps the daily totals for good.",
+                "Encrypted. Android itself keeps detailed usage for about a week only, so " +
+                    "history deleted here can't be collected again.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

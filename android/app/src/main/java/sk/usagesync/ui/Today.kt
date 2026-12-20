@@ -138,6 +138,10 @@ private fun DayPicker(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Un
 @Composable
 private fun DayContent(usage: DayUsage, today: LocalDate, onOpenApp: (String) -> Unit) {
     val apps = usage.apps
+    if (!usage.hasData && usage.updatedAt != null) {
+        Message("No data stored for this day.")
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(
             formatDuration(apps.totalMs),
