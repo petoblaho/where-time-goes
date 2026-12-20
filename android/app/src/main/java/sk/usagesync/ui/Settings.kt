@@ -64,7 +64,7 @@ fun SettingsScreen(
     val (load, retry) = rememberLoad("settings", dataVersion + resumes + changes) { source.settings() }
 
     Column(modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(vertical = 12.dp))
+        Text("Settings", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(vertical = 12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Section("Stored history")
             when (load) {
@@ -115,7 +115,7 @@ fun SettingsScreen(
             Section("About")
             Value("Version", device.version)
             Value("Mode", "Local only, no internet permission")
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(LocalBottomSpace.current))
         }
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -164,7 +165,10 @@ private fun DayContent(usage: DayUsage, today: LocalDate, onOpenApp: (String) ->
         )
         return
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = LocalBottomSpace.current),
+    ) {
         items(apps.apps, key = { it.pkg }) { AppRow(it, top = apps.apps.first().foregroundMs, onClick = { onOpenApp(it.pkg) }) }
     }
 }
@@ -199,7 +203,7 @@ internal fun AppRow(app: RankedApp, top: Long, onClick: () -> Unit) {
 @Composable
 internal fun Message(text: String, action: @Composable () -> Unit = {}) {
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().padding(bottom = LocalBottomSpace.current).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

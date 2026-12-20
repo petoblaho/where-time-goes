@@ -3,17 +3,19 @@ package sk.usagesync.ui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,8 +31,8 @@ import sk.usagesync.ui.theme.UsageSyncTheme
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
-// English formats ("Sat 31 Oct", "1.5 MB") on any build machine.
-@Config(sdk = [35], qualifiers = "en-rUS")
+// English formats ("Sat 31 Oct", "1.5 MB") on any build machine, and the size of a real phone.
+@Config(sdk = [35], qualifiers = "en-rUS-w390dp-h844dp")
 class UsageSyncAppTest {
 
     @get:Rule
@@ -106,6 +108,9 @@ class UsageSyncAppTest {
             }
         }
     }
+
+    /** Tabs that aren't current show only their icon. */
+    private fun openTab(label: String) = compose.onNodeWithContentDescription(label).performClick()
 
     @Test
     fun `without usage access the onboarding opens the settings`() {
@@ -252,11 +257,34 @@ class UsageSyncAppTest {
     fun `the navigation bar switches screens`() {
         setApp(access = true)
 
-        compose.onNodeWithText("Trends").performClick()
+        openTab("Trends")
         compose.onNodeWithText("7 days").assertIsDisplayed()
 
-        compose.onNodeWithText("Settings").performClick()
+        openTab("Settings")
         compose.onNodeWithText("Database size").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the last app can be scrolled clear of the floating navigation`() {
+        val many = (1..30).map { RankedApp(it, "app$it", "App number $it", (31 - it) * min, 1, 0.03) }
+        setApp(access = true, loader = FakeLoader { _, _ -> DayUsage(TopApps(465 * min, 30, many), updatedAt = null) })
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("App number 30"))
+        compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
+
+        val row = compose.onNodeWithText("App number 30", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val nav = compose.onNodeWithContentDescription("Trends").getUnclippedBoundsInRoot()
+        assertTrue("row ends at ${row.bottom}, navigation starts at ${nav.top}", row.bottom <= nav.top)
+    }
+
+    @Test
+    fun `a detail has a back button instead of the navigation`() {
+        setApp(access = true)
+
+        compose.onNodeWithText("YouTube").performClick()
+
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Trends").assertDoesNotExist()
     }
 
     @Test
@@ -264,8 +292,8 @@ class UsageSyncAppTest {
         setApp(access = true, collect = { error("binder died") })
         compose.onNodeWithText("Collection failed: binder died").assertIsDisplayed()
 
-        compose.onNodeWithText("Settings").performClick()
-        compose.onAllNodesWithText("Today").onFirst().performClick()
+        openTab("Settings")
+        openTab("Today")
 
         compose.onNodeWithText("Collection failed: binder died").assertIsDisplayed()
     }
@@ -274,7 +302,7 @@ class UsageSyncAppTest {
     fun `trends show the average and switch between 7 and 30 days`() {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
-        compose.onNodeWithText("Trends").performClick()
+        openTab("Trends")
 
         compose.onNodeWithText("1 h 40 min a day").assertIsDisplayed()
         compose.onNodeWithText("30 days").performClick()
@@ -292,7 +320,7 @@ class UsageSyncAppTest {
         compose.onNodeWithText(": 1 h, 7 launches", substring = true).assertIsDisplayed()
         assertEquals("com.google.android.youtube", loader.appCalls.last())
 
-        compose.onNodeWithText("◀ Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("8 launches · 25 %").assertIsDisplayed()
     }
 
@@ -300,13 +328,13 @@ class UsageSyncAppTest {
     fun `apps in trends open their detail too`() {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
-        compose.onNodeWithText("Trends").performClick()
+        openTab("Trends")
 
         compose.onNodeWithText("Top apps").assertExists()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("YouTube"))
         compose.onNodeWithText("YouTube").performClick()
 
-        compose.onNodeWithText("◀ Back").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed()
         assertEquals("com.google.android.youtube", loader.appCalls.last())
     }
 
@@ -318,9 +346,9 @@ class UsageSyncAppTest {
         compose.onNodeWithText("Include system apps").performClick()
 
         compose.onNodeWithText("YouTube").performClick()
-        compose.onNodeWithText("◀ Back").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed()
         assertEquals(today.minusDays(1), loader.appEnds.last())
-        compose.onNodeWithText("◀ Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
 
         compose.onNodeWithText("Yesterday").assertIsDisplayed()
         compose.waitForIdle()
@@ -331,13 +359,13 @@ class UsageSyncAppTest {
     fun `trends keep the chosen period across a detail`() {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
-        compose.onNodeWithText("Trends").performClick()
+        openTab("Trends")
         compose.onNodeWithText("30 days").performClick()
         compose.waitForIdle()
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("YouTube"))
         compose.onNodeWithText("YouTube").performClick()
-        compose.onNodeWithText("◀ Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
 
         assertEquals(30, loader.trendCalls.last().second)
@@ -348,7 +376,7 @@ class UsageSyncAppTest {
         var usage = 0
         var battery = 0
         setApp(access = true, onOpen = { usage++ }, onBattery = { battery++ })
-        compose.onNodeWithText("Settings").performClick()
+        openTab("Settings")
 
         compose.onNodeWithText("Sat 31 Oct").assertExists()
         compose.onNodeWithText("41").assertExists()
@@ -357,8 +385,10 @@ class UsageSyncAppTest {
         compose.onNodeWithText("Optimised").assertExists()
         compose.onNodeWithText("0.4-local").assertExists()
 
-        compose.onNodeWithText("Usage access settings").performScrollTo().performClick()
-        compose.onNodeWithText("App battery settings").performScrollTo().performClick()
+        // To the end, where everything is clear of the floating navigation.
+        compose.onNode(hasScrollAction()).performTouchInput { repeat(3) { swipeUp() } }
+        compose.onNodeWithText("Usage access settings").performClick()
+        compose.onNodeWithText("App battery settings").performClick()
         assertEquals(1, usage)
         assertEquals(1, battery)
     }
@@ -368,7 +398,7 @@ class UsageSyncAppTest {
         val loader = FakeLoader { _, _ -> sampleDay }
         loader.settingsAnswer = { throw DatabaseKeyException("gone", null) }
         setApp(access = true, loader = loader)
-        compose.onNodeWithText("Settings").performClick()
+        openTab("Settings")
 
         compose.onNodeWithText("key of the usage database is no longer available", substring = true).assertExists()
         compose.onNodeWithText("App battery settings").assertExists()
@@ -380,7 +410,7 @@ class UsageSyncAppTest {
         val loader = FakeLoader { _, _ -> sampleDay }
         loader.daysToDelete = 12
         setApp(access = true, loader = loader)
-        compose.onNodeWithText("Settings").performClick()
+        openTab("Settings")
 
         compose.onNodeWithText("30 days").performScrollTo().performClick()
         compose.onNodeWithText("This deletes 12 stored days older than 30 days. They can't be brought back.").assertIsDisplayed()
@@ -398,7 +428,7 @@ class UsageSyncAppTest {
     fun `a limit that deletes nothing is saved right away`() {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
-        compose.onNodeWithText("Settings").performClick()
+        openTab("Settings")
 
         compose.onNodeWithText("365 days").performScrollTo().performClick()
         compose.waitForIdle()
@@ -411,7 +441,7 @@ class UsageSyncAppTest {
     fun `turning hours off asks first, turning them on doesn't`() {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
-        compose.onNodeWithText("Settings").performClick()
+        openTab("Settings")
 
         compose.onNodeWithText("Store time per hour").performScrollTo().performClick()
         compose.waitForIdle()

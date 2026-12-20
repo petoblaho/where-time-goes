@@ -1,0 +1,30 @@
+package sk.usagesync.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
+
+/** The design's line icons, so the app doesn't need the large material-icons-extended library. */
+internal object AppIcons {
+    val Today by lazy { icon("Today", "M3,12a9,9 0 1,0 18,0a9,9 0 1,0 -18,0M12,7v5l3,2") }
+    val Trends by lazy { icon("Trends", "M5,20v-7M12,20V5M19,20v-10") }
+    val Settings by lazy {
+        icon("Settings", "M4,7h10M18,7h2M4,17h2M10,17h10M14,7a2,2 0 1,0 4,0a2,2 0 1,0 -4,0M6,17a2,2 0 1,0 4,0a2,2 0 1,0 -4,0")
+    }
+    val Back by lazy { icon("Back", "M19,12H5M11,6l-6,6 6,6", mirrored = true) }
+
+    private fun icon(name: String, path: String, mirrored: Boolean = false): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = mirrored)
+            .addPath(
+                PathParser().parsePathString(path).toNodes(),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+            .build()
+}

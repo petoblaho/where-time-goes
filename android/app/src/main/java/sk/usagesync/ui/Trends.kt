@@ -1,5 +1,12 @@
 package sk.usagesync.ui
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +21,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -95,7 +101,10 @@ fun TrendsScreen(
             }
         }
         LoadContent(load, retry) { trend ->
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = LocalBottomSpace.current),
+            ) {
                 item {
                     val avg = trend.totals.averageMs
                     Text(
@@ -144,9 +153,27 @@ fun AppDetailScreen(
     val (load, retry) = rememberLoad(Triple(pkg, end, DETAIL_DAYS), dataVersion) { source.appHistory(pkg, end, DETAIL_DAYS) }
 
     Column16(modifier) {
-        TextButton(onClick = onBack, modifier = Modifier.padding(top = 8.dp)) { Text("◀ Back") }
+        Row(
+            Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledIconButton(
+                onClick = onBack,
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) { Icon(AppIcons.Back, contentDescription = "Back") }
+            Text("App detail", style = MaterialTheme.typography.headlineSmall)
+        }
         LoadContent(load, retry) { h ->
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = LocalBottomSpace.current),
+            ) {
                 item {
                     Text(h.label, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                     Text(
