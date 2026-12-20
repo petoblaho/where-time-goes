@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,8 +26,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.format.TextStyle
 
@@ -75,9 +78,17 @@ internal fun Bars(bars: List<Bar>, barHeight: Dp, showValues: Boolean, descripti
     }
 }
 
+/** Shrinks to the bar's width, since a clipped "12:34" would read as another time. */
 @Composable
-private fun SmallLabel(text: String, color: Color) =
-    Text(text, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1, softWrap = false)
+private fun SmallLabel(text: String, color: Color) = Text(
+    text,
+    style = MaterialTheme.typography.labelSmall,
+    color = color,
+    autoSize = TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 11.sp),
+    maxLines = 1,
+    softWrap = false,
+    overflow = TextOverflow.Visible,
+)
 
 private fun Modifier.dashedBar(fill: Color, line: Color, corner: Dp) = drawBehind {
     val stroke = 2.dp.toPx()

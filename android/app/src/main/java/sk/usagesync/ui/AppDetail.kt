@@ -2,11 +2,8 @@ package sk.usagesync.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -105,17 +102,19 @@ private fun AppHeader(history: AppHistory) {
 private fun DayTiles(day: AppHistoryDay, today: LocalDate) {
     val colors = MaterialTheme.colorScheme
     val title = dayTitle(day.day, today)
-    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // One-line texts keep both tiles equally high. Intrinsic heights would do it too, but they
+    // are wrong for auto-sized text and cut it off.
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Tile(
             title, day.ms?.let(::formatDuration) ?: "No data", day.ms?.let(::spokenDuration),
             RoundedCornerShape(topStart = 36.dp, bottomStart = 36.dp, topEnd = 12.dp, bottomEnd = 12.dp),
-            colors.primary, colors.onPrimary, Modifier.weight(1f).fillMaxHeight(),
+            colors.primary, colors.onPrimary, Modifier.weight(1f),
         )
         Tile(
             "Opens " + if (day.day == today || day.day == today.minusDays(1)) title.lowercase() else "that day",
             day.launches?.toString() ?: "No data", null,
             RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 36.dp, bottomEnd = 36.dp),
-            colors.tertiaryContainer, colors.onTertiaryContainer, Modifier.weight(1f).fillMaxHeight(),
+            colors.tertiaryContainer, colors.onTertiaryContainer, Modifier.weight(1f),
         )
     }
 }
@@ -124,7 +123,7 @@ private fun DayTiles(day: AppHistoryDay, today: LocalDate) {
 private fun Tile(label: String, value: String, spoken: String?, shape: Shape, color: Color, content: Color, modifier: Modifier) {
     Surface(modifier, shape = shape, color = color, contentColor = content) {
         Column(Modifier.padding(20.dp)) {
-            Text(label, style = MaterialTheme.typography.titleSmall)
+            Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 value,
                 Modifier.semantics { if (spoken != null) contentDescription = spoken },
@@ -152,7 +151,15 @@ private fun WeekStats(history: AppHistory) {
 @Composable
 private fun Stat(value: String, spoken: String, label: String, modifier: Modifier) {
     Column(modifier.semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, Modifier.semantics { contentDescription = spoken }, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text(
+            value,
+            Modifier.semantics { contentDescription = spoken },
+            style = MaterialTheme.typography.titleLarge,
+            // Shrinks instead of dropping the minutes, which would leave a believable wrong time.
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 22.sp),
+            softWrap = false,
+            maxLines = 1,
+        )
         Text(
             label,
             style = MaterialTheme.typography.bodySmall,
