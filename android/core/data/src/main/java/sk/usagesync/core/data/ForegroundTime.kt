@@ -77,6 +77,7 @@ internal object ForegroundTime {
         val resumed = HashMap<String, MutableSet<String>>() // package -> resumed activity classes
         val paused = HashMap<String, MutableSet<String>>()  // package -> paused, still visible classes
         val replacedAt = HashMap<Pair<String, String>, Long>() // activity resumed while paused -> when
+        val ignoredStop = HashMap<Pair<String, String>, Long>() // activity -> stop taken as an old instance's
         val since = HashMap<String, Long>()                 // package -> foreground start
         val tails = HashMap<String, Tail>()                 // package -> visible time after the front
         val total = HashMap<String, Long>()
@@ -116,6 +117,14 @@ internal object ForegroundTime {
             val ts = e.timestamp
             when (e.kind) {
                 UsageEvent.Kind.RESUMED -> {
+                    // A new instance would be paused before another app comes to the front. If it
+                    // wasn't, the ignored stop was its own (a crash, say) and ended its time.
+                    ignoredStop.filterKeys { it.first != pkg }.forEach { (activity, stoppedAt) ->
+                        ignoredStop.remove(activity)
+                        leaveFront(activity.first, activity.second, stoppedAt)
+                        tails[activity.first]?.until = stoppedAt
+                    }
+                    ignoredStop.remove(pkg to e.className)
                     val set = resumed.getOrPut(pkg) { mutableSetOf() }
                     if (set.isEmpty()) {
                         val continues = pkg == lastClosedPkg && ts - lastClosedAt <= CONTINUATION_MS
@@ -135,13 +144,17 @@ internal object ForegroundTime {
                 UsageEvent.Kind.PAUSED -> {
                     // A pause with no resume before it is ignored, as Digital Wellbeing does.
                     if (resumed[pkg]?.contains(e.className) != true) continue
+                    ignoredStop.remove(pkg to e.className)
                     paused.getOrPut(pkg) { mutableSetOf() } += e.className
                     leaveFront(pkg, e.className, ts)
                 }
                 UsageEvent.Kind.STOPPED -> {
                     if (resumed[pkg]?.contains(e.className) == true) {
                         val replaced = replacedAt.remove(pkg to e.className)
-                        if (replaced != null && ts - replaced <= OLD_INSTANCE_STOP_MS) continue
+                        if (replaced != null && ts - replaced <= OLD_INSTANCE_STOP_MS) {
+                            ignoredStop[pkg to e.className] = ts
+                            continue
+                        }
                         leaveFront(pkg, e.className, ts) // Android may skip the pause
                     }
                     paused[pkg]?.remove(e.className)
@@ -155,6 +168,7 @@ internal object ForegroundTime {
                     resumed.clear()
                     paused.clear()
                     replacedAt.clear()
+                    ignoredStop.clear()
                     lastClosedPkg = null
                 }
             }

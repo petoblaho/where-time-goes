@@ -114,7 +114,7 @@ Input:
 }
 ```
 
-`total_minutes` covers all apps in the range, not only the listed ones, so `share` is relative to the whole.
+`total_minutes` covers all apps in the range, not only the listed ones, and `share` is the app's part of all apps' minutes added up, so shares sum to 1.
 
 ### daily_totals
 

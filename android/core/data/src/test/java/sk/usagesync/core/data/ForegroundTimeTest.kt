@@ -194,6 +194,31 @@ class ForegroundTimeTest {
     }
 
     @Test
+    fun `a crash right after coming back ends the time once another app opens`() {
+        val r = compute(
+            resumed("a", 1 * hour), paused("a", 1 * hour + 1 * min),
+            resumed("a", 1 * hour + 2 * min),
+            stopped("a", 1 * hour + 2 * min + 2 * sec), // its own stop, with no pause
+            resumed("b", 1 * hour + 3 * min), *left("b", 1 * hour + 43 * min),
+            screenOff(1 * hour + 43 * min),
+        )
+
+        assertEquals(EventTotal(1 * min + 2 * sec, 2, pipMs = 1 * min), r["a"])
+    }
+
+    @Test
+    fun `a quick bounce in and out still ends at the real stop`() {
+        val r = compute(
+            resumed("a", 1 * hour), paused("a", 1 * hour + 1 * min),
+            resumed("a", 1 * hour + 1 * min + 1 * sec), paused("a", 1 * hour + 1 * min + 2 * sec),
+            stopped("a", 1 * hour + 1 * min + 4 * sec),
+            screenOff(3 * hour),
+        )
+
+        assertEquals(EventTotal(1 * min + 2 * sec, 1, pipMs = 2 * sec), r["a"])
+    }
+
+    @Test
     fun `a stop without a pause ends the foreground time`() {
         val r = compute(resumed("a", 1 * hour), stopped("a", 1 * hour + 2 * min), screenOff(2 * hour))
 

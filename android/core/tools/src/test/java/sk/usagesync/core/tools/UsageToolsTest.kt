@@ -70,16 +70,16 @@ class UsageToolsTest {
         val top = ok(tools.allApps(d7, d7))
         assertEquals(100 * min, top.totalMs)
         assertEquals(listOf("yt" to 61 * min, "ig" to 60 * min), top.apps.map { it.pkg to it.foregroundMs })
-        assertEquals(0.61, top.apps[0].share, 1e-9)
+        assertEquals(61.0 / 121, top.apps[0].share, 1e-9)
         assertEquals(100 * min, (tools.dailyTotals(d7, d7) as ToolResult.Ok).value.days.single().foregroundMs)
         assertEquals(61 * min, (tools.usageByApp(d7, d7, "yt") as ToolResult.Ok).value.apps.single().totalMs)
     }
 
     @Test
-    fun `an app seen only in picture-in-picture has a defined share`() = runTest {
+    fun `an app seen only in picture-in-picture has a valid share`() = runTest {
         val r = ok(UsageTools(FakeReader(listOf(AppTotal("yt", "YouTube", false, 0, 0, pipMs = min)))).allApps(d7, d7))
 
-        assertEquals(0.0, r.apps.single().share, 1e-9)
+        assertEquals(1.0, r.apps.single().share, 1e-9)
     }
 
     @Test

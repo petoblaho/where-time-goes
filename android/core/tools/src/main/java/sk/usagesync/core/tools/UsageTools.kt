@@ -18,14 +18,15 @@ data class RankedApp(
     /** The app's own time, with picture-in-picture. */
     val foregroundMs: Long,
     val launches: Int,
-    /** Of [TopApps.totalMs], unrounded. */
+    /** Of all counted apps' own times added up, unrounded. */
     val share: Double,
 )
 
 /**
  * `top_apps`. [totalMs] and [totalLaunches] cover every counted app in the range, not only
- * the listed ones, so shares are relative to the whole. Picture-in-picture time is in the apps'
- * own times but not in the total (it overlaps the app in front), so the apps can add up to more.
+ * the listed ones. Picture-in-picture time is in the apps'
+ * own times but not in the total (it overlaps the app in front), so the apps can add up to more,
+ * and shares are of that sum.
  */
 data class TopApps(val totalMs: Long, val totalLaunches: Int, val apps: List<RankedApp>)
 
@@ -79,9 +80,9 @@ class UsageTools(private val reader: UsageReader) {
             .filter { !(excludeSystem && it.isSystem) && it.usedMs > 0 }
             .sortedWith(compareByDescending<AppTotal> { it.usedMs }.thenBy { it.pkg })
         val totalMs = apps.sumOf { it.foregroundMs }
+        val usedMs = apps.sumOf { it.usedMs }
         val ranked = apps.mapIndexed { i, a ->
-            val share = if (totalMs > 0) a.usedMs.toDouble() / totalMs else 0.0
-            RankedApp(i + 1, a.pkg, a.label, a.usedMs, a.launches, share)
+            RankedApp(i + 1, a.pkg, a.label, a.usedMs, a.launches, a.usedMs.toDouble() / usedMs)
         }
         return ToolResult.Ok(TopApps(totalMs, apps.sumOf { it.launches }, ranked))
     }

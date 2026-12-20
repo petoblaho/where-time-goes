@@ -19,8 +19,16 @@ data class AppEntity(
 )
 
 /**
+ * Version of the usage calculation. Raise it when the numbers change: days stored by an older
+ * version are then collected again while Android still has their events.
+ * 2: picture-in-picture time.
+ */
+const val CALC_VERSION = 2
+
+/**
  * One row per collected day, including days with no use, so "no use" (0) and "no data"
  * (no row) can be told apart. `complete` is true once the day was collected after it ended.
+ * `calc_version` is the [CALC_VERSION] that produced the day's rows.
  */
 @Entity(tableName = "collected_days")
 data class CollectedDayEntity(
@@ -28,6 +36,7 @@ data class CollectedDayEntity(
     @ColumnInfo(name = "total_ms") val totalMs: Long,
     val complete: Boolean,
     @ColumnInfo(name = "collected_at") val collectedAt: Long,
+    @ColumnInfo(name = "calc_version", defaultValue = "1") val calcVersion: Int = CALC_VERSION,
 )
 
 /**

@@ -22,7 +22,7 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
 
     private val dao get() = db.usageDao()
 
-    /** Days that are fully stored and need no further collection. */
+    /** Days that are fully stored by the current calculation and need no further collection. */
     suspend fun completeDays(): Set<LocalDate> =
         dao.completeDays().mapTo(HashSet(), LocalDate::parse)
 

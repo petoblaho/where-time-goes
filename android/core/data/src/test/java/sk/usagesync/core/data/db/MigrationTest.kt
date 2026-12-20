@@ -37,7 +37,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `version 1 to 2 keeps the history and reopens only the last days`() = runTest {
+    fun `version 1 to 2 keeps the history and has it recalculated`() = runTest {
         val file = context.getDatabasePath("migration.db")
         createFromSchema(1, file).use { old ->
             old.execSQL("INSERT INTO apps (package, label, is_system) VALUES ('yt', 'YouTube', 0)")
@@ -54,16 +54,22 @@ class MigrationTest {
             .build()
         try {
             val dao = db.usageDao()
-            assertEquals(listOf("2026-12-01"), dao.completeDays())
+            assertEquals(emptyList<String>(), dao.completeDays())
+            // Until then, and for good if Android no longer has the events, they stay complete.
+            assertEquals(
+                listOf("2026-12-01", "2026-12-11", "2026-12-19"),
+                dao.collectedDaysBetween("2026-12-01", "2026-12-20").filter { it.complete }.map { it.day },
+            )
             assertEquals(
                 AppTotalRow("yt", "YouTube", false, foregroundMs = 123_000, launches = 9, pipMs = 0),
                 dao.appTotals("2026-12-01", "2026-12-20").single(),
             )
 
-            // Collecting a reopened day again adds its picture-in-picture time.
+            // Collecting a day again adds its picture-in-picture time.
             val row = AppUsageDailyEntity("2026-12-19", "yt", 41_000, 3, pipMs = 21_000)
             assertTrue(dao.saveDay("2026-12-19", listOf(row), listOf(AppUpdate("yt", "YouTube", false)), true, 8))
             assertEquals(21_000L, dao.appsForDay("2026-12-19").single().pipMs)
+            assertEquals(listOf("2026-12-19"), dao.completeDays())
         } finally {
             db.close()
         }

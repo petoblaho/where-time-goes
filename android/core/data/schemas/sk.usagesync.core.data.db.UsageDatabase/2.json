@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "503aed318e4b753ba56be1418ad4e619",
+    "identityHash": "1befcbb4692676c99a71ff4ffb89c446",
     "entities": [
       {
         "tableName": "apps",
@@ -36,7 +36,7 @@
       },
       {
         "tableName": "collected_days",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`day` TEXT NOT NULL, `total_ms` INTEGER NOT NULL, `complete` INTEGER NOT NULL, `collected_at` INTEGER NOT NULL, PRIMARY KEY(`day`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`day` TEXT NOT NULL, `total_ms` INTEGER NOT NULL, `complete` INTEGER NOT NULL, `collected_at` INTEGER NOT NULL, `calc_version` INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(`day`))",
         "fields": [
           {
             "fieldPath": "day",
@@ -61,6 +61,13 @@
             "columnName": "collected_at",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "calcVersion",
+            "columnName": "calc_version",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
           }
         ],
         "primaryKey": {
@@ -117,7 +124,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '503aed318e4b753ba56be1418ad4e619')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1befcbb4692676c99a71ff4ffb89c446')"
     ]
   }
 }

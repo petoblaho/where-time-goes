@@ -62,8 +62,27 @@ class UsageDaoTest {
 
         assertFalse(written)
         assertEquals(10_000L, dao.appsForDay("2026-12-08").single().foregroundMs)
-        // The day is over and Android has less of it now, so there is nothing more to collect.
+        assertEquals(emptyList<String>(), dao.completeDays())
+    }
+
+    @Test
+    fun `a collection that would lose picture-in-picture time is refused`() = runTest {
+        fun row(ms: Long, pip: Long) = AppUsageDailyEntity("2026-12-08", "yt", ms, 1, pipMs = pip)
+        dao.saveDay("2026-12-08", listOf(row(10_000, 60_000)), listOf(app("yt")), false, 1)
+
+        assertFalse(dao.saveDay("2026-12-08", listOf(row(20_000, 0)), listOf(app("yt")), true, 2))
+        assertEquals(60_000L, dao.appsForDay("2026-12-08").single().pipMs)
+
+        // Coming straight back turns the last visible moment into foreground time.
+        assertTrue(dao.saveDay("2026-12-08", listOf(row(12_000, 59_000)), listOf(app("yt")), true, 3))
+    }
+
+    @Test
+    fun `days from an older calculation need collecting again`() = runTest {
+        dao.saveDay("2026-12-08", emptyList(), emptyList(), true, 1)
+
         assertEquals(listOf("2026-12-08"), dao.completeDays())
+        assertEquals(emptyList<String>(), dao.completeDays(CALC_VERSION + 1))
     }
 
     @Test

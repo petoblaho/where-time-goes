@@ -50,11 +50,15 @@ data class DayTotalRow(
 @Dao
 abstract class UsageDao {
 
-    @Query("SELECT day FROM collected_days WHERE complete = 1")
-    abstract suspend fun completeDays(): List<String>
+    /** Complete days calculated by [calcVersion] or newer: nothing left to collect. */
+    @Query("SELECT day FROM collected_days WHERE complete = 1 AND calc_version >= :calcVersion")
+    abstract suspend fun completeDays(calcVersion: Int = CALC_VERSION): List<String>
 
     @Query("SELECT total_ms FROM collected_days WHERE day = :day")
     abstract suspend fun storedTotal(day: String): Long?
+
+    @Query("SELECT COALESCE(SUM(pip_ms), 0) FROM app_usage_daily WHERE day = :day")
+    protected abstract suspend fun storedPip(day: String): Long
 
     /** One query, so a collection writing meanwhile can't make the numbers disagree. */
     @Query(
@@ -109,9 +113,6 @@ abstract class UsageDao {
     )
     abstract suspend fun dailyTotals(from: String, to: String, excluded: List<String>): List<DayTotalRow>
 
-    @Query("UPDATE collected_days SET complete = 1 WHERE day = :day")
-    protected abstract suspend fun markComplete(day: String)
-
     @Query("DELETE FROM app_usage_daily WHERE day = :day")
     protected abstract suspend fun deleteDay(day: String)
 
@@ -140,8 +141,7 @@ abstract class UsageDao {
      * Replaces one day's rows, unless the new collection has less total time than what is
      * stored. More time is the only expected change (the day grows, or a partial day gets
      * completed); less means Android already dropped some of that day's events, and the
-     * stored day is the better record, and final if the day is over: later collections would
-     * find even less. Returns true if the day was written.
+     * stored day is the better record. Returns true if the day was written.
      */
     @Transaction
     open suspend fun saveDay(
@@ -158,9 +158,11 @@ abstract class UsageDao {
         saveApps(apps)
         val newTotal = rows.sumOf { it.foregroundMs }
         val oldTotal = storedTotal(day)
-        if (oldTotal != null && newTotal < oldTotal) {
-            if (complete) markComplete(day)
-            return false
+        if (oldTotal != null) {
+            // Picture-in-picture can turn into foreground time, so it is compared with it.
+            val shrinks = newTotal < oldTotal ||
+                newTotal + rows.sumOf { it.pipMs } < oldTotal + storedPip(day)
+            if (shrinks) return false
         }
 
         deleteDay(day)
