@@ -98,6 +98,7 @@ fun InsightsScreen(
     ) {
         item(key = "title") {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                BrandMark(Modifier.padding(bottom = 8.dp))
                 Text(tr("Insights", "Prehľad"), style = MaterialTheme.typography.headlineLarge)
                 Text(tr("Your last 7 days", "Tvojich posledných 7 dní"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

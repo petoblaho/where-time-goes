@@ -105,7 +105,12 @@ fun TrendsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = LocalBottomSpace.current),
     ) {
-        item(key = "title") { Text(tr("Trends", "Trendy"), style = MaterialTheme.typography.headlineLarge) }
+        item(key = "title") {
+            Column {
+                BrandMark(Modifier.padding(bottom = 10.dp))
+                Text(tr("Trends", "Trendy"), style = MaterialTheme.typography.headlineLarge)
+            }
+        }
         item(key = "period") { ChoicePills(periods(), period, onSelect = { period = it; daysBack = 0 }, modifier = Modifier.fillMaxWidth()) }
         if (period == 1) item(key = "day") { DayStepper(end, now, onPrevious = { daysBack++ }, onNext = { daysBack = (daysBack - 1).coerceAtLeast(0) }) }
         when (load) {
