@@ -64,6 +64,18 @@ class HabitsCounterTest {
     }
 
     @Test
+    fun `first use counts from 5, so a late night isn't the start of the day`() {
+        val r = habits(
+            open("video", at(0, 10)), close("video", at(0, 40)),
+            open("chat", at(4, 50)), close("chat", at(5, 10)),
+        )
+
+        assertEquals(at(5), r.firstUseAt)
+        assertEquals(at(5, 10), r.lastUseAt)
+        assertNull(habits(open("video", at(1)), close("video", at(2))).firstUseAt)
+    }
+
+    @Test
     fun `late night is time in apps before 5 and from 23`() {
         val r = habits(
             open("video", at(4, 30)), close("video", at(5, 30)),

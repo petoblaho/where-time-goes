@@ -11,8 +11,10 @@ import java.time.ZoneId
  * - [pickups]: unlocks, as Digital Wellbeing counts them.
  * - [quickChecks]: unlocked sessions (unlock to screen off) shorter than [QUICK_CHECK_MS].
  * - [longestSessionMs]: the longest unlocked session, clipped to the day.
- * - [firstUseAt], [lastUseAt]: when an app was first and last in front; null on a day without
- *   use. Launchers and system UI don't count, as in the totals.
+ * - [firstUseAt]: when an app was first in front from [NIGHT_ENDS] on, so scrolling past
+ *   midnight isn't taken for the start of the day; null without use from then.
+ * - [lastUseAt]: when an app was last in front; the next midnight if one was still open then.
+ *   Launchers and system UI count for neither, as in the totals.
  * - [lateNightMs]: time in apps before [NIGHT_ENDS] and from [NIGHT_STARTS].
  *
  * The last three tell the time of day, so they are null when the history settings keep no
@@ -92,7 +94,7 @@ internal class HabitsCounter(day: LocalDate, zone: ZoneId, private val start: Lo
             pickups = pickups,
             quickChecks = quickChecks,
             longestSessionMs = longest,
-            firstUseAt = used.minOfOrNull { it.from },
+            firstUseAt = used.filter { it.until > nightEnds }.minOfOrNull { maxOf(it.from, nightEnds) },
             lastUseAt = used.maxOfOrNull { it.until },
             lateNightMs = used.sumOf { overlap(it, start, nightEnds) + overlap(it, nightStarts, end) },
         )
