@@ -15,9 +15,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import sk.usagesync.R
 
 private val CHART_HEIGHT = 64.dp
 
@@ -29,7 +31,7 @@ internal fun HourCard(hours: Map<Int, Long>, modifier: Modifier = Modifier) {
             Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("By hour", style = MaterialTheme.typography.titleMedium)
+            HintTitle("By hour", stringResource(R.string.hint_by_hour))
             HourBars(hours)
         }
     }

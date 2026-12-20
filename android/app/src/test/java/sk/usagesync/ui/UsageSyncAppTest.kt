@@ -225,6 +225,29 @@ class UsageSyncAppTest {
     }
 
     @Test
+    fun `an info icon shows what a number means and hides it again`() {
+        setApp(access = true)
+        val hint = "Time apps were open on the screen this day"
+
+        compose.onNodeWithText(hint, substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Screen time").performClick()
+        compose.onNodeWithText(hint, substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Screen time").performClick()
+        compose.onNodeWithText(hint, substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the list hint follows the apps or categories switch`() {
+        setApp(access = true)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Top apps"))
+
+        clickAboveNav { compose.onNodeWithText("Top apps") }
+        compose.onNodeWithText("The percentage is its part", substring = true).assertExists()
+        clickAboveNav { compose.onNodeWithText("Categories") }
+        compose.onNodeWithText("grouped by kind of app", substring = true).assertExists()
+    }
+
+    @Test
     fun `with a usual day, today is compared with what is usual by now`() {
         // 100 minutes so far (the sample day's total) against a usual 2 hours by this time.
         setApp(access = true, loader = FakeLoader { _, _ -> sampleDay.copy(previousMs = 138 * min, usualByNowMs = 120.0 * min) })

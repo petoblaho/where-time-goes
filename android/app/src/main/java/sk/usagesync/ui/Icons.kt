@@ -34,6 +34,7 @@ internal object AppIcons {
     val Battery by lazy { icon("Battery", "M5,7h11a2,2 0 0,1 2,2v6a2,2 0 0,1 -2,2H5a2,2 0 0,1 -2,-2v-6a2,2 0 0,1 2,-2M21,10.5v3M7,10.5v3") }
     val Code by lazy { icon("Code", "M8,8l-4,4 4,4M16,8l4,4 -4,4") }
     val Check by lazy { icon("Check", "M5,12.5l4.5,4.5L19,7.5") }
+    val Info by lazy { icon("Info", "M3,12a9,9 0 1,0 18,0a9,9 0 1,0 -18,0M12,11v5M12,8h0.01") }
     val Expand by lazy { icon("Expand", "M6,9l6,6 6,-6") }
 
     val Add by lazy { icon("Add", "M12,5v14M5,12h14") }

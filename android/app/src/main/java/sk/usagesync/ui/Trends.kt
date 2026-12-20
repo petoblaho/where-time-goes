@@ -25,11 +25,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import sk.usagesync.R
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.tools.DailyTotals
 import java.time.LocalDate
@@ -109,10 +111,10 @@ fun TrendsScreen(
                 item(key = "chart") { TrendCard(trend, end) }
                 if (trend.top.apps.isNotEmpty()) {
                     item(key = "apps") {
-                        Text(
+                        HintTitle(
                             if (trend.days.size == 1) "Top apps today" else "Top apps, last ${trend.days.size} days",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(top = 4.dp),
+                            stringResource(R.string.hint_trend_top_apps),
+                            Modifier.padding(top = 4.dp),
                         )
                     }
                     items(trend.top.apps, key = { "app:" + it.pkg }) {
@@ -135,8 +137,9 @@ private fun TrendCard(trend: Trend, today: LocalDate) {
             Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
+            HintTitle(
                 if (oneDay) "Today so far" else "Daily average",
+                stringResource(if (oneDay) R.string.hint_trend_day else R.string.hint_trend_average),
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.onSurfaceVariant,
             )
