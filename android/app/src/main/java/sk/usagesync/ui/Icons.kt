@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 import sk.usagesync.core.data.AppCategory
+import sk.usagesync.core.data.Category
 
 /** The design's line icons, so the app doesn't need the large material-icons-extended library. */
 internal object AppIcons {
@@ -32,8 +33,13 @@ internal object AppIcons {
     val Check by lazy { icon("Check", "M5,12.5l4.5,4.5L19,7.5") }
     val Expand by lazy { icon("Expand", "M6,9l6,6 6,-6") }
 
-    /** One line icon per [AppCategory], in the same style as the others. */
-    fun category(category: AppCategory): ImageVector = categoryIcons.getValue(category)
+    val Add by lazy { icon("Add", "M12,5v14M5,12h14") }
+    val Edit by lazy { icon("Edit", "M4,20h4L19,9l-4,-4L4,16zM13.5,6.5l4,4") }
+    val Delete by lazy { icon("Delete", "M5,7h14M10,7V5h4v2M7,7l1,12h8l1,-12M10,11v5M14,11v5") }
+    val Tag by lazy { icon("Tag", "M4,4h7l9,9 -7,7 -9,-9zM8,8h0.01") }
+
+    /** One line icon per built-in category, in the same style as the others; a tag for the user's own. */
+    fun category(category: Category): ImageVector = category.builtIn?.let { categoryIcons.getValue(it) } ?: Tag
 
     private val categoryIcons by lazy {
         mapOf(

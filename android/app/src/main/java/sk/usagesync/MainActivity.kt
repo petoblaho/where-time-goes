@@ -13,7 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sk.usagesync.core.data.AppCategories
-import sk.usagesync.core.data.AppCategory
+import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistoryPreferences
 import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.data.UsageCollector
@@ -102,10 +102,14 @@ class MainActivity : ComponentActivity() {
             val share = listOf(true, false).firstNotNullOfOrNull { excludeSystem ->
                 tools.allApps(week, end, excludeSystem).get().apps.find { it.pkg == pkg }?.share
             }
-            appHistory(pkg, totals, usage, share ?: 0.0, categories.automatic(pkg), categories.chosen(pkg))
+            appHistory(pkg, totals, usage, share ?: 0.0, categories.automatic(pkg), categories.chosen(pkg), categories.all())
         }
 
-        override suspend fun chooseCategory(pkg: String, category: AppCategory?) = io { categories.choose(pkg, category) }
+        override suspend fun chooseCategory(pkg: String, category: Category?) = io { categories.choose(pkg, category) }
+        override suspend fun customCategories() = io { categories.customCategories() }
+        override suspend fun createCategory(name: String) = io { categories.create(name) }
+        override suspend fun renameCategory(id: String, name: String) = io { categories.rename(id, name) }
+        override suspend fun deleteCategory(id: String) = io { categories.delete(id) }
 
         override suspend fun settings() = io {
             val stats = UsageStore.get(applicationContext).stats()

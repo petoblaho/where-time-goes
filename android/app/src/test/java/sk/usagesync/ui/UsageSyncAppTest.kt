@@ -11,9 +11,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import kotlinx.coroutines.awaitCancellation
@@ -28,6 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import sk.usagesync.core.data.AppCategory
+import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.tools.DailyTotals
@@ -77,8 +81,15 @@ class UsageSyncAppTest {
         override suspend fun history() = history
         override suspend fun daysToDelete(settings: HistorySettings) = daysToDelete
         override suspend fun changeHistory(settings: HistorySettings) { history = settings }
-        val chosenCategories = mutableListOf<Pair<String, AppCategory?>>()
-        override suspend fun chooseCategory(pkg: String, category: AppCategory?) { chosenCategories += pkg to category }
+        val chosenCategories = mutableListOf<Pair<String, Category?>>()
+        override suspend fun chooseCategory(pkg: String, category: Category?) { chosenCategories += pkg to category }
+        val own = mutableListOf<Category>()
+        override suspend fun customCategories() = own.toList()
+        override suspend fun createCategory(name: String) = Category("custom:${own.size}", name.trim()).also { own += it }
+        override suspend fun renameCategory(id: String, name: String) {
+            own.replaceAll { if (it.id == id) it.copy(label = name) else it }
+        }
+        override suspend fun deleteCategory(id: String) { own.removeAll { it.id == id } }
         override fun device() = DeviceInfo("0.4-local", batteryUnrestricted = false)
     }
 
@@ -412,7 +423,10 @@ class UsageSyncAppTest {
     @Test
     fun `categories add up the apps and open to show them`() {
         val categorized = sampleDay.copy(
-            categories = mapOf("com.google.android.youtube" to AppCategory.VIDEO, "com.instagram.android" to AppCategory.SOCIAL),
+            categories = mapOf(
+                "com.google.android.youtube" to Category.of(AppCategory.VIDEO),
+                "com.instagram.android" to Category.of(AppCategory.SOCIAL),
+            ),
         )
         setApp(access = true, loader = FakeLoader { _, _ -> categorized })
         val list = compose.onNode(hasScrollAction())
@@ -438,8 +452,50 @@ class UsageSyncAppTest {
         compose.onNodeWithText("Video").performClick()
         compose.waitForIdle()
 
-        assertEquals(listOf("com.google.android.youtube" to AppCategory.VIDEO), loader.chosenCategories)
+        assertEquals(listOf("com.google.android.youtube" to Category.of(AppCategory.VIDEO)), loader.chosenCategories)
         compose.onNodeWithContentDescription("Category: Video. Change category").assertExists()
+    }
+
+    @Test
+    fun `a new category can be made from the detail and holds the app`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+
+        compose.onNodeWithText("YouTube").performClick()
+        compose.onNodeWithContentDescription("Category: Other. Change category").performClick()
+        compose.onNodeWithText("New category…").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Evening")
+        compose.onNodeWithText("Create").performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf("Evening"), loader.own.map { it.label })
+        assertEquals(listOf("com.google.android.youtube" to loader.own.single()), loader.chosenCategories)
+        compose.onNodeWithContentDescription("Category: Evening. Change category").assertExists()
+    }
+
+    @Test
+    fun `own categories are added, renamed and deleted in settings`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        openTab("Settings")
+
+        compose.onNodeWithText("Add category").performScrollTo().performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Work")
+        compose.onNodeWithText("Create").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Work").performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Rename Work").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Job")
+        compose.onNodeWithText("Rename").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Job"), loader.own.map { it.label })
+
+        compose.onNodeWithContentDescription("Delete Job").performScrollTo().performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitForIdle()
+        assertTrue(loader.own.isEmpty())
+        compose.onNodeWithText("Job").assertDoesNotExist()
     }
 
     @Test

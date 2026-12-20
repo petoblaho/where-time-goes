@@ -78,6 +78,9 @@ fun SettingsScreen(
         GroupTitle("History")
         HistorySection(source, onChanged = { changes++ })
 
+        GroupTitle("Categories")
+        CategoriesSection(source)
+
         GroupTitle("Stored now")
         StoredHistory(load, retry, today())
 

@@ -60,7 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
-import sk.usagesync.core.data.AppCategory
+import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.tools.CategoryTotal
 import sk.usagesync.core.tools.RankedApp
@@ -260,15 +260,16 @@ private fun LazyListScope.dayContent(
         }
         return
     }
-    val categories = apps.byCategory { usage.categories[it] ?: AppCategory.OTHER }
+    val categories = apps.byCategory { usage.categories[it] ?: Category.OTHER }
     val topCategory = categories.maxOf { it.foregroundMs }
     for (category in categories) {
-        val open = category.category.name in expanded
-        item(key = "category:" + category.category.name) {
-            CategoryRow(category, topCategory, open, onClick = { onToggle(category.category.name) })
+        val id = category.category.id
+        val open = id in expanded
+        item(key = "category:$id") {
+            CategoryRow(category, topCategory, open, onClick = { onToggle(id) })
         }
         if (open) {
-            items(category.apps, key = { "category:" + category.category.name + ":" + it.pkg }) {
+            items(category.apps, key = { "category:$id:" + it.pkg }) {
                 AppRow(it, top = top, onClick = { onOpenApp(it.pkg) }, modifier = Modifier.padding(start = 24.dp))
             }
         }
@@ -357,10 +358,11 @@ private fun CategoryRow(category: CategoryTotal, top: Long, open: Boolean, onCli
 
 /** A category's container and icon colours: the theme's three tonal pairs in turn, Other neutral. */
 @Composable
-internal fun categoryColors(category: AppCategory): Pair<Color, Color> {
+internal fun categoryColors(category: Category): Pair<Color, Color> {
     val c = MaterialTheme.colorScheme
-    if (category == AppCategory.OTHER) return c.surfaceContainerHighest to c.onSurfaceVariant
-    return when (category.ordinal % 3) {
+    if (category.isOther) return c.surfaceContainerHighest to c.onSurfaceVariant
+    val index = category.builtIn?.ordinal ?: Math.floorMod(category.id.hashCode(), 3)
+    return when (index % 3) {
         0 -> c.primaryContainer to c.onPrimaryContainer
         1 -> c.secondaryContainer to c.onSecondaryContainer
         else -> c.tertiaryContainer to c.onTertiaryContainer
