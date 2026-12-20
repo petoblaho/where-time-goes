@@ -199,6 +199,15 @@ class UsageSyncAppTest {
     }
 
     @Test
+    fun `with a usual day, today is compared with what is usual by now`() {
+        // 100 minutes so far (the sample day's total) against a usual 2 hours by this time.
+        setApp(access = true, loader = FakeLoader { _, _ -> sampleDay.copy(previousMs = 138 * min, usualByNowMs = 120.0 * min) })
+
+        compose.onNodeWithText("20m less than usual by now").assertIsDisplayed()
+        compose.onNodeWithText("yesterday", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `without a day before or stored hours their parts are left out`() {
         setApp(access = true)
 

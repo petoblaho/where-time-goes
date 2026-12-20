@@ -34,7 +34,9 @@ import sk.usagesync.ui.SettingsInfo
 import sk.usagesync.ui.Trend
 import sk.usagesync.ui.UsageSource
 import sk.usagesync.ui.appHistory
+import sk.usagesync.ui.usualByNow
 import java.time.LocalDate
+import java.time.Instant
 import java.time.ZoneId
 import sk.usagesync.ui.UsageSyncApp
 import sk.usagesync.ui.theme.UsageSyncTheme
@@ -77,16 +79,36 @@ class MainActivity : ComponentActivity() {
             val before = day.minusDays(1)
             val complete = store.collectedDays(day, day)[day]
             val apps = tools.allApps(day, day, excludeSystem = !includeSystem).get()
+            val updatedAt = tools.dataThrough()
             DayUsage(
                 apps,
-                tools.dataThrough(),
+                updatedAt,
                 hasData = complete != null,
                 partial = complete == false,
                 hours = store.hourTotals(day, includeSystem),
                 previousMs = tools.dailyTotals(before, before, excludeSystem = !includeSystem).get()
                     .days.single().takeUnless { it.partial }?.foregroundMs,
                 categories = apps.apps.associate { it.pkg to categories.categoryOf(it.pkg) },
+                usualByNowMs = usualBy(day, updatedAt, includeSystem),
             )
+        }
+
+        /**
+         * The time usually reached by the moment of the last collection, when that was on
+         * [day]: the stored total ends there, so the usual day must too. Null for any other day.
+         */
+        private suspend fun usualBy(day: LocalDate, updatedAt: Long?, includeSystem: Boolean): Double? {
+            val at = updatedAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()) } ?: return null
+            if (at.toLocalDate() != day) return null
+            val store = UsageStore.get(applicationContext)
+            val from = day.minusDays(USUAL_DAYS)
+            val whole = store.collectedDays(from, day.minusDays(1)).filterValues { it }.keys
+            val totals = tools.dailyTotals(from, day.minusDays(1), excludeSystem = !includeSystem).get().days.associate { it.day to it.foregroundMs }
+            val hours = whole.mapNotNull { d ->
+                // A day without stored hours doesn't count, unless it simply had no use.
+                store.hourTotals(d, includeSystem).takeIf { it.isNotEmpty() || totals[d] == 0L }
+            }
+            return usualByNow(hours, at.toLocalTime())
         }
 
         override suspend fun trend(end: LocalDate, days: Int) = io {
@@ -206,3 +228,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/** How many days back the usual day is taken from. */
+private const val USUAL_DAYS = 14L

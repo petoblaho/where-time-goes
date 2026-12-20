@@ -400,8 +400,11 @@ private fun TotalCard(usage: DayUsage, day: LocalDate, today: LocalDate) {
                     maxLines = 1,
                 )
                 val isToday = day == today
+                // Today against what is usual by this time of day, which is fair at any hour;
+                // against all of yesterday only while there is no usual day yet.
+                val usual = usage.usualByNowMs?.roundHalfUp().takeIf { isToday }
                 // Part of a past day against a whole one would look like less use.
-                val before = usage.previousMs.takeIf { isToday || !usage.partial }
+                val before = usual ?: usage.previousMs.takeIf { isToday || !usage.partial }
                 if (before != null) {
                     if (before > 0) {
                         LinearWavyProgressIndicator(
@@ -414,10 +417,14 @@ private fun TotalCard(usage: DayUsage, day: LocalDate, today: LocalDate) {
                     }
                     Surface(shape = CircleShape, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
                         Text(
-                            comparison(total, before, isToday),
+                            if (usual != null) usualComparison(total, usual) else comparison(total, before, isToday),
                             Modifier
                                 .padding(horizontal = 14.dp, vertical = 6.dp)
-                                .semantics { contentDescription = comparison(total, before, isToday, ::spokenDuration) },
+                                .semantics {
+                                    contentDescription =
+                                        if (usual != null) usualComparison(total, usual, ::spokenDuration)
+                                        else comparison(total, before, isToday, ::spokenDuration)
+                                },
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -556,6 +563,22 @@ internal fun comparison(ms: Long, beforeMs: Long, isToday: Boolean, format: (Lon
         else -> "${format(minutes * 60_000)} more than $before"
     }
 }
+
+/**
+ * "20m less than usual by now": today so far against the time usually reached by this time of
+ * day. Within [ABOUT_USUAL_MINUTES] either way it is simply the usual day, so a few minutes
+ * don't read as news.
+ */
+internal fun usualComparison(ms: Long, usualMs: Long, format: (Long) -> String = ::formatDuration): String {
+    val minutes = roundedMinutes(ms) - roundedMinutes(usualMs)
+    return when {
+        minutes in -ABOUT_USUAL_MINUTES..ABOUT_USUAL_MINUTES -> "About your usual by now"
+        minutes < 0 -> "${format(-minutes * 60_000)} less than usual by now"
+        else -> "${format(minutes * 60_000)} more than usual by now"
+    }
+}
+
+private const val ABOUT_USUAL_MINUTES = 5L
 
 /** Under [dayTitle]: the full date, or for older days, whose title is the date, how long ago. */
 internal fun daySubtitle(day: LocalDate, today: LocalDate, locale: Locale = Locale.getDefault()): String {
