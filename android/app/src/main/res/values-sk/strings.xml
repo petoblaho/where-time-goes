@@ -5,7 +5,7 @@
     <string name="hint_shown">Vysvetlenie je zobrazené</string>
     <string name="hint_hidden">Vysvetlenie je skryté</string>
 
-    <string name="hint_screen_time">Čas, keď boli aplikácie v tento deň na obrazovke, podľa záznamov o používaní priamo z Androidu. Dnešok sa porovnáva s tvojím obvyklým časom do tejto hodiny: priemer posledných 14 dní do rovnakého času. Spustenia sú počet otvorení aplikácií.</string>
+    <string name="hint_screen_time">Čas, keď boli aplikácie v tento deň na obrazovke, podľa záznamov o používaní priamo z Androidu. Dnešok sa porovnáva s tvojím obvyklým časom do tejto hodiny: priemer posledných 14 dní do rovnakého času (kým nie sú aspoň 3 dni, so včerajškom). Spustenia sú počet otvorení aplikácií.</string>
     <string name="hint_time_back">Vždy keď na karte pauzy zvolíš Teraz nie, pripočíta sa sem čas, ktorý v tej aplikácii obvykle stráviš. Iba pribúda.</string>
     <string name="hint_by_hour">Čas na obrazovke v každej hodine dňa, od polnoci vľavo po polnoc vpravo.</string>
     <string name="hint_top_apps">Ako dlho bola každá aplikácia na obrazovke. Percento je jej podiel z celého času na obrazovke. Ťukni na aplikáciu a uvidíš jej históriu.</string>

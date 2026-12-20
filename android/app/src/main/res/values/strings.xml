@@ -6,7 +6,7 @@
     <string name="hint_shown">Explanation shown</string>
     <string name="hint_hidden">Explanation hidden</string>
 
-    <string name="hint_screen_time">Time apps were open on the screen this day, from Android\'s own usage records. Today is compared with your usual by this hour: the average of the last 14 days up to the same time. Launches are how many times you opened an app.</string>
+    <string name="hint_screen_time">Time apps were open on the screen this day, from Android\'s own usage records. Today is compared with your usual by this hour: the average of the last 14 days up to the same time (with fewer than 3 earlier days, with yesterday). Launches are how many times you opened an app.</string>
     <string name="hint_time_back">Each time you choose Not now on a pause card, the time you usually spend in that app is added here. It only grows.</string>
     <string name="hint_by_hour">Screen time in each hour of the day, from midnight on the left to midnight on the right.</string>
     <string name="hint_top_apps">Time each app was on the screen. The percentage is its part of the whole screen time. Tap an app to see its history.</string>
