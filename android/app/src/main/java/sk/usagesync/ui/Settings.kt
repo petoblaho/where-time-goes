@@ -110,22 +110,18 @@ fun SettingsScreen(
     }
 }
 
-/** Only the phone exists as a place so far; the others are announced, not offered as a choice. */
+/** Only the phone exists as a place so far; the others are named in one line, not shown as choices. */
 @Composable
 private fun StorageModes() {
     GroupRow(
-        "Phone only", groupShape(0, 3), icon = AppIcons.Phone, highlighted = true,
+        "Phone only", groupShape(0, 1), icon = AppIcons.Phone, highlighted = true,
         detail = "Nothing leaves this phone. No server, no sync. The database is encrypted.",
     ) { Icon(AppIcons.Check, contentDescription = "In use", tint = MaterialTheme.colorScheme.onPrimaryContainer) }
-    GroupRow(
-        "Phone + relay connector", groupShape(1, 3), icon = AppIcons.Relay,
-        detail = "History stays here. The phone answers Claude or ChatGPT live.",
-        value = { RowValue("Planned") },
-    )
-    GroupRow(
-        "Sync to cloud", groupShape(2, 3), icon = AppIcons.Cloud,
-        detail = "A copy of daily totals, so AI can answer when the phone is offline.",
-        value = { RowValue("Planned") },
+    Text(
+        "Planned for later: a live connector for Claude or ChatGPT, and cloud sync.",
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 

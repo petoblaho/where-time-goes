@@ -76,6 +76,69 @@ class HistoryTest {
         assertEquals(7_000.0, h.averageMs!!, 1e-9)
     }
 
+    private fun dayTotals(vararg ms: Long?, partialLast: Boolean = false): DailyTotals {
+        val days = ms.mapIndexed { i, v -> DayTotal(d1.plusDays(i.toLong()), v, v?.let { 1 }, partial = partialLast && i == ms.lastIndex) }
+        val whole = days.filter { !it.partial }.mapNotNull { it.foregroundMs }
+        return DailyTotals(days, if (whole.isEmpty()) null else whole.average())
+    }
+
+    @Test
+    fun `the takeaway compares the average with the days before`() {
+        val hour = 3_600_000L
+        val week = dayTotals(hour, hour, hour, 2 * hour)
+
+        assertEquals("22m a day less than the 4 days before", trendTakeaway(week, 1.25 * hour + 22 * 60_000))
+        assertEquals("1h 05m a day more than the 4 days before", trendTakeaway(week, 10.0 * 60_000))
+        assertEquals("About the same as the 4 days before", trendTakeaway(week, 1.25 * hour + 4 * 60_000))
+        assertEquals("22 minutes a day less than the 4 days before", trendTakeaway(week, 1.25 * hour + 22 * 60_000, ::spokenDuration))
+    }
+
+    @Test
+    fun `no takeaway without enough whole days on either side`() {
+        val hour = 3_600_000L
+
+        assertNull(trendTakeaway(dayTotals(hour, hour, hour), null))
+        assertNull(trendTakeaway(dayTotals(hour, hour, null, null), hour.toDouble()))
+        // Today isn't over, so it doesn't count as a third day.
+        assertNull(trendTakeaway(dayTotals(hour, hour, hour, partialLast = true), hour.toDouble()))
+    }
+
+    @Test
+    fun `the lightest and heaviest day are whole days`() {
+        val min = 60_000L
+        // The last day has the least so far but isn't over.
+        val week = dayTotals(80 * min, 302 * min, null, 120 * min, 5 * min, partialLast = true)
+
+        assertEquals(
+            "Lightest day: Tue 1 Dec, 1h 20m. Heaviest: Wed 2 Dec, 5h 02m.",
+            lightAndHeavy(week, today = d1.plusDays(4)),
+        )
+        assertNull(lightAndHeavy(dayTotals(80 * min, 90 * min), today = d1.plusDays(4)))
+        assertNull(lightAndHeavy(dayTotals(80 * min, 80 * min, 80 * min), today = d1.plusDays(4)))
+    }
+
+    @Test
+    fun `opens a day and time per open come from the last week's whole days`() {
+        val min = 60_000L
+        val days = (0 until 8).map { AppHistoryDay(d1.plusDays(it.toLong()), 48 * min, 12) } +
+            AppHistoryDay(d1.plusDays(8), 1 * min, 1, partial = true)
+
+        assertEquals("About 12 opens a day · about 4m each", openHabit(AppHistory("a", "A", days, 0.1)))
+        assertEquals("About 12 opens a day · about 4 minutes each", openHabit(AppHistory("a", "A", days, 0.1), ::spokenDuration))
+    }
+
+    @Test
+    fun `rare or short opens are worded, unopened apps say nothing`() {
+        val min = 60_000L
+        fun week(ms: Long, opens: List<Int>) = AppHistory("a", "A", opens.mapIndexed { i, n -> AppHistoryDay(d1.plusDays(i.toLong()), ms, n) }, 0.1)
+
+        assertEquals("Less than one open a day · about 14m each", openHabit(week(2 * min, listOf(1, 0, 0, 0, 0, 0, 0))))
+        assertEquals("About 1 open a day · under a minute each", openHabit(week(min / 2, listOf(1, 1, 1))))
+        assertNull(openHabit(week(2 * min, listOf(0, 0, 0))))
+        assertNull(openHabit(AppHistory("a", "A", listOf(AppHistoryDay(d1, null, null)), 0.0)))
+        assertNull(openHabit(AppHistory("a", "A", listOf(AppHistoryDay(d1, min, 3, partial = true)), 0.0)))
+    }
+
     @Test
     fun `weeks start on Monday, and unfinished or incomplete ones are marked`() {
         val end = LocalDate.of(2026, 12, 8) // a Tuesday

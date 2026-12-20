@@ -35,6 +35,7 @@ import sk.usagesync.ui.Trend
 import sk.usagesync.ui.UsageSource
 import sk.usagesync.ui.appHistory
 import sk.usagesync.ui.usualByNow
+import sk.usagesync.ui.steadyAverageMs
 import java.time.LocalDate
 import java.time.Instant
 import java.time.ZoneId
@@ -119,6 +120,9 @@ class MainActivity : ComponentActivity() {
                 totals,
                 tools.topApps(start, end).get(),
                 hours = if (days == 1) UsageStore.get(applicationContext).hourTotals(end, includeSystem = false) else emptyMap(),
+                previousAverageMs = if (days == 1) null else {
+                    tools.dailyTotals(start.minusDays(days.toLong()), start.minusDays(1)).get().steadyAverageMs()
+                },
             )
         }
 

@@ -42,7 +42,13 @@ data class Trend(
     val totals: DailyTotals,
     val top: TopApps,
     val hours: Map<Int, Long> = emptyMap(),
+    /** The daily average of the same number of days just before; null when too few of them are whole. */
+    val previousAverageMs: Double? = null,
 )
+
+/** The average, or null when fewer than [MIN_DAYS_FOR_USUAL] whole days have data. */
+internal fun DailyTotals.steadyAverageMs(): Double? =
+    averageMs.takeIf { days.count { !it.partial && it.foregroundMs != null } >= MIN_DAYS_FOR_USUAL }
 
 /** One app on one day. [ms] and [launches] are null where nothing was collected. */
 data class AppHistoryDay(val day: LocalDate, val ms: Long?, val launches: Int?, val partial: Boolean = false)
@@ -69,6 +75,14 @@ data class AppHistory(
 
     /** Over the last week's complete days with data, unrounded; null if there are none. */
     val averageMs: Double? get() = lastWeek.filter { !it.partial }.mapNotNull { it.ms }.let { if (it.isEmpty()) null else it.average() }
+
+    private val wholeWeek get() = lastWeek.filter { !it.partial && it.ms != null && it.launches != null }
+
+    /** Opens a day over the last week's complete days with data; null if there are none. */
+    val opensPerDay: Double? get() = wholeWeek.let { if (it.isEmpty()) null else it.sumOf { d -> d.launches!! }.toDouble() / it.size }
+
+    /** Time per open over the same days; null when the app wasn't opened on them. */
+    val msPerOpen: Long? get() = wholeWeek.sumOf { it.launches!! }.let { opens -> if (opens == 0) null else wholeWeek.sumOf { it.ms!! } / opens }
 }
 
 /** The screens' view of the database. Every call may throw when the database can't be read. */

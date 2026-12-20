@@ -111,9 +111,32 @@ private fun AppHeader(history: AppHistory) {
         AppIcon(history.pkg, history.label, 68.dp)
         Column {
             Text(history.label, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(history.pkg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // How the app is used rather than its package name, which says nothing to most people.
+            if (openHabit(history) != null) {
+                Text(
+                    openHabit(history).orEmpty(),
+                    Modifier.semantics { contentDescription = openHabit(history, ::spokenDuration).orEmpty() },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
+}
+
+/**
+ * "About 12 opens a day · about 4m each", over the last 7 whole days. Null when there is no
+ * whole day yet or the app wasn't opened on them.
+ */
+internal fun openHabit(history: AppHistory, format: (Long) -> String = ::formatDuration): String? {
+    val opens = history.opensPerDay ?: return null
+    val each = history.msPerOpen ?: return null
+    val perDay = when (val n = opens.roundHalfUp()) {
+        0L -> "Less than one open a day"
+        1L -> "About 1 open a day"
+        else -> "About $n opens a day"
+    }
+    return perDay + " · " + if (each < 60_000) "under a minute each" else "about ${format(each)} each"
 }
 
 /** A category the user picked here; its own object, so a late failure undoes only itself. */
