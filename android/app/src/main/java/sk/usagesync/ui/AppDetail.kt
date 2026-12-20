@@ -154,8 +154,7 @@ private fun CategoryChip(history: AppHistory, source: UsageSource) {
             }
         }
     }
-    // A chip of its own rather than a menu item: a dialog opening while the menu closes fights
-    // it for focus.
+    // A chip of its own rather than a menu item, so the name field opens below in place.
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f, fill = false)) {
             AssistChip(
@@ -189,10 +188,9 @@ private fun CategoryChip(history: AppHistory, source: UsageSource) {
         )
     }
     if (naming) {
-        CategoryNameDialog(
-            title = "New category",
+        CategoryNameField(
             confirm = "Create",
-            onDismiss = { naming = false },
+            onCancel = { naming = false },
             onConfirm = { name ->
                 naming = false
                 // Shown at once under a temporary id; saved, then the real one takes its place.

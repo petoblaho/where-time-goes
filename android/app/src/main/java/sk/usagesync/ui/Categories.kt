@@ -2,7 +2,13 @@ package sk.usagesync.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -13,6 +19,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
@@ -24,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -43,34 +51,38 @@ internal fun CategoryBadge(category: Category, size: Int = 32) {
     }
 }
 
-/** Asks for a category's name; [onConfirm] gets what was typed, never blank. */
+/**
+ * A category name typed in place, in a card with Cancel and [confirm]; [onConfirm] gets what was
+ * typed, never blank. Inline rather than in a dialog, so the keyboard pushes the screen up.
+ */
 @Composable
-internal fun CategoryNameDialog(
-    title: String,
+internal fun CategoryNameField(
     confirm: String,
-    onDismiss: () -> Unit,
+    onCancel: () -> Unit,
     onConfirm: (String) -> Unit,
+    modifier: Modifier = Modifier,
     initial: String = "",
+    shape: Shape = RoundedCornerShape(28.dp),
 ) {
     var name by remember { mutableStateOf(initial) }
     val valid = name.isNotBlank()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
+    Surface(modifier.fillMaxWidth(), shape = shape, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it.take(AppCategories.MAX_NAME) },
-                label = { Text("Name") },
+                label = { Text("Category name") },
                 singleLine = true,
-                supportingText = { Text("${name.length} / ${AppCategories.MAX_NAME}") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (valid) onConfirm(name) }),
+                modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
             )
-        },
-        confirmButton = { TextButton(onClick = { onConfirm(name) }, enabled = valid) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onCancel) { Text("Cancel") }
+                TextButton(onClick = { onConfirm(name) }, enabled = valid) { Text(confirm) }
+            }
+        }
+    }
 }
 
 /**
@@ -110,6 +122,13 @@ internal fun CategoriesSection(source: UsageSource) {
             val own = load.value
             val count = own.size + 1
             own.forEachIndexed { i, category ->
+                if (renaming?.id == category.id) {
+                    CategoryNameField("Rename", initial = category.label, shape = groupShape(i, count), onCancel = { renaming = null }, onConfirm = { name ->
+                        renaming = null
+                        run { source.renameCategory(category.id, name) }
+                    })
+                    return@forEachIndexed
+                }
                 GroupRow(
                     category.label, groupShape(i, count),
                     icon = null,
@@ -121,7 +140,12 @@ internal fun CategoriesSection(source: UsageSource) {
                     leading = { CategoryBadge(category) },
                 )
             }
-            GroupRow(
+            if (adding) {
+                CategoryNameField("Create", shape = groupShape(own.size, count), onCancel = { adding = false }, onConfirm = { name ->
+                    adding = false
+                    run { source.createCategory(name) }
+                })
+            } else GroupRow(
                 "Add category", groupShape(own.size, count), icon = AppIcons.Add,
                 detail = if (own.isEmpty()) "Your own groups next to Social, Video and the rest. Move apps into them in App detail." else null,
                 control = Modifier.clickable(role = Role.Button) { adding = true },
@@ -130,18 +154,6 @@ internal fun CategoriesSection(source: UsageSource) {
     }
     error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
-    if (adding) {
-        CategoryNameDialog("New category", "Create", onDismiss = { adding = false }, onConfirm = { name ->
-            adding = false
-            run { source.createCategory(name) }
-        })
-    }
-    renaming?.let { category ->
-        CategoryNameDialog("Rename category", "Rename", initial = category.label, onDismiss = { renaming = null }, onConfirm = { name ->
-            renaming = null
-            run { source.renameCategory(category.id, name) }
-        })
-    }
     deleting?.let { category ->
         AlertDialog(
             onDismissRequest = { deleting = null },

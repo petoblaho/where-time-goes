@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -135,30 +136,20 @@ class UsageSyncAppTest {
     /** Scrolling stops when the row is just visible, which can be behind the navigation, so go on a bit. */
     private fun clickSetting(title: String) = clickAboveNav { compose.onNodeWithText(title) }
 
-    /**
-     * Opens a category name dialog over the app, types [text] and confirms with [confirm]. Over
-     * the whole app (window insets) the dialog's focused field keeps Robolectric's frames coming
-     * for ever, so the test clock is paused while it is open.
-     */
+    /** Opens a category name field, types [text] and confirms with [confirm]. */
     private fun nameDialog(open: () -> Unit, text: String, confirm: String, replace: Boolean = false) {
         open()
-        compose.mainClock.autoAdvance = false
-        try {
-            compose.mainClock.advanceTimeBy(1_000)
-            val field = compose.onNode(hasSetTextAction())
-            if (replace) field.performTextReplacement(text) else field.performTextInput(text)
-            compose.onNodeWithText(confirm).performClick()
-            compose.mainClock.advanceTimeBy(1_000)
-        } finally {
-            compose.mainClock.autoAdvance = true
-        }
+        val field = compose.onNode(hasSetTextAction())
+        if (replace) field.performTextReplacement(text) else field.performTextInput(text)
+        clickAboveNav { compose.onNodeWithText(confirm) }
     }
 
     /** Scrolls [node] into view and out from under the floating navigation, then clicks it. */
     private fun clickAboveNav(node: () -> SemanticsNodeInteraction) {
         node().performScrollTo()
-        val nav = compose.onNodeWithContentDescription("Trends").getUnclippedBoundsInRoot()
-        if (node().getUnclippedBoundsInRoot().bottom > nav.top) {
+        // App detail has no navigation.
+        val nav = compose.onAllNodesWithContentDescription("Trends").fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+        if (nav != null && node().getUnclippedBoundsInRoot().bottom.value > nav.top / compose.density.density) {
             compose.onNode(hasScrollAction()).performTouchInput { swipeUp(startY = centerY, endY = centerY - 150f) }
         }
         node().performClick()
@@ -480,10 +471,10 @@ class UsageSyncAppTest {
     }
 
     @Test
-    fun `the name dialog passes on what was typed`() {
+    fun `the name field passes on what was typed`() {
         var named: String? = null
         compose.setContent {
-            UsageSyncTheme { CategoryNameDialog("New category", "Create", onDismiss = {}, onConfirm = { named = it }) }
+            UsageSyncTheme { CategoryNameField("Create", onCancel = {}, onConfirm = { named = it }) }
         }
         compose.onNode(hasSetTextAction()).performTextInput("Evening")
         compose.onNodeWithText("Create").performClick()
