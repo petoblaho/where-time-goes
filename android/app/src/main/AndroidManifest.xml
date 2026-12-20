@@ -15,7 +15,7 @@
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:label="Usage Sync"
+        android:label="WhereTimeGoes"
         android:theme="@style/Theme.UsageSync">
 
         <activity
