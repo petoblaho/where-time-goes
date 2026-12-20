@@ -118,7 +118,7 @@ fun MainShell(
                 } else tabState.SaveableStateProvider(tab.name) {
                     when (tab) {
                         Tab.Today -> TodayScreen(source, dataVersion, status, onCollect, today, onOpenApp = open, modifier)
-                        Tab.Trends -> TrendsScreen(source, dataVersion, today, onOpenApp = { open(it, today()) }, modifier)
+                        Tab.Trends -> TrendsScreen(source, dataVersion, today, onOpenApp = open, modifier)
                         Tab.Insights -> InsightsScreen(source, dataVersion, today, onOpenApp = { open(it, today()) }, modifier)
                         Tab.Settings -> SettingsScreen(source, dataVersion, today, openUsageAccessSettings, openBatterySettings, openSourceCode, modifier, openOverlaySettings)
                     }

@@ -666,10 +666,30 @@ class UsageSyncAppTest {
         compose.onNodeWithText("Yesterday").assertIsDisplayed()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Top apps yesterday"))
 
-        // 7 and 30 days always end today.
+        // 7 and 30 days always end today, and Day starts from today again.
         compose.onNodeWithText("7 days").performClick()
         compose.waitForIdle()
         assertEquals(today to 7, loader.trendCalls.last())
+        compose.onNodeWithText("Day").performClick()
+        compose.waitForIdle()
+        assertEquals(today to 1, loader.trendCalls.last())
+    }
+
+    @Test
+    fun `an app opened from an earlier day in trends opens on that day`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        openTab("Trends")
+        compose.onNodeWithText("Day").performClick()
+        compose.onNodeWithContentDescription("Previous day").performClick()
+        compose.onNodeWithContentDescription("Previous day").performClick()
+        compose.waitForIdle()
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("YouTube"))
+        compose.onNodeWithText("YouTube").performClick()
+        compose.waitForIdle()
+
+        assertEquals(today.minusDays(2), loader.appEnds.last())
     }
 
     @Test

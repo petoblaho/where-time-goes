@@ -36,7 +36,6 @@ import kotlinx.coroutines.CancellationException
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.tools.DailyTotals
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 /** Loading state shared by Trends and App detail: keeps old data on screen while reloading. */
@@ -89,7 +88,8 @@ fun TrendsScreen(
     source: UsageSource,
     dataVersion: Int,
     today: () -> LocalDate,
-    onOpenApp: (String) -> Unit,
+    /** Opens an app's detail on the given day: the one the list is about. */
+    onOpenApp: (String, LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var period by rememberSaveable { mutableStateOf(7) }
@@ -106,8 +106,8 @@ fun TrendsScreen(
         contentPadding = PaddingValues(top = 16.dp, bottom = LocalBottomSpace.current),
     ) {
         item(key = "title") { Text(tr("Trends", "Trendy"), style = MaterialTheme.typography.headlineLarge) }
-        item(key = "period") { ChoicePills(periods(), period, onSelect = { period = it }, modifier = Modifier.fillMaxWidth()) }
-        if (period == 1) item(key = "day") { DayStepper(end, now, onDay = { daysBack = ChronoUnit.DAYS.between(it, now).toInt().coerceAtLeast(0) }) }
+        item(key = "period") { ChoicePills(periods(), period, onSelect = { period = it; daysBack = 0 }, modifier = Modifier.fillMaxWidth()) }
+        if (period == 1) item(key = "day") { DayStepper(end, now, onPrevious = { daysBack++ }, onNext = { daysBack = (daysBack - 1).coerceAtLeast(0) }) }
         when (load) {
             Load.Loading -> item(key = "loading") { LoadingBody() }
             is Load.Failed -> item(key = "failed") {
@@ -133,7 +133,7 @@ fun TrendsScreen(
                         )
                     }
                     items(trend.top.apps, key = { "app:" + it.pkg }) {
-                        AppRow(it, top = trend.top.apps.first().foregroundMs, onClick = { onOpenApp(it.pkg) })
+                        AppRow(it, top = trend.top.apps.first().foregroundMs, onClick = { onOpenApp(it.pkg, end) })
                     }
                 }
             }
@@ -172,7 +172,10 @@ private fun TrendCard(trend: Trend, today: LocalDate) {
             )
             // The comparison when there is one: it says more than the period's total.
             fun summary(format: (Long) -> String) =
-                if (oneDay) daySubtitle(day, today)
+                if (oneDay) {
+                    daySubtitle(day, today) +
+                        if (day != today && trend.totals.days.single().partial) tr(" · only part of the day was collected", " · zachytená len časť dňa") else ""
+                }
                 else trendTakeaway(trend.totals, trend.previousAverageMs, format)
                     ?: format(trend.top.totalMs) + tr(" in total, ${dayTitle(trend.days.first(), today)} to today", " spolu, ${dayTitle(trend.days.first(), today)} až dnes")
             Text(
@@ -239,18 +242,21 @@ internal fun lightAndHeavy(totals: DailyTotals, today: LocalDate, format: (Long)
         tr("Heaviest: ", "Najťažší: ") + "${dayTitle(heavy.day, today)}, ${format(heavy.foregroundMs!!)}."
 }
 
-/** The Day view's day, with arrows to the day before and after; never past [today]. */
+/**
+ * The Day view's day, with arrows to the day before and after; never past [today]. The arrows
+ * count days rather than set a date, so two quick taps move two days.
+ */
 @Composable
-private fun DayStepper(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit) {
+private fun DayStepper(day: LocalDate, today: LocalDate, onPrevious: () -> Unit, onNext: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onDay(day.minusDays(1)) }) { Icon(AppIcons.Previous, contentDescription = tr("Previous day", "Predchádzajúci deň")) }
+        IconButton(onClick = onPrevious) { Icon(AppIcons.Previous, contentDescription = tr("Previous day", "Predchádzajúci deň")) }
         Text(
             dayTitle(day, today),
             Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
-        IconButton(onClick = { onDay(day.plusDays(1)) }, enabled = day < today) {
+        IconButton(onClick = onNext, enabled = day < today) {
             Icon(AppIcons.Next, contentDescription = tr("Next day", "Nasledujúci deň"))
         }
     }
