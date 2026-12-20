@@ -27,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.tools.DailyTotals
@@ -76,6 +77,8 @@ class UsageSyncAppTest {
         override suspend fun history() = history
         override suspend fun daysToDelete(settings: HistorySettings) = daysToDelete
         override suspend fun changeHistory(settings: HistorySettings) { history = settings }
+        val chosenCategories = mutableListOf<Pair<String, AppCategory?>>()
+        override suspend fun chooseCategory(pkg: String, category: AppCategory?) { chosenCategories += pkg to category }
         override fun device() = DeviceInfo("0.4-local", batteryUnrestricted = false)
     }
 
@@ -404,6 +407,39 @@ class UsageSyncAppTest {
 
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("8 launches · 25 %").assertIsDisplayed()
+    }
+
+    @Test
+    fun `categories add up the apps and open to show them`() {
+        val categorized = sampleDay.copy(
+            categories = mapOf("com.google.android.youtube" to AppCategory.VIDEO, "com.instagram.android" to AppCategory.SOCIAL),
+        )
+        setApp(access = true, loader = FakeLoader { _, _ -> categorized })
+        val list = compose.onNode(hasScrollAction())
+
+        list.performScrollToNode(hasText("Top apps"))
+        compose.onNodeWithText("Categories").performClick()
+        list.performScrollToNode(hasText("Social"))
+        compose.onNodeWithText("1 app · 8 launches · 25 %").assertExists()
+        compose.onNodeWithText("Instagram").assertDoesNotExist()
+
+        compose.onNodeWithText("Social").performClick()
+        list.performScrollToNode(hasText("Instagram"))
+        compose.onNodeWithText("Instagram").assertExists()
+    }
+
+    @Test
+    fun `the category can be changed in the detail`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+
+        compose.onNodeWithText("YouTube").performClick()
+        compose.onNodeWithContentDescription("Category: Other. Change category").performClick()
+        compose.onNodeWithText("Video").performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf("com.google.android.youtube" to AppCategory.VIDEO), loader.chosenCategories)
+        compose.onNodeWithContentDescription("Category: Video. Change category").assertExists()
     }
 
     @Test

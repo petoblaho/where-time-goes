@@ -12,6 +12,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import sk.usagesync.core.data.AppCategories
+import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.HistoryPreferences
 import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.data.UsageCollector
@@ -58,6 +60,7 @@ class MainActivity : ComponentActivity() {
     // Not cached on failure, so a passing problem (disk, Keystore busy) clears on the next load.
     // A lost key (DatabaseKeyException) stays lost; the Today screen says so without a retry.
     private val tools by lazy { UsageTools(UsageStore.get(applicationContext)) }
+    private val categories by lazy { AppCategories(applicationContext) }
 
     /** The screens' queries; opening the database touches the Keystore and disk, so all run on IO. */
     private inner class Source : UsageSource {
@@ -65,14 +68,16 @@ class MainActivity : ComponentActivity() {
             val store = UsageStore.get(applicationContext)
             val before = day.minusDays(1)
             val complete = store.collectedDays(day, day)[day]
+            val apps = tools.allApps(day, day, excludeSystem = !includeSystem).get()
             DayUsage(
-                tools.allApps(day, day, excludeSystem = !includeSystem).get(),
+                apps,
                 tools.dataThrough(),
                 hasData = complete != null,
                 partial = complete == false,
                 hours = store.hourTotals(day, includeSystem),
                 previousMs = tools.dailyTotals(before, before, excludeSystem = !includeSystem).get()
                     .days.single().takeUnless { it.partial }?.foregroundMs,
+                categories = apps.apps.associate { it.pkg to categories.categoryOf(it.pkg) },
             )
         }
 
@@ -97,8 +102,10 @@ class MainActivity : ComponentActivity() {
             val share = listOf(true, false).firstNotNullOfOrNull { excludeSystem ->
                 tools.allApps(week, end, excludeSystem).get().apps.find { it.pkg == pkg }?.share
             }
-            appHistory(pkg, totals, usage, share ?: 0.0)
+            appHistory(pkg, totals, usage, share ?: 0.0, categories.automatic(pkg), categories.chosen(pkg))
         }
+
+        override suspend fun chooseCategory(pkg: String, category: AppCategory?) = io { categories.choose(pkg, category) }
 
         override suspend fun settings() = io {
             val stats = UsageStore.get(applicationContext).stats()
