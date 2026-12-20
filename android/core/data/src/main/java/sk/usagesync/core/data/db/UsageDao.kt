@@ -64,7 +64,14 @@ abstract class UsageDao {
     protected abstract suspend fun storedPip(day: String): Long
 
     @Query("SELECT COUNT(*) > 0 FROM collected_days WHERE day = :day AND complete = 1 AND calc_version >= :version")
-    protected abstract suspend fun isFinal(day: String, version: Int = TIMES_VERSION): Boolean
+    protected abstract suspend fun isFinal(day: String, version: Int): Boolean
+
+    /**
+     * Removes days without use from before the first day with use. Earlier versions stored them
+     * for days Android had no events left for; they are not evidence of no use.
+     */
+    @Query("DELETE FROM collected_days WHERE total_ms = 0 AND day < (SELECT MIN(day) FROM app_usage_daily)")
+    abstract suspend fun deleteLeadingEmptyDays()
 
     /** One query, so a collection writing meanwhile can't make the numbers disagree. */
     @Query(
@@ -193,14 +200,16 @@ abstract class UsageDao {
             val newPip = rows.sumOf { it.pipMs }
             val oldPip = storedPip(day)
             if (newTotal < oldTotal || newTotal + newPip < oldTotal + oldPip) return false
-            if (isFinal(day) && (newTotal != oldTotal || newPip != oldPip)) return false
+            if (isFinal(day, TIMES_VERSION) && (newTotal != oldTotal || newPip != oldPip)) return false
         }
 
+        // Android may have dropped the start of the day since it was collected as a whole.
+        val staysComplete = complete || isFinal(day, CUT_DAYS_VERSION)
         deleteDay(day)
         insertUsage(rows)
         deleteHours(day)
         insertHours(hours)
-        upsertCollectedDay(CollectedDayEntity(day, newTotal, complete, collectedAt))
+        upsertCollectedDay(CollectedDayEntity(day, newTotal, staysComplete, collectedAt))
         return true
     }
 }

@@ -95,6 +95,11 @@ class MigrationTest {
             assertEquals(emptyList<AppUsageHourlyEntity>(), dao.hoursForDay("2026-12-19"))
             assertEquals(emptyList<String>(), dao.completeDays())
 
+            // Version 2 also called days complete whose start Android had already dropped.
+            val cut = AppUsageDailyEntity("2026-12-19", "yt", 41_000, 3, pipMs = 21_000)
+            assertTrue(dao.saveDay("2026-12-19", listOf(cut), listOf(AppUpdate("yt", "YouTube", false)), false, 8))
+            assertEquals(listOf(CollectedDayRow("2026-12-19", false)), dao.collectedDaysBetween("2026-12-19", "2026-12-19"))
+
             val hours = listOf(AppUsageHourlyEntity("2026-12-19", "yt", 20, 41_000, 21_000))
             val row = AppUsageDailyEntity("2026-12-19", "yt", 41_000, 3, pipMs = 21_000)
             assertTrue(dao.saveDay("2026-12-19", listOf(row), listOf(AppUpdate("yt", "YouTube", false)), true, 8, hours))

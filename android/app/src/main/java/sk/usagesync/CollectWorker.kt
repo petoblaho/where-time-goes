@@ -78,10 +78,12 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
             val now = System.currentTimeMillis()
             var written = 0
-            UsageCollector.collect(context, days).forEach { (day, rows) ->
+            UsageCollector.collect(context, days).forEach { (day, collected) ->
                 val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-                if (store.saveDay(day, rows, complete = now >= dayEnd, collectedAt = now)) written++
+                val complete = now >= dayEnd && !collected.cut
+                if (store.saveDay(day, collected.apps, complete, collectedAt = now)) written++
             }
+            store.deleteFalseZeroDays()
             written
         }
 

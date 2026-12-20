@@ -28,9 +28,13 @@ const val CALC_VERSION = 3
 /** The last [CALC_VERSION] that changed a day's times; later ones only added detail to them. */
 const val TIMES_VERSION = 2
 
+/** Since this [CALC_VERSION], a day Android had already dropped the start of isn't complete. */
+const val CUT_DAYS_VERSION = 3
+
 /**
  * One row per collected day, including days with no use, so "no use" (0) and "no data"
- * (no row) can be told apart. `complete` is true once the day was collected after it ended.
+ * (no row) can be told apart. `complete` is true once the day was collected after it ended,
+ * from events that covered all of it.
  * `calc_version` is the [CALC_VERSION] that produced the day's rows.
  */
 @Entity(tableName = "collected_days")

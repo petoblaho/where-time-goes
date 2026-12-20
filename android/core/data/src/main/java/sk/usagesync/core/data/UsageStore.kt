@@ -46,6 +46,9 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
         )
     }
 
+    /** Removes zero days from before the first use; see `UsageDao.deleteLeadingEmptyDays`. */
+    suspend fun deleteFalseZeroDays() = dao.deleteLeadingEmptyDays()
+
     suspend fun appsForDay(day: LocalDate): List<AppDay> =
         dao.appsForDay(day.toString()).map { AppDay(day, it.pkg, it.label, it.foregroundMs, it.launches, it.isSystem, it.pipMs) }
 

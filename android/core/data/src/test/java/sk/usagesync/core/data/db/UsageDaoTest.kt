@@ -278,4 +278,28 @@ class UsageDaoTest {
         assertTrue(dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 5_000)), listOf(app("a")), true, 3, listOf(hour("a", 9, 5_000))))
         assertEquals(listOf(hour("a", 9, 5_000)), dao.hoursForDay("2026-12-08"))
     }
+
+    @Test
+    fun `zero days before the first use are removed, later ones stay`() = runTest {
+        dao.saveDay("2026-12-10", emptyList(), emptyList(), true, 1)
+        dao.deleteLeadingEmptyDays()
+        assertEquals(0L, dao.storedTotal("2026-12-10")) // nothing to compare with yet
+
+        dao.saveDay("2026-12-11", listOf(usage("2026-12-11", "a", 5_000)), listOf(app("a")), true, 1)
+        dao.saveDay("2026-12-12", emptyList(), emptyList(), true, 1)
+        dao.deleteLeadingEmptyDays()
+
+        assertNull(dao.storedTotal("2026-12-10"))
+        assertEquals(0L, dao.storedTotal("2026-12-12"))
+    }
+
+    @Test
+    fun `a whole day stays complete when its start was dropped later`() = runTest {
+        val day = listOf(usage("2026-12-08", "a", 5_000))
+        dao.saveDay("2026-12-08", day, listOf(app("a")), true, 1)
+
+        dao.saveDay("2026-12-08", day, listOf(app("a")), false, 2)
+
+        assertEquals(listOf("2026-12-08"), dao.completeDays())
+    }
 }

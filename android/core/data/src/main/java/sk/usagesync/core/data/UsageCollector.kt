@@ -28,10 +28,16 @@ data class AppDay(
     val hours: List<HourUse> = emptyList(),
 )
 
+/** One day's collected use. [cut] means Android had already dropped the start of the day. */
+data class CollectedDay(val apps: List<AppDay>, val cut: Boolean)
+
 object UsageCollector {
 
     /** Look back before midnight so an app already open at 00:00 is counted correctly. */
     private const val LOOKBACK_MS = 6 * 60 * 60 * 1000L
+
+    /** Longer than Android keeps detailed events (about 7 to 10 days). */
+    private const val RETENTION_MS = 60 * 24 * 60 * 60 * 1000L
 
     fun hasUsageAccess(context: Context): Boolean {
         val ops = context.getSystemService(AppOpsManager::class.java)
@@ -43,8 +49,11 @@ object UsageCollector {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    /** Collects the given days (local calendar days in the phone's timezone). */
-    fun collect(context: Context, days: Collection<LocalDate>): Map<LocalDate, List<AppDay>> {
+    /**
+     * Collects the given days (local calendar days in the phone's timezone). Days Android no
+     * longer has any events for are missing from the result: that is no data, not zero use.
+     */
+    fun collect(context: Context, days: Collection<LocalDate>): Map<LocalDate, CollectedDay> {
         val usm = context.getSystemService(UsageStatsManager::class.java)
         val pm = context.packageManager
         val zone = ZoneId.systemDefault()
@@ -52,14 +61,26 @@ object UsageCollector {
         val home = defaultHome(pm)
         val apps = HashMap<String, AppInfo>()
 
-        return days.associateWith { day ->
-            val (start, end) = ForegroundTime.dayWindow(day, zone, now) ?: return@associateWith emptyList()
+        val oldest = oldestEvent(usm, now) ?: return emptyMap()
+
+        return days.mapNotNull { day ->
+            val (start, end) = ForegroundTime.dayWindow(day, zone, now) ?: return@mapNotNull null
+            val coverage = ForegroundTime.coverage(start, end, oldest)
+            if (coverage == Coverage.NONE) return@mapNotNull null
             val hourly = HourlyUse(zone)
-            ForegroundTime.compute(events(usm, start - LOOKBACK_MS, end), start, end, hourly::add).map { (pkg, t) ->
+            val rows = ForegroundTime.compute(events(usm, start - LOOKBACK_MS, end), start, end, hourly::add).map { (pkg, t) ->
                 val info = apps.getOrPut(pkg) { appInfo(pm, pkg, home) }
                 AppDay(day, pkg, info.label, t.foregroundMs, t.launches, info.isSystem, t.pipMs, hourly.hours(pkg))
             }
-        }
+            day to CollectedDay(rows, cut = coverage == Coverage.CUT)
+        }.toMap()
+    }
+
+    /** Time of the oldest event of any kind that Android still has; null if there is none. */
+    private fun oldestEvent(usm: UsageStatsManager, now: Long): Long? {
+        val events = usm.queryEvents(now - RETENTION_MS, now)
+        val e = UsageEvents.Event()
+        return if (events.getNextEvent(e)) e.timeStamp else null
     }
 
     /**
