@@ -5,7 +5,9 @@ import androidx.room3.Room
 import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
 import sk.usagesync.core.data.db.AppUpdate
 import sk.usagesync.core.data.db.AppUsageDailyEntity
+import sk.usagesync.core.data.db.AppUsageHourlyEntity
 import sk.usagesync.core.data.db.MIGRATION_1_2
+import sk.usagesync.core.data.db.MIGRATION_2_3
 import sk.usagesync.core.data.db.UsageDatabase
 import java.io.File
 import java.time.LocalDate
@@ -38,6 +40,9 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
             apps = rows.map { AppUpdate(it.pkg, it.label, it.isSystem) },
             complete = complete,
             collectedAt = collectedAt,
+            hours = rows.flatMap { app ->
+                app.hours.map { AppUsageHourlyEntity(key, app.pkg, it.hour, it.foregroundMs, it.pipMs) }
+            },
         )
     }
 
@@ -122,7 +127,7 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
             // The driver keeps its own reference to rawKey: it needs it for every new connection.
             val db = Room.databaseBuilder<UsageDatabase>(context, dbFile.absolutePath)
                 .setDriver(SQLCipherDriver(rawKey, null, null))
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
             return UsageStore(db)
         }

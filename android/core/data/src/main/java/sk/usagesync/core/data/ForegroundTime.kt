@@ -32,6 +32,9 @@ internal data class UsageEvent(
  */
 internal data class EventTotal(val foregroundMs: Long, val launches: Int, val pipMs: Long = 0L)
 
+/** One stretch of [from, until) in which the app was in front, or only visible if [pip]. */
+internal data class UsageInterval(val pkg: String, val from: Long, val until: Long, val pip: Boolean)
+
 /**
  * Pure part of [UsageCollector]: turns usage events into foreground time and launches per
  * app, for the window [start, end). Kept free of Android types so it runs in plain JUnit.
@@ -72,8 +75,17 @@ internal object ForegroundTime {
      * already open at midnight is counted from midnight. Time is clipped to [start, end);
      * a launch counts only if it happens inside the window. Apps still in the foreground or
      * visible at the last event are counted up to [end].
+     *
+     * [onInterval] gets every counted stretch of time, already clipped; per app the stretches
+     * add up to the returned totals. Apps under [MIN_FOREGROUND_MS] are reported too, though
+     * the result leaves them out.
      */
-    fun compute(events: Sequence<UsageEvent>, start: Long, end: Long): Map<String, EventTotal> {
+    fun compute(
+        events: Sequence<UsageEvent>,
+        start: Long,
+        end: Long,
+        onInterval: (UsageInterval) -> Unit = {},
+    ): Map<String, EventTotal> {
         val resumed = HashMap<String, MutableSet<String>>() // package -> resumed activity classes
         val paused = HashMap<String, MutableSet<String>>()  // package -> paused, still visible classes
         val replacedAt = HashMap<Pair<String, String>, Long>() // activity resumed while paused -> when
@@ -87,8 +99,11 @@ internal object ForegroundTime {
         var lastClosedAt = 0L
 
         fun add(to: HashMap<String, Long>, pkg: String, from: Long, until: Long) {
-            val ms = minOf(until, end) - maxOf(from, start)
-            if (ms > 0) to[pkg] = (to[pkg] ?: 0L) + ms
+            val clippedFrom = maxOf(from, start)
+            val clippedUntil = minOf(until, end)
+            if (clippedUntil <= clippedFrom) return
+            to[pkg] = (to[pkg] ?: 0L) + (clippedUntil - clippedFrom)
+            onInterval(UsageInterval(pkg, clippedFrom, clippedUntil, pip = to === pip))
         }
 
         fun close(pkg: String, ts: Long) {

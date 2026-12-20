@@ -242,4 +242,28 @@ class UsageDaoTest {
 
         assertEquals(3_000L, dao.dailyTotals("2026-12-08", "2026-12-08", emptyList()).single().foregroundMs)
     }
+
+    private fun hour(pkg: String, hour: Int, ms: Long) = AppUsageHourlyEntity("2026-12-08", pkg, hour, ms, 0)
+
+    @Test
+    fun `hours are summed over apps, without system apps unless asked`() = runTest {
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 3_000), usage("2026-12-08", "b", 4_000), usage("2026-12-08", "kb", 9_000)),
+            listOf(app("a"), app("b"), app("kb", isSystem = true)), true, 1,
+            listOf(hour("a", 9, 1_000), hour("a", 21, 2_000), hour("b", 9, 4_000), hour("kb", 9, 9_000)))
+
+        assertEquals(listOf(HourTotalRow(9, 5_000), HourTotalRow(21, 2_000)), dao.hourTotals("2026-12-08", includeSystem = false))
+        assertEquals(listOf(HourTotalRow(9, 14_000), HourTotalRow(21, 2_000)), dao.hourTotals("2026-12-08", includeSystem = true))
+    }
+
+    @Test
+    fun `a growing day replaces its hours and a refused one keeps them`() = runTest {
+        fun day(ms: Long) = listOf(usage("2026-12-08", "a", ms))
+        dao.saveDay("2026-12-08", day(1_000), listOf(app("a")), false, 1, listOf(hour("a", 8, 1_000)))
+
+        dao.saveDay("2026-12-08", day(5_000), listOf(app("a")), false, 2, listOf(hour("a", 9, 5_000)))
+        assertEquals(listOf(hour("a", 9, 5_000)), dao.hoursForDay("2026-12-08"))
+
+        assertFalse(dao.saveDay("2026-12-08", day(2_000), listOf(app("a")), true, 3, listOf(hour("a", 10, 2_000))))
+        assertEquals(listOf(hour("a", 9, 5_000)), dao.hoursForDay("2026-12-08"))
+    }
 }
