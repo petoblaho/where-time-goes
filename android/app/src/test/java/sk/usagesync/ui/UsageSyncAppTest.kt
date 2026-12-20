@@ -146,6 +146,14 @@ class UsageSyncAppTest {
     }
 
     @Test
+    fun `a day that isn't stored isn't shown as a day without use`() {
+        setApp(access = true, loader = FakeLoader { _, _ -> emptyDay.copy(hasData = false) })
+
+        compose.onNodeWithText("No data stored for this day.").assertIsDisplayed()
+        compose.onNodeWithText("0 min").assertDoesNotExist()
+    }
+
+    @Test
     fun `before the first collection the screen says nothing was collected yet`() {
         setApp(access = true, loader = FakeLoader { _, _ -> neverCollected })
 

@@ -54,7 +54,11 @@ class MainActivity : ComponentActivity() {
     /** The screens' queries; opening the database touches the Keystore and disk, so all run on IO. */
     private inner class Source : UsageSource {
         override suspend fun day(day: LocalDate, includeSystem: Boolean) = io {
-            DayUsage(tools.allApps(day, day, excludeSystem = !includeSystem).get(), tools.dataThrough())
+            DayUsage(
+                tools.allApps(day, day, excludeSystem = !includeSystem).get(),
+                tools.dataThrough(),
+                hasData = UsageStore.get(applicationContext).collectedDays(day, day).isNotEmpty(),
+            )
         }
 
         override suspend fun trend(end: LocalDate, days: Int) = io {

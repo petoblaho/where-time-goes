@@ -31,15 +31,34 @@ class HistoryPreferences(context: Context) {
 
     /** Returns only once written to disk; throws if that fails. */
     fun save(settings: HistorySettings) {
-        val saved = prefs.edit()
-            .putInt(KEEP_DAYS, settings.keepDays ?: 0)
-            .putBoolean(KEEP_HOURS, settings.keepHours)
-            .commit()
-        check(saved) { "Couldn't save the history settings" }
+        val old = load()
+        if (!put(settings).commit()) {
+            put(old).apply() // commit() had already changed the values in memory
+            error("Couldn't save the history settings")
+        }
+    }
+
+    private fun put(settings: HistorySettings) = prefs.edit()
+        .putInt(KEEP_DAYS, settings.keepDays ?: 0)
+        .putBoolean(KEEP_HOURS, settings.keepHours)
+
+    /** The day the user changed the settings on, from which [pruneDay] goes on. */
+    fun startPruning(today: LocalDate) = prefs.edit().putLong(PRUNE_DAY, today.toEpochDay()).apply()
+
+    /**
+     * The day to count back from when deleting unattended: [today], but at most one day later
+     * than on the previous call. If the phone's clock jumps ahead, history goes one day at a
+     * time instead of all at once, and stops when the clock is right again.
+     */
+    fun pruneDay(today: LocalDate): LocalDate {
+        val next = minOf(today.toEpochDay(), prefs.getLong(PRUNE_DAY, today.toEpochDay() - 1) + 1)
+        prefs.edit().putLong(PRUNE_DAY, next).apply()
+        return LocalDate.ofEpochDay(next)
     }
 
     private companion object {
         const val KEEP_DAYS = "keep_days"
         const val KEEP_HOURS = "keep_hours"
+        const val PRUNE_DAY = "prune_day"
     }
 }

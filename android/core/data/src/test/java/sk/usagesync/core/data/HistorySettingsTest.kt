@@ -38,6 +38,17 @@ class HistorySettingsTest {
     }
 
     @Test
+    fun `a clock far ahead moves the deletion by one day at a time`() {
+        val preferences = HistoryPreferences(context)
+        preferences.startPruning(today)
+
+        assertEquals(today, preferences.pruneDay(today))
+        assertEquals(today.plusDays(1), preferences.pruneDay(today.plusYears(1)))
+        assertEquals(today.plusDays(2), preferences.pruneDay(today.plusYears(1)))
+        assertEquals(today, preferences.pruneDay(today)) // the clock is right again
+    }
+
+    @Test
     fun `pruning follows the settings`() = runTest {
         val db = Room.inMemoryDatabaseBuilder(context, UsageDatabase::class.java).setDriver(AndroidSQLiteDriver()).build()
         try {

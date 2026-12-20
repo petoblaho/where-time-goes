@@ -6,8 +6,11 @@ import sk.usagesync.core.tools.DailyTotals
 import sk.usagesync.core.tools.TopApps
 import java.time.LocalDate
 
-/** What the Today screen shows for one day. [updatedAt] is the last collection (epoch ms). */
-data class DayUsage(val apps: TopApps, val updatedAt: Long?)
+/**
+ * What the Today screen shows for one day. [updatedAt] is the last collection (epoch ms).
+ * [hasData] is false for a day that isn't stored, which is different from a day without use.
+ */
+data class DayUsage(val apps: TopApps, val updatedAt: Long?, val hasData: Boolean = true)
 
 /** The Trends screen: every day of the period, and the apps ranked over it. */
 data class Trend(val days: List<LocalDate>, val totals: DailyTotals, val top: TopApps)
