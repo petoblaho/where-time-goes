@@ -29,7 +29,12 @@ data class InsightDay(val day: LocalDate, val insight: DayInsight?, val partial:
  * over it. Averages are over the whole days with habits, so today's half day doesn't pull
  * them down; they are null when there is no such day yet.
  */
-data class Insights(val days: List<InsightDay>, val mostOpened: List<RankedApp>) {
+data class Insights(
+    val days: List<InsightDay>,
+    val mostOpened: List<RankedApp>,
+    /** Apps whose pause is old enough to compare before and after; see [pauseEffect]. */
+    val pauseEffects: List<PauseEffect> = emptyList(),
+) {
 
     private val whole get() = days.filter { !it.partial }.mapNotNull { it.insight }
 

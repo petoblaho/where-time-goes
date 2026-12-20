@@ -114,6 +114,7 @@ fun InsightsScreen(
                 } else {
                     // One headline; what can be acted on comes next, the other numbers on request.
                     item(key = "pickups") { PickupsCard(insights, end) }
+                    if (insights.pauseEffects.isNotEmpty()) item(key = "pause-effect") { PauseEffectCard(insights.pauseEffects) }
                     if (quietFirst == true) item(key = "quiet") { QuietPhoneCard(insights, quiet) }
                     item(key = "more") {
                         TextButton(onClick = { more = !more }, Modifier.fillMaxWidth()) {
@@ -140,6 +141,29 @@ fun InsightsScreen(
                     if (quietFirst == false || (quietFirst == null && quiet.failed)) item(key = "quiet") { QuietPhoneCard(insights, quiet) }
                 }
             }
+        }
+    }
+}
+
+/** What changed for the apps with a pause, one plain sentence each. */
+@Composable
+private fun PauseEffectCard(effects: List<PauseEffect>) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Before and after the pause", style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+            effects.forEach { effect ->
+                Text(
+                    pauseEffectLine(effect),
+                    Modifier.semantics { contentDescription = pauseEffectLine(effect, ::spokenDuration) },
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            Text(
+                "Time a day over the last $EFFECT_DAYS days, against the $EFFECT_DAYS days before the pause. Other things change too, so take it as a hint.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
         }
     }
 }
