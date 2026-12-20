@@ -3,6 +3,7 @@ package sk.usagesync.ui
 import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistorySettings
+import sk.usagesync.core.data.PauseRule
 import sk.usagesync.core.data.QuietStep
 import sk.usagesync.core.data.TimeBack
 import sk.usagesync.core.tools.AppUsage
@@ -88,6 +89,18 @@ data class AppHistory(
     val msPerOpen: Long? get() = wholeWeek.sumOf { it.launches!! }.let { opens -> if (opens == 0) null else wholeWeek.sumOf { it.ms!! } / opens }
 }
 
+/** An app in the pause settings; [rule] is null while its pause is off. */
+data class PauseApp(val pkg: String, val label: String, val rule: PauseRule?)
+
+/**
+ * The pause settings: the apps opened most over the last week, then any other app with a
+ * pause. [canShow] is false while "Appear on top" isn't granted, without which no card comes.
+ */
+data class PauseSetup(val apps: List<PauseApp>, val canShow: Boolean)
+
+/** How many of the most opened apps the pause settings offer. */
+const val PAUSE_SUGGESTIONS = 5
+
 /** The screens' view of the database. Every call may throw when the database can't be read. */
 interface UsageSource {
     suspend fun day(day: LocalDate, includeSystem: Boolean): DayUsage
@@ -132,6 +145,15 @@ interface UsageSource {
 
     /** Deletes one of the user's categories; its apps go back to automatic. */
     suspend fun deleteCategory(id: String) {}
+
+    /** The apps a pause can be switched on for, and whether the card can be shown; see [PauseSetup]. */
+    suspend fun pauseSetup(end: LocalDate): PauseSetup = PauseSetup(emptyList(), canShow = true)
+
+    /** Switches the pause on for an app, or changes when it comes. Throws if it can't be saved. */
+    suspend fun savePause(rule: PauseRule) {}
+
+    /** Switches the pause off for an app. Throws if it can't be saved. */
+    suspend fun removePause(pkg: String) {}
 
     /** Cheap and never fails: no database involved. */
     fun device(): DeviceInfo

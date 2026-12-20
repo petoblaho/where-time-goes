@@ -14,6 +14,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import sk.usagesync.pause.PauseService
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.data.HistoryPreferences
 import sk.usagesync.core.data.HistorySettings
@@ -27,7 +28,7 @@ import java.util.concurrent.TimeUnit
  * Copies Android's short-lived usage events into the local database. No network: the app
  * doesn't even hold the INTERNET permission in this mode.
  *
- * Battery: no service, alarm or wakelock. WorkManager runs this about every 6 h, batched
+ * Battery: no alarm or wakelock, and no service of its own. WorkManager runs this about every 6 h, batched
  * with other system work and skipped while the battery is low. One run reads the local
  * event log for a few days (a few hundred ms of CPU).
  */
@@ -36,6 +37,8 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result =
         try {
             collectNow(applicationContext)
+            // Android may have stopped the pause service since the app was last open.
+            PauseService.sync(applicationContext)
             Result.success()
         } catch (e: CancellationException) {
             throw e // WorkManager stopped us (constraints, quota): not a failure.
