@@ -25,7 +25,7 @@ Design details: [docs/architecture.md](docs/architecture.md); the AI tools: [doc
 
 ## What is collected
 
-Per day and per app: package name, app label, foreground time, picture-in-picture time and launch count. No content, notifications, location or contacts.
+Per day and per app: package name, app label, foreground time, picture-in-picture time and launch count, and the two times split by hour of the day (the hours stay on the phone). No content, notifications, location or contacts.
 
 ## Build
 

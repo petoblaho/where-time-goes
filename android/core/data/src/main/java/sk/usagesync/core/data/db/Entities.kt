@@ -21,9 +21,12 @@ data class AppEntity(
 /**
  * Version of the usage calculation. Raise it when the numbers change: days stored by an older
  * version are then collected again while Android still has their events.
- * 2: picture-in-picture time.
+ * 2: picture-in-picture time. 3: time per hour.
  */
-const val CALC_VERSION = 2
+const val CALC_VERSION = 3
+
+/** The last [CALC_VERSION] that changed a day's times; later ones only added detail to them. */
+const val TIMES_VERSION = 2
 
 /**
  * One row per collected day, including days with no use, so "no use" (0) and "no data"
@@ -50,4 +53,18 @@ data class AppUsageDailyEntity(
     @ColumnInfo(name = "foreground_ms") val foregroundMs: Long,
     val launches: Int,
     @ColumnInfo(name = "pip_ms", defaultValue = "0") val pipMs: Long = 0L,
+)
+
+/**
+ * A day's `app_usage_daily` times split by local clock hour (0 to 23); rows only for hours with
+ * use. Days collected before this table existed have none, unless Android still had their
+ * events. Stays on the phone: not part of the server's tables.
+ */
+@Entity(tableName = "app_usage_hourly", primaryKeys = ["day", "package", "hour"])
+data class AppUsageHourlyEntity(
+    val day: String,
+    @ColumnInfo(name = "package") val pkg: String,
+    val hour: Int,
+    @ColumnInfo(name = "foreground_ms") val foregroundMs: Long,
+    @ColumnInfo(name = "pip_ms") val pipMs: Long,
 )

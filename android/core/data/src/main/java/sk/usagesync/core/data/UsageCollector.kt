@@ -14,7 +14,8 @@ import java.time.ZoneId
  * One app's usage on one day. [pipMs] is extra time the app was visible behind another app's
  * foreground time (see [AppTotal]). [isSystem] marks launchers, system UI and other apps without a
  * launcher icon (see [UsageCollector]); the tools leave them out of totals by default. It is
- * null when the app is no longer installed, so the stored label and flag are kept.
+ * null when the app is no longer installed, so the stored label and flag are kept. [hours]
+ * splits both times by clock hour; only the collector fills it in.
  */
 data class AppDay(
     val day: LocalDate,
@@ -24,6 +25,7 @@ data class AppDay(
     val launches: Int,
     val isSystem: Boolean?,
     val pipMs: Long = 0L,
+    val hours: List<HourUse> = emptyList(),
 )
 
 object UsageCollector {
@@ -52,9 +54,10 @@ object UsageCollector {
 
         return days.associateWith { day ->
             val (start, end) = ForegroundTime.dayWindow(day, zone, now) ?: return@associateWith emptyList()
-            ForegroundTime.compute(events(usm, start - LOOKBACK_MS, end), start, end).map { (pkg, t) ->
+            val hourly = HourlyUse(zone)
+            ForegroundTime.compute(events(usm, start - LOOKBACK_MS, end), start, end, hourly::add).map { (pkg, t) ->
                 val info = apps.getOrPut(pkg) { appInfo(pm, pkg, home) }
-                AppDay(day, pkg, info.label, t.foregroundMs, t.launches, info.isSystem, t.pipMs)
+                AppDay(day, pkg, info.label, t.foregroundMs, t.launches, info.isSystem, t.pipMs, hourly.hours(pkg))
             }
         }
     }

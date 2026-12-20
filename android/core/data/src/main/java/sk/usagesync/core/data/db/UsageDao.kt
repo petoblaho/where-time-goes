@@ -47,6 +47,9 @@ data class DayTotalRow(
     val launches: Int,
 )
 
+/** Foreground time of all apps in one clock hour. */
+data class HourTotalRow(val hour: Int, val foregroundMs: Long)
+
 @Dao
 abstract class UsageDao {
 
@@ -59,6 +62,9 @@ abstract class UsageDao {
 
     @Query("SELECT COALESCE(SUM(pip_ms), 0) FROM app_usage_daily WHERE day = :day")
     protected abstract suspend fun storedPip(day: String): Long
+
+    @Query("SELECT COUNT(*) > 0 FROM collected_days WHERE day = :day AND complete = 1 AND calc_version >= :version")
+    protected abstract suspend fun isFinal(day: String, version: Int = TIMES_VERSION): Boolean
 
     /** One query, so a collection writing meanwhile can't make the numbers disagree. */
     @Query(
@@ -113,8 +119,26 @@ abstract class UsageDao {
     )
     abstract suspend fun dailyTotals(from: String, to: String, excluded: List<String>): List<DayTotalRow>
 
+    /** The day's foreground time per hour, hours with use only; see `app_usage_hourly`. */
+    @Query(
+        """SELECT h.hour AS hour, SUM(h.foreground_ms) AS foregroundMs
+           FROM app_usage_hourly h LEFT JOIN apps a ON a.package = h.package
+           WHERE h.day = :day AND (:includeSystem OR COALESCE(a.is_system, 0) = 0)
+           GROUP BY h.hour ORDER BY h.hour"""
+    )
+    abstract suspend fun hourTotals(day: String, includeSystem: Boolean): List<HourTotalRow>
+
+    @Query("SELECT * FROM app_usage_hourly WHERE day = :day ORDER BY package, hour")
+    abstract suspend fun hoursForDay(day: String): List<AppUsageHourlyEntity>
+
     @Query("DELETE FROM app_usage_daily WHERE day = :day")
     protected abstract suspend fun deleteDay(day: String)
+
+    @Query("DELETE FROM app_usage_hourly WHERE day = :day")
+    protected abstract suspend fun deleteHours(day: String)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    protected abstract suspend fun insertHours(rows: List<AppUsageHourlyEntity>)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     protected abstract suspend fun insertUsage(rows: List<AppUsageDailyEntity>)
@@ -138,10 +162,12 @@ abstract class UsageDao {
     protected abstract suspend fun upsertCollectedDay(day: CollectedDayEntity)
 
     /**
-     * Replaces one day's rows, unless the new collection has less total time than what is
+     * Replaces one day's rows, with their split into [hours], unless the new collection has less total time than what is
      * stored. More time is the only expected change (the day grows, or a partial day gets
      * completed); less means Android already dropped some of that day's events, and the
-     * stored day is the better record. Returns true if the day was written.
+     * stored day is the better record. A finished day whose times are already right is only
+     * written with the same times, to add detail: other times mean its midnights moved, because
+     * the phone is in another time zone now, and the same use would end up on two days. Returns true if the day was written.
      */
     @Transaction
     open suspend fun saveDay(
@@ -150,9 +176,13 @@ abstract class UsageDao {
         apps: List<AppUpdate>,
         complete: Boolean,
         collectedAt: Long,
+        hours: List<AppUsageHourlyEntity> = emptyList(),
     ): Boolean {
         require(rows.all { it.day == day && it.foregroundMs >= 0 && it.pipMs >= 0 && it.launches >= 0 }) {
             "Invalid usage rows for $day"
+        }
+        require(hours.all { it.day == day && it.hour in 0..23 && it.foregroundMs >= 0 && it.pipMs >= 0 }) {
+            "Invalid hourly rows for $day"
         }
         // App info is current even when the day itself is kept.
         saveApps(apps)
@@ -160,13 +190,16 @@ abstract class UsageDao {
         val oldTotal = storedTotal(day)
         if (oldTotal != null) {
             // Picture-in-picture can turn into foreground time, so it is compared with it.
-            val shrinks = newTotal < oldTotal ||
-                newTotal + rows.sumOf { it.pipMs } < oldTotal + storedPip(day)
-            if (shrinks) return false
+            val newPip = rows.sumOf { it.pipMs }
+            val oldPip = storedPip(day)
+            if (newTotal < oldTotal || newTotal + newPip < oldTotal + oldPip) return false
+            if (isFinal(day) && (newTotal != oldTotal || newPip != oldPip)) return false
         }
 
         deleteDay(day)
         insertUsage(rows)
+        deleteHours(day)
+        insertHours(hours)
         upsertCollectedDay(CollectedDayEntity(day, newTotal, complete, collectedAt))
         return true
     }

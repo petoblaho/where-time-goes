@@ -134,7 +134,7 @@ Android may deprioritise silent high-priority pushes, and Samsung puts rarely us
 
 The Keystore key does not require a fresh biometric, because the background collector must write while the phone is locked. The biometric gate protects the screens, not the key. Binding the key to biometrics would mean collecting only while the app is open, and Android keeps only about a week of detailed usage, so days would be lost.
 
-The phone's database mirrors the server's mode 3 tables (`apps`, `collected_days`, `app_usage_daily`, without `user_id` and `device_id`), so both sides can answer the same contract.
+The phone's database mirrors the server's mode 3 tables (`apps`, `collected_days`, `app_usage_daily`, without `user_id` and `device_id`), so both sides can answer the same contract. One table exists only on the phone: `app_usage_hourly(day, package, hour, foreground_ms, pip_ms)`, the daily times split by local clock hour, for the hour chart on Today.
 
 Android modules: `:app` (activity, Compose navigation, theme, WorkManager scheduling), `:core:data` (Room, collector, key management), `:core:tools` (the 7 tool queries over the local database, returning the same JSON as the server), `:core:auth` (sign-in, app lock).
 

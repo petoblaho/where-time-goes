@@ -37,7 +37,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `version 1 to 2 keeps the history and has it recalculated`() = runTest {
+    fun `version 1 to the current one keeps the history and has it recalculated`() = runTest {
         val file = context.getDatabasePath("migration.db")
         createFromSchema(1, file).use { old ->
             old.execSQL("INSERT INTO apps (package, label, is_system) VALUES ('yt', 'YouTube', 0)")
@@ -50,7 +50,7 @@ class MigrationTest {
 
         val db = Room.databaseBuilder<UsageDatabase>(context, file.absolutePath)
             .setDriver(AndroidSQLiteDriver())
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
         try {
             val dao = db.usageDao()
@@ -69,6 +69,36 @@ class MigrationTest {
             val row = AppUsageDailyEntity("2026-12-19", "yt", 41_000, 3, pipMs = 21_000)
             assertTrue(dao.saveDay("2026-12-19", listOf(row), listOf(AppUpdate("yt", "YouTube", false)), true, 8))
             assertEquals(21_000L, dao.appsForDay("2026-12-19").single().pipMs)
+            assertEquals(listOf("2026-12-19"), dao.completeDays())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `version 2 to 3 keeps the history and collects the hours of days Android still has`() = runTest {
+        val file = context.getDatabasePath("migration-2-3.db")
+        createFromSchema(2, file).use { old ->
+            old.execSQL("INSERT INTO apps (package, label, is_system) VALUES ('yt', 'YouTube', 0)")
+            old.execSQL("INSERT INTO app_usage_daily (day, package, foreground_ms, launches, pip_ms) VALUES ('2026-12-19', 'yt', 41000, 3, 21000)")
+            old.execSQL("INSERT INTO collected_days (day, total_ms, complete, collected_at, calc_version) VALUES ('2026-12-19', 41000, 1, 7, 2)")
+        }
+
+        val db = Room.databaseBuilder<UsageDatabase>(context, file.absolutePath)
+            .setDriver(AndroidSQLiteDriver())
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .build()
+        try {
+            val dao = db.usageDao()
+            val stored = dao.appsForDay("2026-12-19").single()
+            assertEquals(41_000L to 21_000L, stored.foregroundMs to stored.pipMs)
+            assertEquals(emptyList<AppUsageHourlyEntity>(), dao.hoursForDay("2026-12-19"))
+            assertEquals(emptyList<String>(), dao.completeDays())
+
+            val hours = listOf(AppUsageHourlyEntity("2026-12-19", "yt", 20, 41_000, 21_000))
+            val row = AppUsageDailyEntity("2026-12-19", "yt", 41_000, 3, pipMs = 21_000)
+            assertTrue(dao.saveDay("2026-12-19", listOf(row), listOf(AppUpdate("yt", "YouTube", false)), true, 8, hours))
+            assertEquals(hours, dao.hoursForDay("2026-12-19"))
             assertEquals(listOf("2026-12-19"), dao.completeDays())
         } finally {
             db.close()
