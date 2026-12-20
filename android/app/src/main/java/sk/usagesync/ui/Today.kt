@@ -41,6 +41,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -103,6 +104,7 @@ fun TodayScreen(
     var byCategory by rememberSaveable { mutableStateOf(false) }
     // Category names, a list so it survives the App detail and a rotation.
     var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
     var retry by remember { mutableStateOf(0) }
     var state by remember { mutableStateOf<DayState>(DayState.Loading) }
 
@@ -129,12 +131,7 @@ fun TodayScreen(
         contentPadding = PaddingValues(top = 16.dp, bottom = LocalBottomSpace.current),
     ) {
         item(key = "header") {
-            Header(
-                day, currentDay,
-                onDay = { pinnedDay = it.takeIf { d -> d != currentDay } },
-                includeSystem, onIncludeSystem = { includeSystem = it },
-                onCollect, collectStatus,
-            )
+            Header(day, currentDay, onDay = { pinnedDay = it.takeIf { d -> d != currentDay } }, collectStatus)
         }
         when (val s = state) {
             DayState.Loading -> item(key = "loading") {
@@ -153,8 +150,12 @@ fun TodayScreen(
                 onByCategory = { byCategory = it },
                 expanded = expanded,
                 onToggle = { name -> expanded = if (name in expanded) expanded - name else expanded + name },
+                showAll = showAll,
+                onShowAll = { showAll = it },
             )
         }
+        // In every state, so collecting again stays possible when nothing could be shown.
+        item(key = "footer") { Footer(includeSystem, onIncludeSystem = { includeSystem = it }, onCollect) }
     }
 }
 
@@ -176,56 +177,46 @@ internal fun rememberRestoredListState(loaded: Boolean): LazyListState {
     return list
 }
 
-/** The day with its date, and under it what the mockup leaves out: other days, the filter, collecting. */
+/** The day with its date, and the arrows to other days. */
 @Composable
-private fun Header(
-    day: LocalDate,
-    today: LocalDate,
-    onDay: (LocalDate) -> Unit,
-    includeSystem: Boolean,
-    onIncludeSystem: (Boolean) -> Unit,
-    onCollect: () -> Unit,
-    collectStatus: String?,
-) {
+private fun Header(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit, collectStatus: String?) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(dayTitle(day, today), style = MaterialTheme.typography.headlineLarge)
                 Text(daySubtitle(day, today), style = MaterialTheme.typography.bodyMedium, color = muted)
             }
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, contentColor = muted) {
-                Row(
-                    Modifier.heightIn(min = 32.dp).padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(AppIcons.Phone, contentDescription = null, Modifier.size(16.dp))
-                    Text("Phone only", style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // The arrow itself, not its touch area, lines up with the title.
-            IconButton(onClick = { onDay(day.minusDays(1)) }, Modifier.offset(x = (-12).dp)) { Icon(AppIcons.Previous, contentDescription = "Previous day") }
-            IconButton(onClick = { onDay(day.plusDays(1)) }, Modifier.offset(x = (-12).dp), enabled = day < today) {
+            IconButton(onClick = { onDay(day.minusDays(1)) }) { Icon(AppIcons.Previous, contentDescription = "Previous day") }
+            // The arrow itself, not its touch area, lines up with the cards' edge.
+            IconButton(onClick = { onDay(day.plusDays(1)) }, Modifier.offset(x = 12.dp), enabled = day < today) {
                 Icon(AppIcons.Next, contentDescription = "Next day")
             }
-            // The chip gets what is left, so the buttons keep their size with a large font.
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                FilterChip(
-                    selected = includeSystem,
-                    onClick = { onIncludeSystem(!includeSystem) },
-                    label = { Text("Include system apps", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-            }
-            IconButton(onClick = onCollect, Modifier.offset(x = 12.dp)) { Icon(AppIcons.Refresh, contentDescription = "Collect now") }
         }
         if (collectStatus != null) {
             Text(collectStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }
 }
+
+/** Under the list, out of the way: the filter for system apps, and collecting now. */
+@Composable
+private fun Footer(includeSystem: Boolean, onIncludeSystem: (Boolean) -> Unit, onCollect: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // The chip gets what is left, so the button keeps its size with a large font.
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            FilterChip(
+                selected = includeSystem,
+                onClick = { onIncludeSystem(!includeSystem) },
+                label = { Text("Include system apps", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
+        }
+        IconButton(onClick = onCollect, Modifier.offset(x = 12.dp)) { Icon(AppIcons.Refresh, contentDescription = "Collect now") }
+    }
+}
+
+/** Apps listed before "Show all". */
+internal const val TOP_APPS = 5
 
 private fun LazyListScope.dayContent(
     usage: DayUsage,
@@ -236,6 +227,8 @@ private fun LazyListScope.dayContent(
     onByCategory: (Boolean) -> Unit,
     expanded: List<String>,
     onToggle: (String) -> Unit,
+    showAll: Boolean,
+    onShowAll: (Boolean) -> Unit,
 ) {
     val apps = usage.apps
     if (usage.updatedAt == null && apps.apps.isEmpty()) {
@@ -257,8 +250,16 @@ private fun LazyListScope.dayContent(
     item(key = "apps") { ListHeader(byCategory, onByCategory) }
     val top = apps.apps.first().foregroundMs
     if (!byCategory) {
-        items(apps.apps, key = { "app:" + it.pkg }) {
+        // The few apps that make up most of the day; the long tail only when asked for.
+        items(if (showAll) apps.apps else apps.apps.take(TOP_APPS), key = { "app:" + it.pkg }) {
             AppRow(it, top = top, onClick = { onOpenApp(it.pkg) })
+        }
+        if (apps.apps.size > TOP_APPS) {
+            item(key = "all") {
+                TextButton(onClick = { onShowAll(!showAll) }, Modifier.fillMaxWidth()) {
+                    Text(if (showAll) "Show top $TOP_APPS" else "Show all ${apps.apps.size} apps")
+                }
+            }
         }
         return
     }

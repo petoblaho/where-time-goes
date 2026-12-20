@@ -100,7 +100,16 @@ internal fun quietItems(insights: Insights, done: Map<QuietStep, String>, time: 
 }
 
 /** What the person marked as done, and how to change it. [error] is set when that couldn't be saved. */
-internal class QuietPhoneState(val done: Map<QuietStep, String>, val error: String?, val mark: (QuietItem, Boolean) -> Unit)
+internal class QuietPhoneState(
+    val done: Map<QuietStep, String>,
+    val error: String?,
+    val mark: (QuietItem, Boolean) -> Unit,
+    /** False until the marks are read, so a card isn't placed by marks that aren't known yet. */
+    val loaded: Boolean = true,
+) {
+    /** Whether a change offered for [insights] is still to be made. */
+    fun hasOpen(insights: Insights): Boolean = loaded && quietItems(insights, done) { it.toString() }.any { !it.done }
+}
 
 /** Loads the marks and reloads them after every change made here. */
 @Composable
@@ -112,6 +121,7 @@ internal fun rememberQuietPhone(source: UsageSource): QuietPhoneState {
     return QuietPhoneState(
         done = (load as? Load.Loaded<Map<QuietStep, String>>)?.value.orEmpty(),
         error = error,
+        loaded = load is Load.Loaded,
         mark = { item, done ->
             scope.launch {
                 error = try {
