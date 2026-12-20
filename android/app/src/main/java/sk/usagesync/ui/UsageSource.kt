@@ -1,6 +1,7 @@
 package sk.usagesync.ui
 
 import sk.usagesync.core.data.AppCategory
+import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.tools.AppUsage
 import sk.usagesync.core.tools.DailyTotals
@@ -22,7 +23,7 @@ data class DayUsage(
     /** The day before's total; null when it has no data or only part of the day. */
     val previousMs: Long? = null,
     /** Each listed app's category; an app missing here is Other. */
-    val categories: Map<String, AppCategory> = emptyMap(),
+    val categories: Map<String, Category> = emptyMap(),
 )
 
 /**
@@ -48,11 +49,13 @@ data class AppHistory(
     /** Of all apps' time over the last 7 days, as in the app lists. */
     val share: Double,
     /** What the app would be without the user's choice. */
-    val automaticCategory: AppCategory = AppCategory.OTHER,
+    val automaticCategory: Category = Category.OTHER,
     /** The user's own choice, or null to go by the app. */
-    val chosenCategory: AppCategory? = null,
+    val chosenCategory: Category? = null,
+    /** Every category the app can be put in, built-in and the user's own. */
+    val categories: List<Category> = emptyList(),
 ) {
-    val category: AppCategory get() = chosenCategory ?: automaticCategory
+    val category: Category get() = chosenCategory ?: automaticCategory
 
     private val lastWeek get() = days.takeLast(7)
     val weekMs: Long get() = lastWeek.sumOf { it.ms ?: 0L }
@@ -81,7 +84,18 @@ interface UsageSource {
     suspend fun changeHistory(settings: HistorySettings)
 
     /** Saves the user's category for [pkg]; null goes back to automatic. Throws if it can't be saved. */
-    suspend fun chooseCategory(pkg: String, category: AppCategory?) {}
+    suspend fun chooseCategory(pkg: String, category: Category?) {}
+
+    /** The user's own categories, by name. */
+    suspend fun customCategories(): List<Category> = emptyList()
+
+    /** Makes a category of the user's own. Throws if it can't be saved. */
+    suspend fun createCategory(name: String): Category = throw UnsupportedOperationException()
+
+    suspend fun renameCategory(id: String, name: String) {}
+
+    /** Deletes one of the user's categories; its apps go back to automatic. */
+    suspend fun deleteCategory(id: String) {}
 
     /** Cheap and never fails: no database involved. */
     fun device(): DeviceInfo
@@ -96,8 +110,9 @@ internal fun appHistory(
     totals: DailyTotals,
     usage: AppUsage?,
     share: Double,
-    automaticCategory: AppCategory = AppCategory.OTHER,
-    chosenCategory: AppCategory? = null,
+    automaticCategory: Category = Category.OTHER,
+    chosenCategory: Category? = null,
+    categories: List<Category> = emptyList(),
 ): AppHistory {
     val byDay = usage?.days.orEmpty().associateBy { it.day }
     return AppHistory(
@@ -116,5 +131,9 @@ internal fun appHistory(
         share = share,
         automaticCategory = automaticCategory,
         chosenCategory = chosenCategory,
+        categories = categories,
     )
 }
+
+/** The built-in categories, Other last: the menu when nothing else is known. */
+internal fun builtInCategories(): List<Category> = AppCategory.entries.map(Category::of)

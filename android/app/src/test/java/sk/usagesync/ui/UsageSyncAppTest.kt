@@ -1,5 +1,6 @@
 package sk.usagesync.ui
 
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -7,13 +8,17 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import kotlinx.coroutines.awaitCancellation
@@ -28,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import sk.usagesync.core.data.AppCategory
+import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.tools.DailyTotals
@@ -77,8 +83,15 @@ class UsageSyncAppTest {
         override suspend fun history() = history
         override suspend fun daysToDelete(settings: HistorySettings) = daysToDelete
         override suspend fun changeHistory(settings: HistorySettings) { history = settings }
-        val chosenCategories = mutableListOf<Pair<String, AppCategory?>>()
-        override suspend fun chooseCategory(pkg: String, category: AppCategory?) { chosenCategories += pkg to category }
+        val chosenCategories = mutableListOf<Pair<String, Category?>>()
+        override suspend fun chooseCategory(pkg: String, category: Category?) { chosenCategories += pkg to category }
+        val own = mutableListOf<Category>()
+        override suspend fun customCategories() = own.toList()
+        override suspend fun createCategory(name: String) = Category("custom:${own.size}", name.trim()).also { own += it }
+        override suspend fun renameCategory(id: String, name: String) {
+            own.replaceAll { if (it.id == id) it.copy(label = name) else it }
+        }
+        override suspend fun deleteCategory(id: String) { own.removeAll { it.id == id } }
         override fun device() = DeviceInfo("0.4-local", batteryUnrestricted = false)
     }
 
@@ -121,13 +134,25 @@ class UsageSyncAppTest {
     }
 
     /** Scrolling stops when the row is just visible, which can be behind the navigation, so go on a bit. */
-    private fun clickSetting(title: String) {
-        compose.onNodeWithText(title).performScrollTo()
-        val nav = compose.onNodeWithContentDescription("Trends").getUnclippedBoundsInRoot()
-        if (compose.onNodeWithText(title).getUnclippedBoundsInRoot().bottom > nav.top) {
+    private fun clickSetting(title: String) = clickAboveNav { compose.onNodeWithText(title) }
+
+    /** Opens a category name field, types [text] and confirms with [confirm]. */
+    private fun nameDialog(open: () -> Unit, text: String, confirm: String, replace: Boolean = false) {
+        open()
+        val field = compose.onNode(hasSetTextAction())
+        if (replace) field.performTextReplacement(text) else field.performTextInput(text)
+        clickAboveNav { compose.onNodeWithText(confirm) }
+    }
+
+    /** Scrolls [node] into view and out from under the floating navigation, then clicks it. */
+    private fun clickAboveNav(node: () -> SemanticsNodeInteraction) {
+        node().performScrollTo()
+        // App detail has no navigation.
+        val nav = compose.onAllNodesWithContentDescription("Trends").fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+        if (nav != null && node().getUnclippedBoundsInRoot().bottom.value > nav.top / compose.density.density) {
             compose.onNode(hasScrollAction()).performTouchInput { swipeUp(startY = centerY, endY = centerY - 150f) }
         }
-        compose.onNodeWithText(title).performClick()
+        node().performClick()
     }
 
     /** Tabs that aren't current show only their icon. */
@@ -412,7 +437,10 @@ class UsageSyncAppTest {
     @Test
     fun `categories add up the apps and open to show them`() {
         val categorized = sampleDay.copy(
-            categories = mapOf("com.google.android.youtube" to AppCategory.VIDEO, "com.instagram.android" to AppCategory.SOCIAL),
+            categories = mapOf(
+                "com.google.android.youtube" to Category.of(AppCategory.VIDEO),
+                "com.instagram.android" to Category.of(AppCategory.SOCIAL),
+            ),
         )
         setApp(access = true, loader = FakeLoader { _, _ -> categorized })
         val list = compose.onNode(hasScrollAction())
@@ -438,8 +466,54 @@ class UsageSyncAppTest {
         compose.onNodeWithText("Video").performClick()
         compose.waitForIdle()
 
-        assertEquals(listOf("com.google.android.youtube" to AppCategory.VIDEO), loader.chosenCategories)
+        assertEquals(listOf("com.google.android.youtube" to Category.of(AppCategory.VIDEO)), loader.chosenCategories)
         compose.onNodeWithContentDescription("Category: Video. Change category").assertExists()
+    }
+
+    @Test
+    fun `the name field passes on what was typed`() {
+        var named: String? = null
+        compose.setContent {
+            UsageSyncTheme { CategoryNameField("Create", onCancel = {}, onConfirm = { named = it }) }
+        }
+        compose.onNode(hasSetTextAction()).performTextInput("Evening")
+        compose.onNodeWithText("Create").performClick()
+        assertEquals("Evening", named)
+    }
+
+    @Test
+    fun `a new category can be made from the detail and holds the app`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+
+        compose.onNodeWithText("YouTube").performClick()
+        nameDialog(open = { compose.onNodeWithText("New category").performClick() }, "Evening", "Create")
+        compose.waitForIdle()
+
+        assertEquals(listOf("Evening"), loader.own.map { it.label })
+        assertEquals(listOf("com.google.android.youtube" to loader.own.single()), loader.chosenCategories)
+        compose.onNodeWithContentDescription("Category: Evening. Change category").assertExists()
+    }
+
+    @Test
+    fun `own categories are added, renamed and deleted in settings`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        openTab("Settings")
+
+        nameDialog(open = { clickSetting("Add category") }, "Work", "Create")
+        compose.waitForIdle()
+        compose.onNodeWithText("Work").performScrollTo().assertIsDisplayed()
+
+        nameDialog(open = { clickAboveNav { compose.onNodeWithContentDescription("Rename Work") } }, "Job", "Rename", replace = true)
+        compose.waitForIdle()
+        assertEquals(listOf("Job"), loader.own.map { it.label })
+
+        clickAboveNav { compose.onNodeWithContentDescription("Delete Job") }
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitForIdle()
+        assertTrue(loader.own.isEmpty())
+        compose.onNodeWithText("Job").assertDoesNotExist()
     }
 
     @Test

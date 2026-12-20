@@ -57,6 +57,7 @@ internal fun GroupRow(
     highlighted: Boolean = false,
     control: Modifier = Modifier,
     value: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
@@ -74,6 +75,7 @@ internal fun GroupRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = content)
+        leading?.invoke()
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = content)
             if (valueBelow) value?.invoke()

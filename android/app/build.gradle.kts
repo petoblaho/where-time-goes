@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -15,8 +17,8 @@ android {
         applicationId = "sk.usagesync"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 13
-        versionName = "0.13-local"
+        versionCode = 14
+        versionName = "0.14-local"
     }
 
     compileOptions {
@@ -30,6 +32,8 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // CI shows only the log: print a failing test's whole exception there.
+        unitTests.all { it.testLogging { exceptionFormat = TestExceptionFormat.FULL } }
     }
 }
 

@@ -3,6 +3,7 @@ package sk.usagesync.core.tools
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import sk.usagesync.core.data.AppCategory
+import sk.usagesync.core.data.Category
 
 class CategoriesTest {
 
@@ -17,22 +18,23 @@ class CategoriesTest {
             RankedApp(4, "tg", "Telegram", 10 * min, 5, 0.1),
         ),
     )
-    private val categories = mapOf("yt" to AppCategory.VIDEO, "wa" to AppCategory.COMMUNICATION, "tg" to AppCategory.COMMUNICATION)
+    private val chat = Category("custom:1", "Chat")
+    private val categories = mapOf("yt" to Category.of(AppCategory.VIDEO), "wa" to chat, "tg" to chat)
 
     @Test
     fun `apps are added up per category, most time first and Other last`() {
-        val grouped = top.byCategory { categories[it] ?: AppCategory.OTHER }
+        val grouped = top.byCategory { categories[it] ?: Category.OTHER }
 
-        assertEquals(listOf(AppCategory.VIDEO, AppCategory.COMMUNICATION, AppCategory.OTHER), grouped.map { it.category })
-        val chat = grouped[1]
-        assertEquals(30 * min, chat.foregroundMs)
-        assertEquals(15, chat.launches)
-        assertEquals(0.3, chat.share, 1e-9)
-        assertEquals(listOf("wa", "tg"), chat.apps.map { it.pkg })
+        assertEquals(listOf(Category.of(AppCategory.VIDEO), chat, Category.OTHER), grouped.map { it.category })
+        val own = grouped[1]
+        assertEquals(30 * min, own.foregroundMs)
+        assertEquals(15, own.launches)
+        assertEquals(0.3, own.share, 1e-9)
+        assertEquals(listOf("wa", "tg"), own.apps.map { it.pkg })
     }
 
     @Test
     fun `no apps, no categories`() {
-        assertEquals(emptyList<CategoryTotal>(), TopApps(0, 0, emptyList()).byCategory { AppCategory.OTHER })
+        assertEquals(emptyList<CategoryTotal>(), TopApps(0, 0, emptyList()).byCategory { Category.OTHER })
     }
 }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,7 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
-import sk.usagesync.core.data.AppCategory
+import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.tools.CategoryTotal
 import sk.usagesync.core.tools.RankedApp
@@ -260,35 +262,39 @@ private fun LazyListScope.dayContent(
         }
         return
     }
-    val categories = apps.byCategory { usage.categories[it] ?: AppCategory.OTHER }
+    val categories = apps.byCategory { usage.categories[it] ?: Category.OTHER }
     val topCategory = categories.maxOf { it.foregroundMs }
     for (category in categories) {
-        val open = category.category.name in expanded
-        item(key = "category:" + category.category.name) {
-            CategoryRow(category, topCategory, open, onClick = { onToggle(category.category.name) })
+        val id = category.category.id
+        val open = id in expanded
+        item(key = "category:$id") {
+            CategoryRow(category, topCategory, open, onClick = { onToggle(id) })
         }
         if (open) {
-            items(category.apps, key = { "category:" + category.category.name + ":" + it.pkg }) {
+            items(category.apps, key = { "category:$id:" + it.pkg }) {
                 AppRow(it, top = top, onClick = { onOpenApp(it.pkg) }, modifier = Modifier.padding(start = 24.dp))
             }
         }
     }
 }
 
-/** "Top apps" or "Categories", with the switch between the two. */
+/**
+ * "Top apps" or "Categories", with the switch between the two. The switch moves under the
+ * heading when both don't fit on one line (large font, narrow screen), so neither is cut off.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ListHeader(byCategory: Boolean, onByCategory: (Boolean) -> Unit) {
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth().padding(top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             if (byCategory) "Categories" else "Top apps",
-            Modifier.weight(1f),
+            Modifier.padding(end = 12.dp),
             style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
         SingleChoiceSegmentedButtonRow {
             listOf(false to "Apps", true to "Categories").forEachIndexed { i, (value, label) ->
@@ -357,10 +363,11 @@ private fun CategoryRow(category: CategoryTotal, top: Long, open: Boolean, onCli
 
 /** A category's container and icon colours: the theme's three tonal pairs in turn, Other neutral. */
 @Composable
-internal fun categoryColors(category: AppCategory): Pair<Color, Color> {
+internal fun categoryColors(category: Category): Pair<Color, Color> {
     val c = MaterialTheme.colorScheme
-    if (category == AppCategory.OTHER) return c.surfaceContainerHighest to c.onSurfaceVariant
-    return when (category.ordinal % 3) {
+    if (category.isOther) return c.surfaceContainerHighest to c.onSurfaceVariant
+    val index = category.builtIn?.ordinal ?: Math.floorMod(category.id.hashCode(), 3)
+    return when (index % 3) {
         0 -> c.primaryContainer to c.onPrimaryContainer
         1 -> c.secondaryContainer to c.onSecondaryContainer
         else -> c.tertiaryContainer to c.onTertiaryContainer

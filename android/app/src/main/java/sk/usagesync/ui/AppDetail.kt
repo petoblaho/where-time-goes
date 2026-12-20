@@ -1,6 +1,5 @@
 package sk.usagesync.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,11 +16,8 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +43,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import sk.usagesync.core.data.AppCategory
+import sk.usagesync.core.data.AppCategories
+import sk.usagesync.core.data.Category
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.IsoFields
@@ -99,7 +96,7 @@ fun AppDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 AppHeader(history)
-                CategoryChip(history, onChoose = { source.chooseCategory(pkg, it) })
+                CategoryChip(history, source)
                 DayTiles(history.days.last(), today())
                 WeekStats(history)
                 WeeksCard(history, today())
@@ -120,31 +117,36 @@ private fun AppHeader(history: AppHistory) {
 }
 
 /** A category the user picked here; its own object, so a late failure undoes only itself. */
-private class Choice(val category: AppCategory?)
+private class Choice(val category: Category?)
 
 /**
- * The app's category, and a menu to choose another or go back to what the app says. Shows the
- * choice at once, also over a reload that was read before it was saved; if saving fails, the
- * choice is taken back unless a newer one replaced it.
+ * The app's category, and a menu to choose another, make a new one, or go back to what the app
+ * says. Shows the choice at once, also over a reload that was read before it was saved; if
+ * saving fails, the choice is taken back unless a newer one replaced it.
  */
 @Composable
-private fun CategoryChip(history: AppHistory, onChoose: suspend (AppCategory?) -> Unit) {
+private fun CategoryChip(history: AppHistory, source: UsageSource) {
     var choice by remember(history.pkg) { mutableStateOf<Choice?>(null) }
+    var created by remember(history.pkg) { mutableStateOf(emptyList<Category>()) }
     var menu by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Saves run one after another, so the last choice is also the one stored.
     val saving = remember { Mutex() }
     val current = choice
     val chosen = if (current != null) current.category else history.chosenCategory
     val shown = chosen ?: history.automaticCategory
-    fun choose(category: AppCategory?) {
+    val options = (history.categories.ifEmpty { builtInCategories() } + created).let { all ->
+        // Other stays last, the user's new ones go just above it.
+        all.filterNot { it.isOther } + all.filter { it.isOther }
+    }.distinctBy { it.id }
+    fun choose(category: Category?, before: Choice? = choice, save: suspend () -> Unit = { source.chooseCategory(history.pkg, category) }) {
         menu = false
         val mine = Choice(category)
-        val before = choice
         choice = mine
         scope.launch {
             try {
-                saving.withLock { onChoose(category) }
+                saving.withLock { save() }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -152,39 +154,57 @@ private fun CategoryChip(history: AppHistory, onChoose: suspend (AppCategory?) -
             }
         }
     }
-    Box {
-        AssistChip(
-            onClick = { menu = true },
-            label = { Text(shown.label + if (chosen == null) "" else " · your choice") },
-            leadingIcon = { Icon(AppIcons.category(shown), contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
-            trailingIcon = { Icon(AppIcons.Expand, contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
-            modifier = Modifier.semantics { contentDescription = "Category: ${shown.label}. Change category" },
-        )
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text("Automatic (${history.automaticCategory.label})") },
-                onClick = { choose(null) },
-                trailingIcon = { if (chosen == null) Icon(AppIcons.Check, contentDescription = "Selected") },
+    // A chip of its own rather than a menu item, so the name field opens below in place.
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f, fill = false)) {
+            AssistChip(
+                onClick = { menu = true },
+                label = { Text(shown.label + if (chosen == null) "" else " · your choice", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Icon(AppIcons.category(shown), contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
+                trailingIcon = { Icon(AppIcons.Expand, contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
+                modifier = Modifier.semantics { contentDescription = "Category: ${shown.label}. Change category" },
             )
-            HorizontalDivider()
-            AppCategory.entries.forEach { category ->
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
-                    text = { Text(category.label) },
-                    onClick = { choose(category) },
-                    leadingIcon = { CategoryBadge(category) },
-                    trailingIcon = { if (chosen == category) Icon(AppIcons.Check, contentDescription = "Selected") },
+                    text = { Text("Automatic (${history.automaticCategory.label})") },
+                    onClick = { choose(null) },
+                    trailingIcon = { if (chosen == null) Icon(AppIcons.Check, contentDescription = "Selected") },
                 )
+                HorizontalDivider()
+                options.forEach { category ->
+                    DropdownMenuItem(
+                        text = { Text(category.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        onClick = { choose(category) },
+                        leadingIcon = { CategoryBadge(category) },
+                        trailingIcon = { if (chosen?.id == category.id) Icon(AppIcons.Check, contentDescription = "Selected") },
+                    )
+                }
             }
         }
+        AssistChip(
+            onClick = { naming = true },
+            label = { Text("New category") },
+            leadingIcon = { Icon(AppIcons.Add, contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
+        )
     }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun CategoryBadge(category: AppCategory) {
-    val (container, content) = categoryColors(category)
-    Box(Modifier.size(32.dp).background(container, MaterialShapes.Cookie4Sided.toShape()), contentAlignment = Alignment.Center) {
-        Icon(AppIcons.category(category), contentDescription = null, Modifier.size(18.dp), tint = content)
+    if (naming) {
+        CategoryNameField(
+            confirm = "Create",
+            onCancel = { naming = false },
+            onConfirm = { name ->
+                naming = false
+                // Shown at once under a temporary id; saved, then the real one takes its place.
+                val before = choice
+                val draft = Category(Category.CUSTOM_PREFIX + "new", AppCategories.cleanName(name))
+                choose(draft, before) {
+                    val made = source.createCategory(name)
+                    // In the menu even if putting the app in it fails, so a retry doesn't make a second one.
+                    created = created + made
+                    source.chooseCategory(history.pkg, made)
+                    if (choice?.category === draft) choice = Choice(made)
+                }
+            },
+        )
     }
 }
 
