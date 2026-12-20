@@ -1,26 +1,25 @@
 package sk.usagesync.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.LocalDate
 import java.util.Locale
 
@@ -40,9 +39,10 @@ data class DeviceInfo(
 )
 
 /**
- * Stored history, access and version. The access buttons and the version don't depend on the
- * database, so they stay usable when it can't be read. Battery state is read again on every
- * resume, since the user changes it in the system settings and comes back.
+ * Where the data is, what history is kept, and what the app needs from this phone. The rows
+ * under "This phone" don't depend on the database, so they stay usable when it can't be read.
+ * Battery state is read again on every resume, since the user changes it in the system
+ * settings and comes back.
  */
 @Composable
 fun SettingsScreen(
@@ -51,6 +51,7 @@ fun SettingsScreen(
     today: () -> LocalDate,
     onOpenUsageAccess: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onOpenSourceCode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var resumes by remember { mutableStateOf(0) }
@@ -62,73 +63,87 @@ fun SettingsScreen(
     var changes by remember { mutableStateOf(0) }
     val (load, retry) = rememberLoad("settings", dataVersion + resumes + changes) { source.settings() }
 
-    Column(modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
-        Text("Settings", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(vertical = 12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Section("Stored history")
-            when (load) {
-                Load.Loading -> Text("Loading…", style = MaterialTheme.typography.bodyMedium)
-                is Load.Failed -> {
-                    Text(load.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                    if (load.canRetry) OutlinedButton(onClick = retry) { Text("Try again") }
-                }
-                is Load.Loaded -> {
-                    val info = load.value
-                    Value("Oldest day", info.oldestDay?.let { dayTitle(it, today()) } ?: "None yet")
-                    Value("Days stored", info.storedDays.toString())
-                    Value("Last collection", info.lastCollectedAt?.let { formatUpdated(it, today()) } ?: "Never")
-                    Value("Database size", formatBytes(info.databaseBytes))
-                }
-            }
-            HistorySection(source, onChanged = { changes++ })
-            Value("Where", "This phone only")
-            Text(
-                "Encrypted. Android itself keeps detailed usage for about a week only, so " +
-                    "history deleted here can't be collected again.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            HorizontalDivider()
+    Column(
+        modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(top = 16.dp, bottom = LocalBottomSpace.current),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text("Settings", style = MaterialTheme.typography.headlineLarge)
 
-            Section("Access")
-            Value("Usage access", "Granted")
-            OutlinedButton(onClick = onOpenUsageAccess, modifier = Modifier.fillMaxWidth()) {
-                Text("Usage access settings")
-            }
-            Value("Battery", if (device.batteryUnrestricted) "Unrestricted" else "Optimised")
-            Text(
-                if (device.batteryUnrestricted) {
-                    "Background collection can run on time."
-                } else {
-                    "Android may delay background collection. Set Battery to Unrestricted; on " +
-                        "Samsung also add WhereTimeGoes to \"Never sleeping apps\"."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(onClick = onOpenBatterySettings, modifier = Modifier.fillMaxWidth()) {
-                Text("App battery settings")
-            }
-            HorizontalDivider()
+        GroupTitle("Where your data lives")
+        StorageModes()
 
-            Section("About")
-            Value("Version", device.version)
-            Value("Mode", "Local only, no internet permission")
-            Spacer(Modifier.height(LocalBottomSpace.current))
-        }
+        GroupTitle("History")
+        HistorySection(source, onChanged = { changes++ })
+
+        GroupTitle("Stored now")
+        StoredHistory(load, retry, today())
+
+        GroupTitle("This phone")
+        GroupRow(
+            "Usage access", groupShape(0, 4), icon = AppIcons.Eye,
+            control = Modifier.clickable(onClickLabel = "Open the system settings", role = Role.Button, onClick = onOpenUsageAccess),
+            value = { RowValue("Granted", good = true) }, // without it the app shows the onboarding instead
+        )
+        GroupRow(
+            "Battery", groupShape(1, 4), icon = AppIcons.Battery,
+            detail = if (device.batteryUnrestricted) {
+                "Background collection can run on time."
+            } else {
+                "Android may delay background collection. Set Battery to Unrestricted; on " +
+                    "Samsung also add WhereTimeGoes to \"Never sleeping apps\"."
+            },
+            control = Modifier.clickable(onClickLabel = "Open the system settings", role = Role.Button, onClick = onOpenBatterySettings),
+            value = { RowValue(if (device.batteryUnrestricted) "Unrestricted" else "Optimised", good = device.batteryUnrestricted) },
+        )
+        GroupRow(
+            "Source code", groupShape(2, 4), icon = AppIcons.Code,
+            detail = "Open source, Apache-2.0. Opens in the browser.",
+            control = Modifier.clickable(onClickLabel = "Open in the browser", role = Role.Button, onClick = onOpenSourceCode),
+        ) { Icon(AppIcons.Next, contentDescription = null, Modifier.size(20.dp)) }
+        GroupRow("Version", groupShape(3, 4), detail = "Local only, no internet permission", value = { RowValue(device.version) })
     }
 }
 
+/** Only the phone exists as a place so far; the others are announced, not offered as a choice. */
 @Composable
-private fun Section(title: String) {
-    Text(title, style = MaterialTheme.typography.titleMedium)
+private fun StorageModes() {
+    GroupRow(
+        "Phone only", groupShape(0, 3), icon = AppIcons.Phone, highlighted = true,
+        detail = "Nothing leaves this phone. No server, no sync. The database is encrypted.",
+    ) { Icon(AppIcons.Check, contentDescription = "In use", tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+    GroupRow(
+        "Phone + relay connector", groupShape(1, 3), icon = AppIcons.Relay,
+        detail = "History stays here. The phone answers Claude or ChatGPT live.",
+        value = { RowValue("Planned") },
+    )
+    GroupRow(
+        "Sync to cloud", groupShape(2, 3), icon = AppIcons.Cloud,
+        detail = "A copy of daily totals, so AI can answer when the phone is offline.",
+        value = { RowValue("Planned") },
+    )
 }
 
 @Composable
-private fun Value(label: String, value: String) {
-    Row(Modifier.fillMaxWidth()) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun StoredHistory(load: Load<SettingsInfo>, retry: () -> Unit, today: LocalDate) {
+    when (load) {
+        Load.Loading -> GroupRow("Loading…", groupShape(0, 1))
+        is Load.Failed -> {
+            Text(load.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            if (load.canRetry) OutlinedButton(onClick = retry) { Text("Try again") }
+        }
+        is Load.Loaded -> {
+            val info = load.value
+            val rows = listOf(
+                "Oldest day" to (info.oldestDay?.let { dayTitle(it, today) } ?: "None yet"),
+                "Days stored" to info.storedDays.toString(),
+                "Last collection" to (info.lastCollectedAt?.let { formatUpdated(it, today) } ?: "Never"),
+                "Database size" to formatBytes(info.databaseBytes),
+            )
+            rows.forEachIndexed { i, (title, value) -> GroupRow(title, groupShape(i, rows.size), value = { RowValue(value) }) }
+        }
     }
 }
 
