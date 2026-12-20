@@ -30,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import sk.usagesync.core.data.DatabaseKeyException
@@ -110,7 +109,6 @@ fun TrendsScreen(
                     Text(
                         if (avg == null) "No data yet" else "${formatDuration(avg.toLong())} a day",
                         style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 12.dp),
                     )
                     Text(
@@ -175,7 +173,7 @@ fun AppDetailScreen(
                 contentPadding = PaddingValues(top = 12.dp, bottom = LocalBottomSpace.current),
             ) {
                 item {
-                    Text(h.label, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                    Text(h.label, style = MaterialTheme.typography.headlineMedium)
                     Text(
                         "${dayTitle(h.days.first(), today())} to ${dayTitle(h.days.last(), today()).replaceFirstChar { it.lowercase() }}: ${formatDuration(h.totalMs)}, ${h.totalLaunches} launches" +
                             (h.averageMs?.let { " · ${formatDuration(it.toLong())} a day" } ?: ""),

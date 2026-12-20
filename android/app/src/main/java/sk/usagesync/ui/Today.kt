@@ -1,6 +1,8 @@
 package sk.usagesync.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -147,7 +148,6 @@ private fun DayContent(usage: DayUsage, today: LocalDate, onOpenApp: (String) ->
         Text(
             formatDuration(apps.totalMs),
             style = MaterialTheme.typography.displaySmall,
-            fontWeight = FontWeight.SemiBold,
         )
         Text(
             "${apps.totalLaunches} launches" + (usage.updatedAt?.let { " · updated ${formatUpdated(it, today)}" } ?: ""),
@@ -203,7 +203,7 @@ internal fun AppRow(app: RankedApp, top: Long, onClick: () -> Unit) {
 @Composable
 internal fun Message(text: String, action: @Composable () -> Unit = {}) {
     Column(
-        Modifier.fillMaxSize().padding(bottom = LocalBottomSpace.current).padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalBottomSpace.current).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

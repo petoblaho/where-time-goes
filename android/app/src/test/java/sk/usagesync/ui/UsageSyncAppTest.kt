@@ -278,6 +278,19 @@ class UsageSyncAppTest {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS-w780dp-h300dp-land")
+    fun `on a short screen an error can be scrolled to its button`() {
+        var fail = true
+        setApp(access = true, loader = FakeLoader { _, _ -> if (fail) error("disk I/O") else sampleDay })
+
+        fail = false
+        compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
+        compose.onNodeWithText("Try again").performClick()
+
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+    }
+
+    @Test
     fun `a detail has a back button instead of the navigation`() {
         setApp(access = true)
 
