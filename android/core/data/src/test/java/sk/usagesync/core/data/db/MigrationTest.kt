@@ -36,6 +36,8 @@ class MigrationTest {
         }
     }
 
+    private fun at(day: String) = java.time.Instant.parse("${day}T08:00:00Z").toEpochMilli()
+
     @Test
     fun `version 1 to the current one keeps the history and has it recalculated`() = runTest {
         val file = context.getDatabasePath("migration.db")
@@ -81,7 +83,10 @@ class MigrationTest {
         createFromSchema(2, file).use { old ->
             old.execSQL("INSERT INTO apps (package, label, is_system) VALUES ('yt', 'YouTube', 0)")
             old.execSQL("INSERT INTO app_usage_daily (day, package, foreground_ms, launches, pip_ms) VALUES ('2026-12-19', 'yt', 41000, 3, 21000)")
-            old.execSQL("INSERT INTO collected_days (day, total_ms, complete, collected_at, calc_version) VALUES ('2026-12-19', 41000, 1, 7, 2)")
+            old.execSQL("INSERT INTO collected_days (day, total_ms, complete, collected_at, calc_version) VALUES ('2026-12-19', 41000, 1, ${at("2026-12-28")}, 2)")
+            old.execSQL("INSERT INTO app_usage_daily (day, package, foreground_ms, launches, pip_ms) VALUES ('2026-12-20', 'yt', 5000, 1, 0)")
+            old.execSQL("INSERT INTO collected_days (day, total_ms, complete, collected_at, calc_version) VALUES ('2026-12-20', 5000, 1, ${at("2026-12-21")}, 2)")
+            old.execSQL("INSERT INTO collected_days (day, total_ms, complete, collected_at, calc_version) VALUES ('2026-12-18', 0, 1, ${at("2026-12-28")}, 2)")
         }
 
         val db = Room.databaseBuilder<UsageDatabase>(context, file.absolutePath)
@@ -95,11 +100,24 @@ class MigrationTest {
             assertEquals(emptyList<AppUsageHourlyEntity>(), dao.hoursForDay("2026-12-19"))
             assertEquals(emptyList<String>(), dao.completeDays())
 
+            // Version 2 also called days complete whose start Android had already dropped.
+            val cut = AppUsageDailyEntity("2026-12-19", "yt", 41_000, 3, pipMs = 21_000)
+            assertTrue(dao.saveDay("2026-12-19", listOf(cut), listOf(AppUpdate("yt", "YouTube", false)), false, 8))
+            assertEquals(listOf(CollectedDayRow("2026-12-19", false)), dao.collectedDaysBetween("2026-12-19", "2026-12-19"))
+
+            // But one collected the day after was whole then, even if its start is gone by now.
+            val whole = AppUsageDailyEntity("2026-12-20", "yt", 5_000, 1)
+            assertTrue(dao.saveDay("2026-12-20", listOf(whole), listOf(AppUpdate("yt", "YouTube", false)), false, 8))
+            assertEquals(listOf("2026-12-20"), dao.completeDays())
+            // And it stored a zero day for one Android had no events left for.
+            dao.deleteLeadingEmptyDays()
+            assertEquals(null, dao.storedTotal("2026-12-18"))
+
             val hours = listOf(AppUsageHourlyEntity("2026-12-19", "yt", 20, 41_000, 21_000))
             val row = AppUsageDailyEntity("2026-12-19", "yt", 41_000, 3, pipMs = 21_000)
             assertTrue(dao.saveDay("2026-12-19", listOf(row), listOf(AppUpdate("yt", "YouTube", false)), true, 8, hours))
             assertEquals(hours, dao.hoursForDay("2026-12-19"))
-            assertEquals(listOf("2026-12-19"), dao.completeDays())
+            assertEquals(listOf("2026-12-19", "2026-12-20"), dao.completeDays().sorted())
         } finally {
             db.close()
         }

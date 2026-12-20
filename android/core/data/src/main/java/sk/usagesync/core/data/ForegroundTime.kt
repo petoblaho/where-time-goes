@@ -35,6 +35,8 @@ internal data class EventTotal(val foregroundMs: Long, val launches: Int, val pi
 /** One stretch of [from, until) in which the app was in front, or only visible if [pip]. */
 internal data class UsageInterval(val pkg: String, val from: Long, val until: Long, val pip: Boolean)
 
+internal enum class Coverage { NONE, CUT, WHOLE }
+
 /**
  * Pure part of [UsageCollector]: turns usage events into foreground time and launches per
  * app, for the window [start, end). Kept free of Android types so it runs in plain JUnit.
@@ -68,6 +70,16 @@ internal object ForegroundTime {
         val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
         val end = minOf(day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), now)
         return if (end > start) start to end else null
+    }
+
+    /**
+     * How much of the window [start, end) Android's event log still covers, given its
+     * [oldestEvent]. Without this, a day whose events are gone looks like a day without use.
+     */
+    fun coverage(start: Long, end: Long, oldestEvent: Long): Coverage = when {
+        oldestEvent <= start -> Coverage.WHOLE
+        oldestEvent < end -> Coverage.CUT
+        else -> Coverage.NONE
     }
 
     /**

@@ -6,6 +6,8 @@ import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Transaction
 import androidx.room3.Upsert
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 /** One app's use on one day, joined with its label and system flag. */
 data class AppDayRow(
@@ -50,6 +52,10 @@ data class DayTotalRow(
 /** Foreground time of all apps in one clock hour. */
 data class HourTotalRow(val hour: Int, val foregroundMs: Long)
 
+/** Android keeps events for at least a week: a day collected before this can't have been cut. */
+private fun certainBefore(day: String): Long =
+    LocalDate.parse(day).plusDays(6).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
 @Dao
 abstract class UsageDao {
 
@@ -64,7 +70,27 @@ abstract class UsageDao {
     protected abstract suspend fun storedPip(day: String): Long
 
     @Query("SELECT COUNT(*) > 0 FROM collected_days WHERE day = :day AND complete = 1 AND calc_version >= :version")
-    protected abstract suspend fun isFinal(day: String, version: Int = TIMES_VERSION): Boolean
+    protected abstract suspend fun isFinal(day: String, version: Int): Boolean
+
+    /**
+     * Whether a day stored as complete really was whole: it was checked for that, or it was
+     * collected before [certainBefore], when Android can't have dropped any of it yet.
+     */
+    @Query(
+        """SELECT COUNT(*) > 0 FROM collected_days
+           WHERE day = :day AND complete = 1 AND (calc_version >= :checked OR collected_at < :certainBefore)"""
+    )
+    protected abstract suspend fun wasWhole(day: String, certainBefore: Long, checked: Int = CUT_DAYS_VERSION): Boolean
+
+    /**
+     * Removes days without use from before the first day with use, if stored by a version that
+     * also did so for days Android had no events left for: they are not evidence of no use.
+     */
+    @Query(
+        """DELETE FROM collected_days
+           WHERE total_ms = 0 AND calc_version < :checked AND day < (SELECT MIN(day) FROM app_usage_daily)"""
+    )
+    abstract suspend fun deleteLeadingEmptyDays(checked: Int = CUT_DAYS_VERSION)
 
     /** One query, so a collection writing meanwhile can't make the numbers disagree. */
     @Query(
@@ -193,14 +219,16 @@ abstract class UsageDao {
             val newPip = rows.sumOf { it.pipMs }
             val oldPip = storedPip(day)
             if (newTotal < oldTotal || newTotal + newPip < oldTotal + oldPip) return false
-            if (isFinal(day) && (newTotal != oldTotal || newPip != oldPip)) return false
+            if (isFinal(day, TIMES_VERSION) && (newTotal != oldTotal || newPip != oldPip)) return false
         }
 
+        // Android may have dropped the start of the day since it was collected as a whole.
+        val staysComplete = complete || wasWhole(day, certainBefore(day))
         deleteDay(day)
         insertUsage(rows)
         deleteHours(day)
         insertHours(hours)
-        upsertCollectedDay(CollectedDayEntity(day, newTotal, complete, collectedAt))
+        upsertCollectedDay(CollectedDayEntity(day, newTotal, staysComplete, collectedAt))
         return true
     }
 }

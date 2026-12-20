@@ -237,6 +237,13 @@ class ForegroundTimeTest {
     }
 
     @Test
+    fun `a day before the oldest event has no data and the one it falls in is cut`() {
+        assertEquals(Coverage.NONE, ForegroundTime.coverage(start, end, oldestEvent = end))
+        assertEquals(Coverage.CUT, ForegroundTime.coverage(start, end, oldestEvent = start + 1))
+        assertEquals(Coverage.WHOLE, ForegroundTime.coverage(start, end, oldestEvent = start))
+    }
+
+    @Test
     fun `a DST day is 23 hours long`() {
         val zone = ZoneId.of("Europe/Bratislava")
 
