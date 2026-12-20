@@ -99,7 +99,7 @@ fun SettingsScreen(
                     "Background collection can run on time."
                 } else {
                     "Android may delay background collection. Set Battery to Unrestricted; on " +
-                        "Samsung also add Usage Sync to \"Never sleeping apps\"."
+                        "Samsung also add WhereTimeGoes to \"Never sleeping apps\"."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

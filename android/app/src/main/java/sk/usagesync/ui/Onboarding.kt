@@ -36,7 +36,7 @@ fun OnboardingScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) 
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                "Usage Sync keeps a long-term record of how much time you spend in each app. " +
+                "WhereTimeGoes keeps a long-term record of how much time you spend in each app. " +
                     "Android only keeps the details for about a week; this app stores daily " +
                     "totals so you can look back further.",
                 style = MaterialTheme.typography.bodyLarge,
@@ -47,12 +47,12 @@ fun OnboardingScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) 
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(
-                "To read app usage, Android needs you to turn on Usage access for Usage Sync. " +
-                    "Tap the button, find Usage Sync in the list, and switch it on.",
+                "To read app usage, Android needs you to turn on Usage access for WhereTimeGoes. " +
+                    "Tap the button, find WhereTimeGoes in the list, and switch it on.",
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(
-                "On Samsung phones, also add Usage Sync to \"Never sleeping apps\" in the battery " +
+                "On Samsung phones, also add WhereTimeGoes to \"Never sleeping apps\" in the battery " +
                     "settings. Otherwise Android may stop the background collection, and days " +
                     "older than a week are lost for good.",
                 style = MaterialTheme.typography.bodyMedium,
