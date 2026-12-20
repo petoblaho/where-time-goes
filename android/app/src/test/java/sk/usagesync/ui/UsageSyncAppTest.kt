@@ -208,6 +208,17 @@ class UsageSyncAppTest {
     }
 
     @Test
+    fun `every tab shows the app name at the top`() {
+        setApp(access = true)
+
+        compose.onNodeWithText("Where Time Goes").assertIsDisplayed()
+        for (tab in listOf("Trends", "Insights", "Settings")) {
+            openTab(tab)
+            compose.onNodeWithText("Where Time Goes").assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun `today shows the total and each app`() {
         setApp(access = true)
 

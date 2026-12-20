@@ -179,6 +179,7 @@ internal fun rememberRestoredListState(loaded: Boolean): LazyListState {
 private fun Header(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit, collectStatus: String?) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BrandMark(Modifier.padding(bottom = 4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(dayTitle(day, today), style = MaterialTheme.typography.headlineLarge)

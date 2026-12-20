@@ -75,6 +75,7 @@ fun SettingsScreen(
             .padding(top = 16.dp, bottom = LocalBottomSpace.current),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        BrandMark(Modifier.padding(bottom = 6.dp))
         Text(tr("Settings", "Nastavenia"), style = MaterialTheme.typography.headlineLarge)
 
         GroupTitle(tr("Where your data lives", "Kde sú tvoje údaje"))
