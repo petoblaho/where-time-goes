@@ -99,6 +99,15 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
     suspend fun hourTotals(day: LocalDate, includeSystem: Boolean): Map<Int, Long> =
         dao.hourTotals(day.toString(), includeSystem).associate { it.hour to it.foregroundMs }
 
+    /**
+     * One app's usual time in the clock hour [hour], over the days from [from] to [to] that have
+     * hours stored; null when none has (older days, or hours turned off).
+     */
+    suspend fun usualHourMs(pkg: String, hour: Int, from: LocalDate, to: LocalDate): Double? {
+        val days = dao.daysWithHours(from.toString(), to.toString())
+        return if (days == 0) null else dao.appHourTotal(pkg, hour, from.toString(), to.toString()).toDouble() / days
+    }
+
     override suspend fun lastCollectedAtOrNull(): Long? = dao.lastCollectedAt()
 
     /** Per-day totals for [from]..[to], leaving out [excluded] packages (e.g. the launcher). */

@@ -154,6 +154,17 @@ abstract class UsageDao {
     )
     abstract suspend fun hourTotals(day: String, includeSystem: Boolean): List<HourTotalRow>
 
+    /** One app's time in one clock hour, added up over the days from [from] to [to]. */
+    @Query(
+        """SELECT COALESCE(SUM(foreground_ms), 0) FROM app_usage_hourly
+           WHERE package = :pkg AND hour = :hour AND day BETWEEN :from AND :to"""
+    )
+    abstract suspend fun appHourTotal(pkg: String, hour: Int, from: String, to: String): Long
+
+    /** How many of the days from [from] to [to] have any time per hour stored. */
+    @Query("SELECT COUNT(DISTINCT day) FROM app_usage_hourly WHERE day BETWEEN :from AND :to")
+    abstract suspend fun daysWithHours(from: String, to: String): Int
+
     @Query("SELECT * FROM app_usage_hourly WHERE day = :day ORDER BY package, hour")
     abstract suspend fun hoursForDay(day: String): List<AppUsageHourlyEntity>
 
