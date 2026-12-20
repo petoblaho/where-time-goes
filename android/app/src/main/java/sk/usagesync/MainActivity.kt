@@ -34,7 +34,9 @@ import sk.usagesync.ui.SettingsInfo
 import sk.usagesync.ui.Trend
 import sk.usagesync.ui.UsageSource
 import sk.usagesync.ui.appHistory
+import sk.usagesync.ui.usualByNow
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import sk.usagesync.ui.UsageSyncApp
 import sk.usagesync.ui.theme.UsageSyncTheme
@@ -86,6 +88,13 @@ class MainActivity : ComponentActivity() {
                 previousMs = tools.dailyTotals(before, before, excludeSystem = !includeSystem).get()
                     .days.single().takeUnless { it.partial }?.foregroundMs,
                 categories = apps.apps.associate { it.pkg to categories.categoryOf(it.pkg) },
+                usualByNowMs = if (complete == false && day == LocalDate.now()) {
+                    // The whole days of the last two weeks that have time per hour stored.
+                    val whole = store.collectedDays(day.minusDays(USUAL_DAYS), before).filterValues { it }.keys
+                    usualByNow(whole.map { store.hourTotals(it, includeSystem) }.filter { it.isNotEmpty() }, LocalTime.now())
+                } else {
+                    null
+                },
             )
         }
 
@@ -206,3 +215,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/** How many days back the usual day is taken from. */
+private const val USUAL_DAYS = 14L

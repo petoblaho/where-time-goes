@@ -8,6 +8,7 @@ import sk.usagesync.core.tools.AppUsage
 import sk.usagesync.core.tools.DailyTotals
 import sk.usagesync.core.tools.TopApps
 import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * What the Today screen shows for one day. [updatedAt] is the last collection (epoch ms).
@@ -23,6 +24,11 @@ data class DayUsage(
     val hours: Map<Int, Long> = emptyMap(),
     /** The day before's total; null when it has no data or only part of the day. */
     val previousMs: Long? = null,
+    /**
+     * For today: the time usually reached by this time of day (see [usualByNow]); null for
+     * other days and without enough history per hour.
+     */
+    val usualByNowMs: Double? = null,
     /** Each listed app's category; an app missing here is Other. */
     val categories: Map<String, Category> = emptyMap(),
 )
@@ -144,3 +150,17 @@ internal fun appHistory(
 
 /** The built-in categories, Other last: the menu when nothing else is known. */
 internal fun builtInCategories(): List<Category> = AppCategory.entries.map(Category::of)
+
+/** With fewer whole days than this, one odd day would decide what is usual. */
+internal const val MIN_DAYS_FOR_USUAL = 3
+
+/**
+ * The time usually reached by [time]: each day's earlier clock hours in full and the current
+ * hour by the minutes passed, averaged over [days], which hold the time per hour of whole days.
+ * Null with fewer than [MIN_DAYS_FOR_USUAL] of them.
+ */
+internal fun usualByNow(days: List<Map<Int, Long>>, time: LocalTime): Double? {
+    if (days.size < MIN_DAYS_FOR_USUAL) return null
+    val part = (time.minute * 60 + time.second) / 3600.0
+    return days.map { hours -> (0 until time.hour).sumOf { hours[it] ?: 0L } + (hours[time.hour] ?: 0L) * part }.average()
+}

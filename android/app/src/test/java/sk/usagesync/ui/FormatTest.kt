@@ -56,6 +56,28 @@ class FormatTest {
     }
 
     @Test
+    fun `today is compared with the usual day by now, and a few minutes are no news`() {
+        val min = 60_000L
+        assertEquals("20m less than usual by now", usualComparison(100 * min, 120 * min))
+        assertEquals("1h 10m more than usual by now", usualComparison(190 * min, 120 * min))
+        assertEquals("About your usual by now", usualComparison(125 * min, 120 * min))
+        assertEquals("About your usual by now", usualComparison(115 * min, 120 * min))
+        assertEquals("6m more than usual by now", usualComparison(126 * min, 120 * min))
+    }
+
+    @Test
+    fun `the usual time by now takes earlier hours in full and the current one in part`() {
+        val min = 60_000L
+        val day = mapOf(8 to 30 * min, 9 to 60 * min, 20 to 40 * min)
+        val quiet = mapOf(9 to 20 * min)
+
+        // By 9:30: 30 + half of 60 = 60 minutes on two days, and half of 20 = 10 minutes on the quiet one.
+        assertEquals(130.0 / 3 * min, usualByNow(listOf(day, quiet, day.minus(20)), java.time.LocalTime.of(9, 30))!!, 1.0)
+        assertEquals(0.0, usualByNow(listOf(day, day, day), java.time.LocalTime.MIDNIGHT)!!, 0.0)
+        assertEquals(null, usualByNow(listOf(day, day), java.time.LocalTime.NOON)) // two days are too few
+    }
+
+    @Test
     fun `a day is compared by the minutes shown`() {
         val min = 60_000L
         assertEquals("38m less than all of yesterday", comparison(252 * min, 290 * min, isToday = true))
