@@ -24,11 +24,13 @@ data class AppEntity(
  * 2: picture-in-picture time. 3: time per hour.
  * 4: days Android has dropped, or dropped the start of, are told apart from whole ones.
  * 5: habits per day (`day_habits`).
+ * 6: picture-in-picture over the home screen counts in the day's total, and a window that comes
+ * back with the screen counts too, as in Digital Wellbeing.
  */
-const val CALC_VERSION = 5
+const val CALC_VERSION = 6
 
 /** The last [CALC_VERSION] that changed a day's times; later ones only added detail to them. */
-const val TIMES_VERSION = 2
+const val TIMES_VERSION = 6
 
 /** Since this [CALC_VERSION], `complete` and zero days can be trusted; see [UsageDao.saveDay]. */
 const val CUT_DAYS_VERSION = 4
@@ -50,7 +52,9 @@ data class CollectedDayEntity(
 
 /**
  * Foreground time and launches per app per day; rows only for apps with use. `pip_ms` is time
- * the app was visible but not in front (picture-in-picture); day totals leave it out.
+ * the app was only visible (picture-in-picture) while another counted app was in front; day
+ * totals leave it out. Visible time with no other counted app in front, such as over the home
+ * screen, is in `foreground_ms`, so the day's total counts it once.
  */
 @Entity(tableName = "app_usage_daily", primaryKeys = ["day", "package"])
 data class AppUsageDailyEntity(

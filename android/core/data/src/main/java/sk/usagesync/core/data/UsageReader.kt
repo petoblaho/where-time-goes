@@ -3,10 +3,11 @@ package sk.usagesync.core.data
 import java.time.LocalDate
 
 /**
- * One app's summed use over a range of days. [foregroundMs] is time in front and adds up to a
- * day's total. [pipMs] is time the app was only visible, such as a video in picture-in-picture,
- * while another app was in front: it belongs to the app's own time ([usedMs]), but in a total
- * it would count the same minutes twice.
+ * One app's summed use over a range of days. [foregroundMs] is time in front, or only visible
+ * while no other counted app was (a video over the home screen), and adds up to a day's total.
+ * [pipMs] is time the app was only visible, such as a video in picture-in-picture, while another
+ * app was in front: it belongs to the app's own time ([usedMs]), but in a total it would count
+ * the same minutes twice.
  */
 data class AppTotal(
     val pkg: String,

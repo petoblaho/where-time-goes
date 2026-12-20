@@ -56,6 +56,7 @@ internal class HabitsCounter(day: LocalDate, zone: ZoneId, private val start: Lo
     private val intervals = ArrayList<UsageInterval>()
 
     fun event(e: UsageEvent) {
+        if (e.kind == UsageEvent.Kind.SCREEN_ON) return // not a sign of use by itself
         val previous = lastEventAt
         lastEventAt = e.timestamp
         when (e.kind) {
@@ -76,9 +77,12 @@ internal class HabitsCounter(day: LocalDate, zone: ZoneId, private val start: Lo
         }
     }
 
-    /** Time in front only; picture-in-picture is watching alongside, not picking up the phone. */
+    /**
+     * Time in front only; picture-in-picture is watching alongside, not picking up the phone,
+     * also where it counts as screen time over the home screen.
+     */
     fun interval(interval: UsageInterval) {
-        if (!interval.pip) intervals += interval
+        if (!interval.pip && !interval.visibleOnly) intervals += interval
     }
 
     /**

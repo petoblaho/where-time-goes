@@ -92,7 +92,7 @@ class HourlyUseTest {
         )
         val hourly = HourlyUse(zone)
 
-        val totals = ForegroundTime.compute(events, start, end, hourly::add)
+        val totals = ForegroundTime.compute(events, start, end, onInterval = hourly::add)
 
         assertEquals(
             listOf(HourUse(0, 60 * min), HourUse(1, 10 * min, 50 * min), HourUse(2, 0, 10 * min), HourUse(23, 10 * min)),
