@@ -142,7 +142,9 @@ class PauseService : Service() {
                     val pkg = event.packageName ?: continue
                     // Our own card over an app: that app is still the one in front.
                     if (event.className == PAUSE_CARD_CLASS) continue
-                    opened = if (front.resumed(pkg, event.timeStamp)) pkg else null
+                    if (front.resumed(pkg, event.timeStamp)) opened = pkg
+                    // A return to another app than the one opened in this same second.
+                    else if (front.pkg != opened) opened = null
                 }
                 if (front.pkg != frontBefore) limit = null
                 if (opened != null) answered = null
