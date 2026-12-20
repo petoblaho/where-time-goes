@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -107,19 +108,7 @@ fun TodayScreen(
         }
     }
 
-    // The restored position is cut to the short list shown while loading, so it is set again
-    // once the day's rows are there.
-    val list = rememberLazyListState()
-    val restored = remember { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
-    val loaded = state is DayState.Loaded
-    var atRestored by remember { mutableStateOf(restored == 0 to 0) }
-    LaunchedEffect(loaded) {
-        if (loaded && !atRestored) {
-            list.requestScrollToItem(restored.first, restored.second)
-            atRestored = true
-        }
-    }
-
+    val list = rememberRestoredListState(loaded = state is DayState.Loaded)
     LazyColumn(
         modifier.padding(horizontal = 20.dp),
         state = list,
@@ -136,9 +125,7 @@ fun TodayScreen(
         }
         when (val s = state) {
             DayState.Loading -> item(key = "loading") {
-                Box(Modifier.fillMaxWidth().padding(vertical = 96.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                LoadingBody()
             }
             is DayState.Failed -> item(key = "failed") {
                 MessageBody(
@@ -149,6 +136,24 @@ fun TodayScreen(
             is DayState.Loaded -> dayContent(s.usage, s.day, currentDay, onOpenApp = { onOpenApp(it, s.day) })
         }
     }
+}
+
+/**
+ * A list state that keeps its restored position (back from a detail or another tab) although
+ * the list is short while loading: it is set again once the rows are there.
+ */
+@Composable
+internal fun rememberRestoredListState(loaded: Boolean): LazyListState {
+    val list = rememberLazyListState()
+    val restored = remember { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
+    var atRestored by remember { mutableStateOf(restored == 0 to 0) }
+    LaunchedEffect(loaded) {
+        if (loaded && !atRestored) {
+            list.requestScrollToItem(restored.first, restored.second)
+            atRestored = true
+        }
+    }
+    return list
 }
 
 /** The day with its date, and under it what the mockup leaves out: other days, the filter, collecting. */
@@ -327,6 +332,11 @@ internal fun AppRow(app: RankedApp, top: Long, onClick: () -> Unit) {
     }
 }
 
+@Composable
+internal fun LoadingBody() {
+    Box(Modifier.fillMaxWidth().padding(vertical = 96.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+}
+
 /** A message in place of a whole screen; scrolls when the screen is too low for it. */
 @Composable
 internal fun Message(text: String, action: @Composable () -> Unit = {}) {
@@ -337,7 +347,7 @@ internal fun Message(text: String, action: @Composable () -> Unit = {}) {
 }
 
 @Composable
-private fun MessageBody(text: String, action: @Composable () -> Unit = {}) {
+internal fun MessageBody(text: String, action: @Composable () -> Unit = {}) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -382,6 +392,10 @@ internal fun spokenDuration(ms: Long): String {
         count(m, "minute").takeIf { m > 0 || h == 0L },
     ).joinToString(" ")
 }
+
+/** The short "h:mm" over a chart bar: "4:12", "0:38". */
+internal fun formatClock(ms: Long): String =
+    roundedMinutes(ms).let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" }
 
 private fun roundedMinutes(ms: Long) = (ms + 30_000) / 60_000
 

@@ -65,7 +65,7 @@ class UsageSyncAppTest {
             appCalls += pkg
             appEnds += end
             val range = (0 until days).map { end.minusDays(days - 1L - it) }
-            return AppHistory(pkg, "YouTube", range, range.map { 2 * min }, 60 * min, 7, 2.0 * min)
+            return AppHistory(pkg, "YouTube", range.map { AppHistoryDay(it, 2 * min, 7) }, share = 0.75)
         }
         var settingsAnswer: () -> SettingsInfo = { SettingsInfo(3 * 1024 * 1024 / 2, today.minusDays(40), 41, null) }
         override suspend fun settings() = settingsAnswer()
@@ -372,7 +372,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
         openTab("Trends")
 
-        compose.onNodeWithText("1h 40m a day").assertIsDisplayed()
+        compose.onNodeWithText("1h 40m").assertIsDisplayed()
         compose.onNodeWithText("30 days").performClick()
         compose.waitForIdle()
 
@@ -385,7 +385,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
 
         compose.onNodeWithText("YouTube").performClick()
-        compose.onNodeWithText(": 1h, 7 launches", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("7-day total").assertIsDisplayed()
         assertEquals("com.google.android.youtube", loader.appCalls.last())
 
         compose.onNodeWithContentDescription("Back").performClick()
@@ -398,7 +398,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
         openTab("Trends")
 
-        compose.onNodeWithText("Top apps").assertExists()
+        compose.onNodeWithText("Top apps, last 7 days").assertExists()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("YouTube"))
         compose.onNodeWithText("YouTube").performClick()
 

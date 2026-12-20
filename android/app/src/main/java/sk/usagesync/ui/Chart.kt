@@ -1,94 +1,155 @@
 package sk.usagesync.ui
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.LocalDate
+import java.time.format.TextStyle
 
 /**
- * One bar per day, oldest left. A null value (no data for that day) is drawn as a dot on the
- * baseline, so a gap in collection isn't mistaken for a day without use. [averageMs] adds a
- * dashed line.
+ * One bar. A null [ms] means no data, drawn as a dot, so a gap in collection isn't mistaken for
+ * no use. [dashed] marks a period that isn't over.
  */
-@Composable
-fun DailyBars(
-    days: List<LocalDate>,
-    values: List<Long?>,
-    averageMs: Double?,
-    today: LocalDate,
-    modifier: Modifier = Modifier,
-) {
-    require(days.size == values.size) { "days and values differ in size" }
-    val bar = MaterialTheme.colorScheme.primary
-    val faint = MaterialTheme.colorScheme.outlineVariant
-    val line = MaterialTheme.colorScheme.tertiary
-    val max = maxOf(values.maxOfOrNull { it ?: 0L } ?: 0L, averageMs?.toLong() ?: 0L, 1L)
-    val description = chartDescription(days, values, averageMs, today)
+internal data class Bar(
+    val ms: Long?,
+    val color: Color,
+    val label: String? = null,
+    val corner: Dp = 10.dp,
+    val dashed: Boolean = false,
+)
 
-    Column(modifier.fillMaxWidth()) {
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(160.dp)
-                .semantics { contentDescription = description },
-        ) {
-            val slot = size.width / values.size.coerceAtLeast(1)
-            val gap = (slot * 0.2f).coerceAtMost(8.dp.toPx())
-            val radius = CornerRadius(4.dp.toPx())
-            values.forEachIndexed { i, v ->
-                val x = i * slot + gap / 2
-                if (v == null) {
-                    drawCircle(faint, radius = 2.dp.toPx(), center = Offset(x + (slot - gap) / 2, size.height - 2.dp.toPx()))
+/** Bars side by side; with [showValues], each has its time above and its label below. */
+@Composable
+internal fun Bars(bars: List<Bar>, barHeight: Dp, showValues: Boolean, description: String, modifier: Modifier = Modifier) {
+    val max = (bars.maxOfOrNull { it.ms ?: 0L } ?: 0L).coerceAtLeast(1L)
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(if (showValues) 8.dp else 2.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        bars.forEach { bar ->
+            Column(
+                Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (showValues) SmallLabel(bar.ms?.let(::formatClock) ?: "", colors.onSurfaceVariant)
+                if (bar.ms == null) {
+                    Box(Modifier.size(4.dp).background(colors.outline, CircleShape))
                 } else {
-                    val h = (v.toFloat() / max) * size.height
-                    drawRoundRect(bar, Offset(x, size.height - h), Size(slot - gap, h), radius)
+                    val height = (barHeight * (bar.ms.toFloat() / max)).coerceAtLeast(4.dp)
+                    val corner = minOf(bar.corner, height / 2)
+                    Box(Modifier.fillMaxWidth().height(height).then(
+                        if (bar.dashed) Modifier.dashedBar(colors.primaryContainer, colors.primary, corner)
+                        else Modifier.background(bar.color, RoundedCornerShape(corner)),
+                    ))
                 }
-            }
-            drawLine(faint, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
-            if (averageMs != null) {
-                val y = size.height - (averageMs.toFloat() / max) * size.height
-                drawLine(
-                    line, Offset(0f, y), Offset(size.width, y),
-                    strokeWidth = 1.5.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())),
-                )
-            }
-        }
-        if (days.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth()) {
-                Text(dayTitle(days.first(), today), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                Text(
-                    dayTitle(days.last(), today),
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall,
-                    textAlign = TextAlign.End,
-                )
+                if (bar.label != null) SmallLabel(bar.label, colors.onSurface)
             }
         }
     }
 }
 
+/** Shrinks to the bar's width, since a clipped "12:34" would read as another time. */
+@Composable
+private fun SmallLabel(text: String, color: Color) = Text(
+    text,
+    style = MaterialTheme.typography.labelSmall,
+    color = color,
+    autoSize = TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 11.sp),
+    maxLines = 1,
+    softWrap = false,
+    overflow = TextOverflow.Visible,
+)
+
+private fun Modifier.dashedBar(fill: Color, line: Color, corner: Dp) = drawBehind {
+    val stroke = 2.dp.toPx()
+    val radius = CornerRadius(corner.toPx())
+    drawRoundRect(fill, cornerRadius = radius)
+    if (size.height > stroke * 2) {
+        drawRoundRect(
+            line,
+            topLeft = Offset(stroke / 2, stroke / 2),
+            size = Size(size.width - stroke, size.height - stroke),
+            cornerRadius = radius,
+            style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))),
+        )
+    }
+}
+
+/** One bar per day: the last in primary, the busiest in tertiary, the others in a light primary. */
+@Composable
+internal fun DailyBars(days: List<LocalDate>, values: List<Long?>, averageMs: Double?, today: LocalDate, modifier: Modifier = Modifier) {
+    require(days.size == values.size) { "days and values differ in size" }
+    val colors = MaterialTheme.colorScheme
+    val locale = LocalConfiguration.current.locales[0]
+    val busiest = busiestIndex(values)
+    val few = days.size <= 7
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Bars(
+            days.mapIndexed { i, day ->
+                Bar(
+                    values[i],
+                    color = when (i) {
+                        days.lastIndex -> colors.primary
+                        busiest -> colors.tertiary
+                        else -> colors.primary.copy(alpha = 0.36f)
+                    },
+                    label = if (few) day.dayOfWeek.getDisplayName(TextStyle.NARROW_STANDALONE, locale) else null,
+                    corner = if (!few) 4.dp else if (i == days.lastIndex) 18.dp else 10.dp,
+                )
+            },
+            barHeight = 104.dp,
+            showValues = few,
+            description = chartDescription(days, values, averageMs, today),
+        )
+        if (!few) {
+            Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
+                SmallLabel(dayTitle(days.first(), today), colors.onSurface)
+                SmallLabel(dayTitle(days.last(), today), colors.onSurface)
+            }
+        }
+    }
+}
+
+private fun busiestIndex(values: List<Long?>): Int? =
+    values.withIndex().filter { (it.value ?: 0L) > 0L }.maxByOrNull { it.value!! }?.index
+
 /** What a screen reader says for the chart: range, average and the busiest day. */
 internal fun chartDescription(days: List<LocalDate>, values: List<Long?>, averageMs: Double?, today: LocalDate): String {
     if (days.isEmpty()) return "No days"
-    val busiest = values.withIndex().filter { it.value != null }.maxByOrNull { it.value!! }
+    val busiest = busiestIndex(values)
     return buildString {
         append("Daily time from ${dayTitle(days.first(), today)} to ${dayTitle(days.last(), today)}.")
         if (averageMs != null) append(" Average ${spokenDuration(averageMs.toLong())}.")
-        if (busiest != null) append(" Most on ${dayTitle(days[busiest.index], today)}: ${spokenDuration(busiest.value!!)}.")
+        if (busiest != null) append(" Most on ${dayTitle(days[busiest], today)}: ${spokenDuration(values[busiest]!!)}.")
     }
 }

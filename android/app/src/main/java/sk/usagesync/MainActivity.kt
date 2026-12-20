@@ -78,7 +78,12 @@ class MainActivity : ComponentActivity() {
         override suspend fun trend(end: LocalDate, days: Int) = io {
             val start = end.minusDays(days - 1L)
             val totals = tools.dailyTotals(start, end).get()
-            Trend(totals.days.map { it.day }, totals, tools.topApps(start, end).get())
+            Trend(
+                totals.days.map { it.day },
+                totals,
+                tools.topApps(start, end).get(),
+                hours = if (days == 1) UsageStore.get(applicationContext).hourTotals(end, includeSystem = false) else emptyMap(),
+            )
         }
 
         override suspend fun appHistory(pkg: String, end: LocalDate, days: Int) = io {
@@ -86,7 +91,12 @@ class MainActivity : ComponentActivity() {
             // Include system apps: the user opened this app on purpose.
             val totals = tools.dailyTotals(start, end, excludeSystem = false).get()
             val usage = tools.usageByApp(start, end, app = pkg, excludeSystem = false).get().apps.find { it.pkg == pkg }
-            appHistory(pkg, totals, usage)
+            // The same share as in the app lists, which leave out system apps unless asked.
+            val week = end.minusDays(6)
+            val share = listOf(true, false).firstNotNullOfOrNull { excludeSystem ->
+                tools.allApps(week, end, excludeSystem).get().apps.find { it.pkg == pkg }?.share
+            }
+            appHistory(pkg, totals, usage, share ?: 0.0)
         }
 
         override suspend fun settings() = io {
