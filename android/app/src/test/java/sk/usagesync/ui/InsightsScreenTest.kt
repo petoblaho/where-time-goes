@@ -12,10 +12,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performScrollToNode
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,21 +82,20 @@ class InsightsScreenTest {
         )
         val source = show(insights, onOpenApp = { opened += it })
 
-        compose.onNodeWithText("Pickups a day").assertIsDisplayed()
+        compose.onNodeWithText("pickups a day").assertIsDisplayed()
         compose.onNodeWithText("60").assertIsDisplayed()
         compose.onNodeWithText("12 today so far").assertIsDisplayed()
         val list = compose.onNode(hasScrollAction())
-        // What can be acted on comes right under the headline; the other numbers open on request.
-        list.performScrollToNode(hasText("A quieter phone"))
-        compose.onNodeWithText("Quick checks").assertDoesNotExist()
-        list.performScrollToNode(hasText("More patterns"))
-        compose.onNodeWithText("More patterns").performClick()
-        list.performScrollToNode(hasText("Quick checks"))
-        compose.onNodeWithText("Unlocks that last under 2 minutes. Most pickups last under 2 minutes. That's often the unlock, glance, lock loop.")
-            .assertIsDisplayed()
+        // Every number is on the screen without opening anything.
+        list.performScrollToNode(hasText("quick checks"))
+        // 40 of 60 pickups a day, and 8 of today's 12: 7 of 10.
+        list.performScrollToNode(hasContentDescription("7 of 10 pickups"))
+        list.performScrollToNode(hasText("longest session"))
         list.performScrollToNode(hasText("7:10", substring = true)) // the space before AM differs between JDKs
-        list.performScrollToNode(hasText("Late night"))
+        list.performScrollToNode(hasText("late night"))
         list.performScrollToNode(hasText("Instagram"))
+        // 140 opens over the 7 days with habits.
+        compose.onNodeWithText("20×").assertIsDisplayed()
         compose.onNodeWithText("Instagram").performClick()
         assertEquals(listOf("ig"), opened)
         list.performScrollToNode(hasText("A quieter phone"))
@@ -131,7 +128,7 @@ class InsightsScreenTest {
         compose.onNodeWithContentDescription("Mark Instagram off the home screen as done").performClick()
         compose.waitForIdle()
         assertEquals(mapOf(QuietStep.OFF_HOME_SCREEN to "ig"), source.marked.toMap())
-        list.performScrollToNode(hasText("Instagram off the home screen: done"))
+        compose.onNodeWithContentDescription("1 of 3 done").assertExists()
 
         compose.onNodeWithContentDescription("Undo Instagram off the home screen").performClick()
         compose.waitForIdle()
@@ -139,7 +136,7 @@ class InsightsScreenTest {
     }
 
     @Test
-    fun `once every change is made the card goes after the patterns`() {
+    fun `made changes show as done and can be undone`() {
         val insights = Insights(
             days = (6 downTo 1).map { day(it.toLong(), pickups = 60, quick = 40) },
             mostOpened = listOf(RankedApp(1, "ig", "Instagram", 90 * min, 140, 0.4)),
@@ -151,12 +148,9 @@ class InsightsScreenTest {
         }
         val list = compose.onNode(hasScrollAction())
 
-        list.performScrollToNode(hasText("A quieter phone"))
-        val card = compose.onNodeWithText("A quieter phone").getUnclippedBoundsInRoot()
-        // Short enough to be on screen together while the patterns are closed.
-        val more = compose.onNodeWithText("More patterns").getUnclippedBoundsInRoot()
-        assertTrue("card at ${card.top}, button at ${more.top}", card.top > more.top)
-        compose.onNodeWithContentDescription("Undo Instagram off the home screen").assertExists()
+        list.performScrollToNode(hasContentDescription("3 of 3 done"))
+        list.performScrollToNode(hasContentDescription("Undo Instagram off the home screen"))
+        compose.onNodeWithText("Open Bedtime mode").assertDoesNotExist()
     }
 
     @Test
@@ -168,8 +162,9 @@ class InsightsScreenTest {
         )
         show(insights)
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Before and after the pause"))
-        compose.onNodeWithText("YouTube: 24m a day less than before the pause (48m, was 1h 12m).").assertIsDisplayed()
+        val spoken = "YouTube: 24 minutes a day less than before the pause (48 minutes, was 1 hour 12 minutes). A hint, not proof."
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription(spoken))
+        compose.onNodeWithContentDescription(spoken).assertIsDisplayed()
     }
 
     @Test
