@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -149,6 +151,12 @@ class UsageSyncAppTest {
         clickAboveNav { compose.onNodeWithText(confirm) }
     }
 
+    /** Clicks something in a list that may be below the screen's end or behind the navigation. */
+    private fun clickInList(matcher: SemanticsMatcher) {
+        compose.onNode(hasScrollAction()).performScrollToNode(matcher)
+        clickAboveNav { compose.onNode(matcher) }
+    }
+
     /** Scrolls [node] into view and out from under the floating navigation, then clicks it. */
     private fun clickAboveNav(node: () -> SemanticsNodeInteraction) {
         node().performScrollTo()
@@ -258,7 +266,7 @@ class UsageSyncAppTest {
         compose.waitForIdle()
 
         now = today.plusDays(1)
-        compose.onNodeWithContentDescription("Collect now").performClick() // any recomposition picks up the date
+        clickInList(hasContentDescription("Collect now")) // any recomposition picks up the date
         compose.waitForIdle()
 
         assertEquals(today.plusDays(1), loader.calls.last().first)
@@ -271,7 +279,7 @@ class UsageSyncAppTest {
         setApp(access = true, collect = { ++runs })
         compose.onNodeWithText("YouTube").assertIsDisplayed()
 
-        compose.onNodeWithContentDescription("Collect now").performClick()
+        clickInList(hasContentDescription("Collect now"))
 
         compose.onNodeWithText("YouTube").assertIsDisplayed()
     }
@@ -309,7 +317,7 @@ class UsageSyncAppTest {
         compose.waitForIdle()
         assertEquals(false, loader.calls.last().second)
 
-        compose.onNodeWithText("Include system apps").performClick()
+        clickInList(hasText("Include system apps"))
         compose.waitForIdle()
 
         assertEquals(true, loader.calls.last().second)
@@ -323,7 +331,7 @@ class UsageSyncAppTest {
         compose.waitForIdle()
         val loadsAfterStart = loader.calls.size
 
-        compose.onNodeWithContentDescription("Collect now").performClick()
+        clickInList(hasContentDescription("Collect now"))
         compose.waitForIdle()
 
         assertEquals(2, runs) // once on resume, once on the button
@@ -342,16 +350,41 @@ class UsageSyncAppTest {
     }
 
     @Test
-    fun `the last app can be scrolled clear of the floating navigation`() {
+    fun `the end of the list can be scrolled clear of the floating navigation`() {
         val many = (1..30).map { RankedApp(it, "app$it", "App number $it", (31 - it) * min, 1, 0.03) }
         setApp(access = true, loader = FakeLoader { _, _ -> DayUsage(TopApps(465 * min, 30, many), updatedAt = null) })
+        clickInList(hasText("Show all 30 apps"))
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("App number 30"))
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Collect now"))
         compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
 
-        val row = compose.onNodeWithText("App number 30", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val last = compose.onNodeWithContentDescription("Collect now").getUnclippedBoundsInRoot()
         val nav = compose.onNodeWithContentDescription("Trends").getUnclippedBoundsInRoot()
-        assertTrue("row ends at ${row.bottom}, navigation starts at ${nav.top}", row.bottom <= nav.top)
+        assertTrue("the list ends at ${last.bottom}, navigation starts at ${nav.top}", last.bottom <= nav.top)
+    }
+
+    @Test
+    fun `the list shows the top apps, and all of them when asked`() {
+        val many = (1..7).map { RankedApp(it, "app$it", "App number $it", (8 - it) * min, 1, 0.1) }
+        setApp(access = true, loader = FakeLoader { _, _ -> DayUsage(TopApps(28 * min, 7, many), updatedAt = null) })
+        val list = compose.onNode(hasScrollAction())
+
+        list.performScrollToNode(hasText("App number 5"))
+        compose.onNodeWithText("App number 6").assertDoesNotExist()
+        clickInList(hasText("Show all 7 apps"))
+
+        list.performScrollToNode(hasText("App number 7"))
+        list.performScrollToNode(hasText("Show top 5"))
+    }
+
+    @Test
+    fun `a short list has no button to show more`() {
+        setApp(access = true)
+
+        compose.onNodeWithText("YouTube").assertIsDisplayed()
+        compose.onNodeWithText("Show all", substring = true).assertDoesNotExist()
+        // Settings says where the data lives; Today doesn't repeat it.
+        compose.onNodeWithText("Phone only").assertDoesNotExist()
     }
 
     @Test
@@ -373,6 +406,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = FakeLoader { _, _ -> delay(50); DayUsage(TopApps(465 * min, 30, many), updatedAt = 1L) })
         fun awaitDay() = compose.waitUntil { compose.onAllNodesWithText("updated", substring = true).fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithText("App number", substring = true).fetchSemanticsNodes().isNotEmpty() }
         awaitDay()
+        clickInList(hasText("Show all 30 apps"))
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("App number 20"))
 
         compose.onNodeWithText("App number 20").performClick()
@@ -398,6 +432,7 @@ class UsageSyncAppTest {
     fun `with a large font on a narrow screen collecting keeps its button`() {
         setApp(access = true)
 
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Collect now"))
         compose.onNodeWithContentDescription("Collect now").assertWidthIsAtLeast(40.dp)
     }
 
@@ -552,7 +587,7 @@ class UsageSyncAppTest {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
         compose.onNodeWithContentDescription("Previous day").performClick()
-        compose.onNodeWithText("Include system apps").performClick()
+        clickInList(hasText("Include system apps"))
 
         compose.onNodeWithText("YouTube").performClick()
         compose.onNodeWithContentDescription("Back").assertIsDisplayed()

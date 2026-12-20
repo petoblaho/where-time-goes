@@ -12,8 +12,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performScrollToNode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,6 +88,11 @@ class InsightsScreenTest {
         compose.onNodeWithText("60").assertIsDisplayed()
         compose.onNodeWithText("12 today so far").assertIsDisplayed()
         val list = compose.onNode(hasScrollAction())
+        // What can be acted on comes right under the headline; the other numbers open on request.
+        list.performScrollToNode(hasText("A quieter phone"))
+        compose.onNodeWithText("Quick checks").assertDoesNotExist()
+        list.performScrollToNode(hasText("More patterns"))
+        compose.onNodeWithText("More patterns").performClick()
         list.performScrollToNode(hasText("Quick checks"))
         compose.onNodeWithText("Unlocks that last under 2 minutes. Most pickups last under 2 minutes. That's often the unlock, glance, lock loop.")
             .assertIsDisplayed()
@@ -129,6 +136,27 @@ class InsightsScreenTest {
         compose.onNodeWithContentDescription("Undo Instagram off the home screen").performClick()
         compose.waitForIdle()
         assertEquals(emptyMap<QuietStep, String>(), source.marked.toMap())
+    }
+
+    @Test
+    fun `once every change is made the card goes after the patterns`() {
+        val insights = Insights(
+            days = (6 downTo 1).map { day(it.toLong(), pickups = 60, quick = 40) },
+            mostOpened = listOf(RankedApp(1, "ig", "Instagram", 90 * min, 140, 0.4)),
+        )
+        val source = Source(insights)
+        source.marked += mapOf(QuietStep.GREY_EVENINGS to "", QuietStep.NOTIFICATIONS_OFF to "ig", QuietStep.OFF_HOME_SCREEN to "ig")
+        compose.setContent {
+            UsageSyncTheme { InsightsScreen(source, dataVersion = 0, today = { today }, onOpenApp = {}) }
+        }
+        val list = compose.onNode(hasScrollAction())
+
+        list.performScrollToNode(hasText("A quieter phone"))
+        val card = compose.onNodeWithText("A quieter phone").getUnclippedBoundsInRoot()
+        // Short enough to be on screen together while the patterns are closed.
+        val more = compose.onNodeWithText("More patterns").getUnclippedBoundsInRoot()
+        assertTrue("card at ${card.top}, button at ${more.top}", card.top > more.top)
+        compose.onNodeWithContentDescription("Undo Instagram off the home screen").assertExists()
     }
 
     @Test

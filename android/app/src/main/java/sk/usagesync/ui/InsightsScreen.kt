@@ -22,10 +22,17 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,7 +56,7 @@ private const val INSIGHT_DAYS = 7
 /**
  * Patterns behind the screen time over the last week: pickups, quick checks, when the phone's
  * day starts and ends, late-night use and the apps opened most. Meant to help notice a habit,
- * so it compares with the person's own usual day and never with a target. It ends with a few
+ * so it compares with the person's own usual day and never with a target. Right under the headline come a few
  * one-time changes to the phone, picked from the same numbers; see [QuietPhoneCard].
  */
 @Composable
@@ -63,6 +70,14 @@ fun InsightsScreen(
     val end = today()
     val (load, retry) = rememberLoad(end, dataVersion) { source.insights(end, INSIGHT_DAYS) }
     val quiet = rememberQuietPhone(source)
+    var more by rememberSaveable { mutableStateOf(false) }
+    // Where the one-time changes go: under the headline while any is still to be made, last once
+    // all are. Decided once per visit, so the card doesn't move away when the last one is marked.
+    val shown = (load as? Load.Loaded)?.value
+    var quietFirst by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(quiet.loaded, shown != null) {
+        if (quietFirst == null && quiet.loaded && shown != null) quietFirst = quiet.hasOpen(shown)
+    }
 
     LazyColumn(
         modifier.padding(horizontal = 20.dp),
@@ -97,22 +112,32 @@ fun InsightsScreen(
                         )
                     }
                 } else {
+                    // One headline; what can be acted on comes next, the other numbers on request.
                     item(key = "pickups") { PickupsCard(insights, end) }
-                    item(key = "quick") { QuickChecksCard(insights) }
-                    if (insights.hasTimesOfDay) {
-                        item(key = "day") { DayEdgesRow(insights) }
-                        item(key = "night") { LateNightCard(insights, end) }
-                    }
-                    insights.longestSession?.let { longest -> item(key = "longest") { LongestCard(longest, end) } }
-                    if (insights.mostOpened.isNotEmpty()) {
-                        item(key = "opened-title") {
-                            Text("Opened most often", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
-                        }
-                        items(insights.mostOpened, key = { "app:" + it.pkg }) { app ->
-                            OpenedRow(app, days = insights.daysWithData, onClick = { onOpenApp(app.pkg) })
+                    if (quietFirst == true) item(key = "quiet") { QuietPhoneCard(insights, quiet) }
+                    item(key = "more") {
+                        TextButton(onClick = { more = !more }, Modifier.fillMaxWidth()) {
+                            Text(if (more) "Fewer patterns" else "More patterns")
                         }
                     }
-                    item(key = "quiet") { QuietPhoneCard(insights, quiet) }
+                    if (more) {
+                        item(key = "quick") { QuickChecksCard(insights) }
+                        if (insights.hasTimesOfDay) {
+                            item(key = "day") { DayEdgesRow(insights) }
+                            item(key = "night") { LateNightCard(insights, end) }
+                        }
+                        insights.longestSession?.let { longest -> item(key = "longest") { LongestCard(longest, end) } }
+                        if (insights.mostOpened.isNotEmpty()) {
+                            item(key = "opened-title") {
+                                Text("Opened most often", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+                            }
+                            items(insights.mostOpened, key = { "app:" + it.pkg }) { app ->
+                                OpenedRow(app, days = insights.daysWithData, onClick = { onOpenApp(app.pkg) })
+                            }
+                        }
+                    }
+                    // Also when the marks couldn't be read: the card then shows every change as open.
+                    if (quietFirst == false || (quietFirst == null && quiet.failed)) item(key = "quiet") { QuietPhoneCard(insights, quiet) }
                 }
             }
         }
