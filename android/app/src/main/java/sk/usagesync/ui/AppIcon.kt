@@ -50,6 +50,8 @@ class LauncherIcons(private val context: Context) : AppIconLoader {
                 .also { cache.put(pkg, it) }
         } catch (_: PackageManager.NameNotFoundException) {
             null // uninstalled: its history stays, its icon is gone
+        } catch (_: RuntimeException) {
+            null // another app's broken icon must not crash this one
         }
     }
 

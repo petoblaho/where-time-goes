@@ -63,10 +63,12 @@ class MainActivity : ComponentActivity() {
         override suspend fun day(day: LocalDate, includeSystem: Boolean) = io {
             val store = UsageStore.get(applicationContext)
             val before = day.minusDays(1)
+            val complete = store.collectedDays(day, day)[day]
             DayUsage(
                 tools.allApps(day, day, excludeSystem = !includeSystem).get(),
                 tools.dataThrough(),
-                hasData = store.collectedDays(day, day).isNotEmpty(),
+                hasData = complete != null,
+                partial = complete == false,
                 hours = store.hourTotals(day, includeSystem),
                 previousMs = tools.dailyTotals(before, before, excludeSystem = !includeSystem).get()
                     .days.single().takeUnless { it.partial }?.foregroundMs,

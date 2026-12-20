@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -14,6 +15,9 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import kotlinx.coroutines.awaitCancellation
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -42,7 +46,7 @@ class UsageSyncAppTest {
     private val min = 60_000L
 
     /** Records every day load; answers with [answer] (an exception is thrown). */
-    private inner class FakeLoader(var answer: (LocalDate, Boolean) -> DayUsage) : UsageSource {
+    private inner class FakeLoader(var answer: suspend (LocalDate, Boolean) -> DayUsage) : UsageSource {
         val calls = mutableListOf<Pair<LocalDate, Boolean>>()
         val trendCalls = mutableListOf<Pair<LocalDate, Int>>()
         val appCalls = mutableListOf<String>()
@@ -305,6 +309,40 @@ class UsageSyncAppTest {
         compose.onNodeWithText("Try again").performClick()
 
         compose.onNodeWithText("Try again").assertDoesNotExist()
+    }
+
+    @Test
+    fun `back from a detail returns to the same place in the list`() {
+        val many = (1..30).map { RankedApp(it, "app$it", "App number $it", (31 - it) * min, 1, 0.03) }
+        setApp(access = true, loader = FakeLoader { _, _ -> delay(50); DayUsage(TopApps(465 * min, 30, many), updatedAt = 1L) })
+        fun awaitDay() = compose.waitUntil { compose.onAllNodesWithText("updated", substring = true).fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithText("App number", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        awaitDay()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("App number 20"))
+
+        compose.onNodeWithText("App number 20").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        awaitDay()
+
+        compose.onNodeWithText("App number 20").assertIsDisplayed()
+    }
+
+    @Test
+    fun `part of a past day isn't compared with a whole day`() {
+        setApp(access = true, loader = FakeLoader { _, _ -> sampleDay.copy(previousMs = 138 * min, partial = true) })
+        compose.onNodeWithText("38m less than all of yesterday").assertIsDisplayed() // today is always partial
+
+        compose.onNodeWithContentDescription("Previous day").performClick()
+
+        compose.onNodeWithText("Only part of this day was collected.").assertIsDisplayed()
+        compose.onNodeWithText("less than", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 1.5f)
+    fun `with a large font on a narrow screen collecting keeps its button`() {
+        setApp(access = true)
+
+        compose.onNodeWithContentDescription("Collect now").assertWidthIsAtLeast(40.dp)
     }
 
     @Test

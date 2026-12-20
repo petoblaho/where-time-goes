@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -107,8 +107,22 @@ fun TodayScreen(
         }
     }
 
+    // The restored position is cut to the short list shown while loading, so it is set again
+    // once the day's rows are there.
+    val list = rememberLazyListState()
+    val restored = remember { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
+    val loaded = state is DayState.Loaded
+    var atRestored by remember { mutableStateOf(restored == 0 to 0) }
+    LaunchedEffect(loaded) {
+        if (loaded && !atRestored) {
+            list.requestScrollToItem(restored.first, restored.second)
+            atRestored = true
+        }
+    }
+
     LazyColumn(
         modifier.padding(horizontal = 20.dp),
+        state = list,
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = LocalBottomSpace.current),
     ) {
@@ -172,12 +186,14 @@ private fun Header(
             IconButton(onClick = { onDay(day.plusDays(1)) }, Modifier.offset(x = (-12).dp), enabled = day < today) {
                 Icon(AppIcons.Next, contentDescription = "Next day")
             }
-            Spacer(Modifier.weight(1f))
-            FilterChip(
-                selected = includeSystem,
-                onClick = { onIncludeSystem(!includeSystem) },
-                label = { Text("Include system apps") },
-            )
+            // The chip gets what is left, so the buttons keep their size with a large font.
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                FilterChip(
+                    selected = includeSystem,
+                    onClick = { onIncludeSystem(!includeSystem) },
+                    label = { Text("Include system apps", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                )
+            }
             IconButton(onClick = onCollect, Modifier.offset(x = 12.dp)) { Icon(AppIcons.Refresh, contentDescription = "Collect now") }
         }
         if (collectStatus != null) {
@@ -235,7 +251,9 @@ private fun TotalCard(usage: DayUsage, day: LocalDate, today: LocalDate) {
                     autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = 68.sp),
                     maxLines = 1,
                 )
-                val before = usage.previousMs
+                val isToday = day == today
+                // Part of a past day against a whole one would look like less use.
+                val before = usage.previousMs.takeIf { isToday || !usage.partial }
                 if (before != null) {
                     if (before > 0) {
                         LinearWavyProgressIndicator(
@@ -248,8 +266,10 @@ private fun TotalCard(usage: DayUsage, day: LocalDate, today: LocalDate) {
                     }
                     Surface(shape = CircleShape, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
                         Text(
-                            comparison(total, before, isToday = day == today),
-                            Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            comparison(total, before, isToday),
+                            Modifier
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                .semantics { contentDescription = comparison(total, before, isToday, ::spokenDuration) },
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -258,6 +278,9 @@ private fun TotalCard(usage: DayUsage, day: LocalDate, today: LocalDate) {
                     "${usage.apps.totalLaunches} launches" + (usage.updatedAt?.let { " · updated ${formatUpdated(it, today)}" } ?: ""),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (usage.partial && !isToday) {
+                    Text("Only part of this day was collected.", style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }
@@ -366,14 +389,14 @@ private fun roundedMinutes(ms: Long) = (ms + 30_000) / 60_000
  * "38m less than the day before". Today isn't over, so it is compared with "all of yesterday":
  * less in the morning says nothing about the day yet.
  */
-internal fun comparison(ms: Long, beforeMs: Long, isToday: Boolean): String {
+internal fun comparison(ms: Long, beforeMs: Long, isToday: Boolean, format: (Long) -> String = ::formatDuration): String {
     // From the rounded times on screen, so the difference always matches them.
     val minutes = roundedMinutes(ms) - roundedMinutes(beforeMs)
     val before = if (isToday) "all of yesterday" else "the day before"
     return when {
         minutes == 0L -> "Same as $before"
-        minutes < 0 -> "${formatDuration(-minutes * 60_000)} less than $before"
-        else -> "${formatDuration(minutes * 60_000)} more than $before"
+        minutes < 0 -> "${format(-minutes * 60_000)} less than $before"
+        else -> "${format(minutes * 60_000)} more than $before"
     }
 }
 
