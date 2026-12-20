@@ -14,6 +14,9 @@ import java.time.ZoneId
  * - [firstUseAt], [lastUseAt]: when an app was first and last in front; null on a day without
  *   use. Launchers and system UI don't count, as in the totals.
  * - [lateNightMs]: time in apps before [NIGHT_ENDS] and from [NIGHT_STARTS].
+ *
+ * The last three tell the time of day, so they are null when the history settings keep no
+ * hours (see [withoutTimesOfDay]).
  */
 data class DayHabits(
     val pickups: Int,
@@ -21,8 +24,11 @@ data class DayHabits(
     val longestSessionMs: Long,
     val firstUseAt: Long?,
     val lastUseAt: Long?,
-    val lateNightMs: Long,
+    val lateNightMs: Long?,
 ) {
+    /** What is kept when the history settings keep no time of day. */
+    fun withoutTimesOfDay() = copy(firstUseAt = null, lastUseAt = null, lateNightMs = null)
+
     companion object {
         const val QUICK_CHECK_MS = 2 * 60_000L
         val NIGHT_ENDS: LocalTime = LocalTime.of(5, 0)
@@ -44,14 +50,19 @@ internal class HabitsCounter(day: LocalDate, zone: ZoneId, private val start: Lo
     private var quickChecks = 0
     private var longest = 0L
     private var unlockedAt: Long? = null
+    private var lastEventAt: Long? = null
     private val intervals = ArrayList<UsageInterval>()
 
     fun event(e: UsageEvent) {
+        val previous = lastEventAt
+        lastEventAt = e.timestamp
         when (e.kind) {
             UsageEvent.Kind.UNLOCKED -> {
                 if (e.timestamp in start until end) pickups++
-                // The keyguard can come and go within one session; the first unlock opens it.
-                if (unlockedAt == null) unlockedAt = e.timestamp
+                // An unlock while a session is open means its screen-off was never logged (the
+                // battery ran out, say). It ended at the last sign of use, not at this screen-off.
+                unlockedAt?.let { endSession(it, previous ?: it) }
+                unlockedAt = e.timestamp
             }
             UsageEvent.Kind.SCREEN_OFF -> {
                 val from = unlockedAt ?: return
@@ -88,7 +99,7 @@ internal class HabitsCounter(day: LocalDate, zone: ZoneId, private val start: Lo
     }
 
     private fun endSession(from: Long, until: Long) {
-        val ms = minOf(until, end) - maxOf(from, start)
+        val ms = minOf(until, end) - maxOf(from, start) // negative when all before the window
         if (ms > longest) longest = ms
     }
 

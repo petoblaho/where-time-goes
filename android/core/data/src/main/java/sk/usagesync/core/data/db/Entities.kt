@@ -78,7 +78,8 @@ data class AppUsageHourlyEntity(
 /**
  * A day's habits (see `DayHabits`): one row per collected day it was counted for. Days collected
  * before this table existed have none, unless Android still had their events. Times are epoch
- * ms. Stays on the phone: not part of the server's tables.
+ * ms; the time-of-day columns are null while the history settings keep no hours. Stays on the
+ * phone: not part of the server's tables.
  */
 @Entity(tableName = "day_habits")
 data class DayHabitsEntity(
@@ -88,5 +89,5 @@ data class DayHabitsEntity(
     @ColumnInfo(name = "longest_session_ms") val longestSessionMs: Long,
     @ColumnInfo(name = "first_use_at") val firstUseAt: Long?,
     @ColumnInfo(name = "last_use_at") val lastUseAt: Long?,
-    @ColumnInfo(name = "late_night_ms") val lateNightMs: Long,
+    @ColumnInfo(name = "late_night_ms") val lateNightMs: Long?,
 )

@@ -219,7 +219,17 @@ abstract class UsageDao {
     }
 
     @Query("DELETE FROM app_usage_hourly")
-    abstract suspend fun deleteAllHours()
+    protected abstract suspend fun deleteHourRows()
+
+    @Query("UPDATE day_habits SET first_use_at = NULL, last_use_at = NULL, late_night_ms = NULL")
+    protected abstract suspend fun deleteHabitTimes()
+
+    /** Deletes every time of day: the hours, and the habits that tell one. */
+    @Transaction
+    open suspend fun deleteAllHours() {
+        deleteHourRows()
+        deleteHabitTimes()
+    }
 
     @Upsert
     protected abstract suspend fun upsertCollectedDay(day: CollectedDayEntity)

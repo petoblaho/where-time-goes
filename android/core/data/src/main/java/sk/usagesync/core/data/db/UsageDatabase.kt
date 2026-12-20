@@ -46,7 +46,7 @@ internal val MIGRATION_3_4 = object : Migration(3, 4) {
         connection.execSQL(
             """CREATE TABLE IF NOT EXISTS `day_habits` (`day` TEXT NOT NULL, `pickups` INTEGER NOT NULL,
                `quick_checks` INTEGER NOT NULL, `longest_session_ms` INTEGER NOT NULL, `first_use_at` INTEGER,
-               `last_use_at` INTEGER, `late_night_ms` INTEGER NOT NULL, PRIMARY KEY(`day`))"""
+               `last_use_at` INTEGER, `late_night_ms` INTEGER, PRIMARY KEY(`day`))"""
         )
     }
 }

@@ -349,4 +349,16 @@ class UsageDaoTest {
 
         assertEquals(listOf("2026-12-09"), dao.habitsBetween("2026-12-01", "2026-12-31").map { it.day })
     }
+
+    @Test
+    fun `deleting the hours also deletes the habits' times of day`() = runTest {
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 10_000)), listOf(app("a")), true, 1, habits = habits("2026-12-08", 5))
+
+        dao.deleteAllHours()
+
+        assertEquals(
+            listOf(DayHabitsEntity("2026-12-08", 5, 1, 60_000, null, null, null)),
+            dao.habitsBetween("2026-12-01", "2026-12-31"),
+        )
+    }
 }

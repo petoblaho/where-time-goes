@@ -93,12 +93,16 @@ class HabitsCounterTest {
     }
 
     @Test
-    fun `a second unlock in the same session is a pickup but doesn't restart the session`() {
-        val r = habits(unlock(at(9)), unlock(at(9, 1)), screenOff(at(9, 3)))
+    fun `an unlock while a session is open starts a new one, as the screen-off went unlogged`() {
+        // The battery died at 10:05 without a shutdown event; the phone was unlocked again at 14:01.
+        val r = habits(
+            unlock(at(10)), open("chat", at(10)), close("chat", at(10, 5)),
+            unlock(at(14, 1)), screenOff(at(14, 2)),
+        )
 
         assertEquals(2, r.pickups)
-        assertEquals(0, r.quickChecks)
-        assertEquals(3 * min, r.longestSessionMs)
+        assertEquals(1, r.quickChecks)
+        assertEquals(5 * min, r.longestSessionMs)
     }
 
     @Test
