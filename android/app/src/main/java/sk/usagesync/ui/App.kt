@@ -29,11 +29,14 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /** The top-level screens. */
-enum class Tab(val label: String, val icon: ImageVector) {
-    Today("Today", AppIcons.Today),
-    Trends("Trends", AppIcons.Trends),
-    Insights("Insights", AppIcons.Insights),
-    Settings("Settings", AppIcons.Settings),
+enum class Tab(private val en: String, private val sk: String, val icon: ImageVector) {
+    Today("Today", "Dnes", AppIcons.Today),
+    Trends("Trends", "Trendy", AppIcons.Trends),
+    Insights("Insights", "Prehľad", AppIcons.Insights),
+    Settings("Settings", "Nastavenia", AppIcons.Settings),
+    ;
+
+    val label: String get() = tr(en, sk)
 }
 
 /**
@@ -66,7 +69,7 @@ fun UsageSyncApp(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                "Collection failed: ${e.message}"
+                tr("Collection failed: ", "Zber zlyhal: ") + e.message
             }
         }
     }

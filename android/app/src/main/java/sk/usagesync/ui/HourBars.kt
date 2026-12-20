@@ -15,11 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
-import sk.usagesync.R
 
 private val CHART_HEIGHT = 64.dp
 
@@ -31,7 +29,7 @@ internal fun HourCard(hours: Map<Int, Long>, modifier: Modifier = Modifier) {
             Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            HintTitle("By hour", stringResource(R.string.hint_by_hour))
+            HintTitle(tr("By hour", "Po hodinách"), Hints.byHour())
             HourBars(hours)
         }
     }
@@ -71,6 +69,9 @@ internal fun HourBars(hours: Map<Int, Long>, modifier: Modifier = Modifier) {
 
 /** What a screen reader says for the chart: the busiest hour. */
 internal fun hoursDescription(hours: Map<Int, Long>): String {
-    val busiest = hours.entries.sortedBy { it.key }.maxByOrNull { it.value } ?: return "Time per hour"
-    return "Time per hour. Most between ${busiest.key}:00 and ${busiest.key + 1}:00: ${spokenDuration(busiest.value)}."
+    val busiest = hours.entries.sortedBy { it.key }.maxByOrNull { it.value } ?: return tr("Time per hour", "Čas po hodinách")
+    return tr(
+        "Time per hour. Most between ${busiest.key}:00 and ${busiest.key + 1}:00: ",
+        "Čas po hodinách. Najviac medzi ${busiest.key}:00 a ${busiest.key + 1}:00: ",
+    ) + spokenDuration(busiest.value) + "."
 }

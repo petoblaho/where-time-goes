@@ -57,8 +57,10 @@ internal fun pauseEffectLine(effect: PauseEffect, format: (Long) -> String = ::f
     val now = format((effect.afterMs / 60_000).roundHalfUp() * 60_000)
     val was = format((effect.beforeMs / 60_000).roundHalfUp() * 60_000)
     return when {
-        minutes == 0L -> "${effect.label}: about the same as before the pause ($now a day)."
-        minutes < 0 -> "${effect.label}: ${format(-minutes * 60_000)} a day less than before the pause ($now, was $was)."
-        else -> "${effect.label}: ${format(minutes * 60_000)} a day more than before the pause ($now, was $was)."
+        minutes == 0L -> effect.label + tr(": about the same as before the pause ($now a day).", ": približne rovnako ako pred pauzou ($now denne).")
+        minutes < 0 -> effect.label + ": " + format(-minutes * 60_000) +
+            tr(" a day less than before the pause ($now, was $was).", " denne menej ako pred pauzou ($now, predtým $was).")
+        else -> effect.label + ": " + format(minutes * 60_000) +
+            tr(" a day more than before the pause ($now, was $was).", " denne viac ako pred pauzou ($now, predtým $was).")
     }
 }

@@ -40,6 +40,8 @@ import sk.usagesync.core.data.reasonAt
 import sk.usagesync.ui.formatDuration
 import sk.usagesync.ui.pauseForecastMs
 import sk.usagesync.ui.pauseHeadline
+import sk.usagesync.ui.plural
+import sk.usagesync.ui.tr
 import sk.usagesync.ui.spokenDuration
 import java.time.Instant
 import java.time.ZoneId
@@ -88,13 +90,13 @@ class PauseService : Service() {
     private fun showNotification(apps: Int) {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Pause before opening", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
+            NotificationChannel(CHANNEL, tr("Pause before opening", "Pauza pred otvorením"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
         )
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_pause)
-            .setContentTitle(if (apps == 1) "Pause is on for 1 app" else "Pause is on for $apps apps")
-            .setContentText("Switch it off in Settings, under Pause before opening.")
+            .setContentTitle(tr("Pause is on for $apps ", "Pauza je zapnutá pre $apps ") + plural(apps, "app", "apps", "aplikáciu", "aplikácie", "aplikácií"))
+            .setContentText(tr("Switch it off in Settings, under Pause before opening.", "Vypneš ju v Nastaveniach, v časti Pauza pred otvorením."))
             .setContentIntent(open)
             .setOngoing(true)
             .build()

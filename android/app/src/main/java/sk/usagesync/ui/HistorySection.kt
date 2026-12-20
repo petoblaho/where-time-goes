@@ -41,7 +41,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.concurrent.TimeUnit
 
-private val KEEP_CHOICES = listOf(null to "Forever", 365 to "365 days", 90 to "90 days", 30 to "30 days")
+private fun keepChoices() = listOf(null to tr("Forever", "Navždy"), 365 to tr("365 days", "365 dní"), 90 to tr("90 days", "90 dní"), 30 to tr("30 days", "30 dní"))
 
 /** A step that deletes stored history, waiting for the user's yes. */
 private class PendingDelete(val message: String, val run: suspend () -> Unit)
@@ -94,21 +94,21 @@ internal fun HistorySection(source: UsageSource, today: () -> LocalDate, onChang
 
     val shown = current
     if (shown != null) {
-        val rows = KEEP_CHOICES.size + 2
+        val rows = keepChoices().size + 2
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            KEEP_CHOICES.forEachIndexed { i, (days, label) ->
+            keepChoices().forEachIndexed { i, (days, label) ->
                 val selected = shown.keepDays == days
                 GroupRow(
                     label,
                     groupShape(i, rows),
-                    detail = if (days == null) "Keep everything. About 5 MB a year." else "Deletes older days automatically",
+                    detail = if (days == null) tr("Keep everything. About 5 MB a year.", "Ponechať všetko. Približne 5 MB za rok.") else tr("Deletes older days automatically", "Staršie dni sa mažú automaticky"),
                     highlighted = selected,
                     control = Modifier.selectable(selected = selected, enabled = !busy, role = Role.RadioButton) {
                         val next = shown.copy(keepDays = days)
                         if (next != shown) run {
                             val lost = source.daysToDelete(next)
                             if (lost == 0) save(next) else pending = PendingDelete(
-                                "This deletes ${storedDays(lost)} older than $days days. They can't be brought back.",
+                                tr("This deletes ${storedDays(lost)} older than $days days. They can't be brought back.", "Zmaže sa ${storedDays(lost)} starších ako $days dní. Nedajú sa vrátiť."),
                             ) { save(next) }
                         }
                     },
@@ -116,30 +116,39 @@ internal fun HistorySection(source: UsageSource, today: () -> LocalDate, onChang
             }
         }
         GroupRow(
-            "Store time per hour",
+            tr("Store time per hour", "Ukladať čas po hodinách"),
             groupShape(rows - 2, rows),
-            detail = "For the chart of the day and when your phone day starts and ends. Daily totals are always stored.",
+            detail = tr("For the chart of the day and when your phone day starts and ends. Daily totals are always stored.", "Pre graf dňa a pre to, kedy tvoj deň s telefónom začína a končí. Denné súčty sa ukladajú vždy."),
             control = Modifier.toggleable(value = shown.keepHours, enabled = !busy, role = Role.Switch) { on ->
                 val next = shown.copy(keepHours = on)
                 if (on) run { save(next) } else pending = PendingDelete(
-                    "This deletes the stored time per hour and the times of first, last and late-night use. Daily totals stay. The times can't be brought back.",
+                    tr(
+                        "This deletes the stored time per hour and the times of first, last and late-night use. Daily totals stay. The times can't be brought back.",
+                        "Zmaže sa uložený čas po hodinách a časy prvého, posledného a nočného používania. Denné súčty zostanú. Časy sa nedajú vrátiť.",
+                    ),
                 ) { save(next) }
             },
         ) { Switch(checked = shown.keepHours, onCheckedChange = null, enabled = !busy) }
         GroupRow(
-            "Delete before a date",
+            tr("Delete before a date", "Zmazať pred dátumom"),
             groupShape(rows - 1, rows),
-            detail = note ?: "Deletes once, the setting above stays. The last ${HistorySettings.ALWAYS_KEPT_DAYS} days always stay.",
-            control = Modifier.clickable(enabled = !busy, onClickLabel = "Pick a day", role = Role.Button) {
+            detail = note ?: tr(
+                "Deletes once, the setting above stays. The last ${HistorySettings.ALWAYS_KEPT_DAYS} days always stay.",
+                "Zmaže raz, nastavenie vyššie zostáva. Posledných ${HistorySettings.ALWAYS_KEPT_DAYS} dní zostane vždy.",
+            ),
+            control = Modifier.clickable(enabled = !busy, onClickLabel = tr("Pick a day", "Vybrať deň"), role = Role.Button) {
                 run {
                     val first = source.settings().oldestDay?.plusDays(1)
                     val last = HistorySettings.latestCutoff(today())
-                    if (first == null || first > last) note = "Nothing is old enough to delete yet." else picking = first to last
+                    if (first == null || first > last) note = tr("Nothing is old enough to delete yet.", "Zatiaľ nie je nič dosť staré na zmazanie.") else picking = first to last
                 }
             },
         ) { Icon(AppIcons.Delete, contentDescription = null, Modifier.size(20.dp)) }
         Text(
-            "Android itself keeps detailed usage for about a week only, so history deleted here can't be collected again.",
+            tr(
+                "Android itself keeps detailed usage for about a week only, so history deleted here can't be collected again.",
+                "Samotný Android drží podrobné používanie len asi týždeň, takže históriu zmazanú tu už nemožno znova zozbierať.",
+            ),
             Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -153,7 +162,7 @@ internal fun HistorySection(source: UsageSource, today: () -> LocalDate, onChang
             run {
                 val lost = source.daysBefore(day)
                 val date = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))
-                pending = PendingDelete("This deletes ${storedDays(lost)} before $date. They can't be brought back.") {
+                pending = PendingDelete(tr("This deletes ${storedDays(lost)} before $date. They can't be brought back.", "Zmaže sa ${storedDays(lost)} pred $date. Nedajú sa vrátiť.")) {
                     source.deleteBefore(day)
                     onChanged()
                 }
@@ -164,20 +173,20 @@ internal fun HistorySection(source: UsageSource, today: () -> LocalDate, onChang
     pending?.let { delete ->
         AlertDialog(
             onDismissRequest = { pending = null },
-            title = { Text("Delete history?") },
+            title = { Text(tr("Delete history?", "Zmazať históriu?")) },
             text = { Text(delete.message) },
             confirmButton = {
                 TextButton(onClick = {
                     pending = null
                     run(delete.run)
-                }) { Text("Delete") }
+                }) { Text(tr("Delete", "Zmazať")) }
             },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text(tr("Cancel", "Zrušiť")) } },
         )
     }
 }
 
-private fun storedDays(count: Int) = if (count == 1) "1 stored day" else "$count stored days"
+private fun storedDays(count: Int) = "$count " + plural(count, "stored day", "stored days", "uložený deň", "uložené dni", "uložených dní")
 
 /** Asks for the first day to keep, one of [days]. Nothing is chosen at first, on purpose. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -194,14 +203,14 @@ private fun DayPicker(days: ClosedRange<LocalDate>, onDismiss: () -> Unit, onPic
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = { picked?.let(onPick) }, enabled = picked != null) { Text("Next") }
+            TextButton(onClick = { picked?.let(onPick) }, enabled = picked != null) { Text(tr("Next", "Ďalej")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel", "Zrušiť")) } },
     ) {
         DatePicker(
             state,
             Modifier.verticalScroll(rememberScrollState()),
-            title = { Text("Delete days before", Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
+            title = { Text(tr("Delete days before", "Zmazať dni pred"), Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
             showModeToggle = false,
         )
     }

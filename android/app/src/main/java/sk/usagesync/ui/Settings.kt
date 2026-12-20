@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -71,46 +75,87 @@ fun SettingsScreen(
             .padding(top = 16.dp, bottom = LocalBottomSpace.current),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineLarge)
+        Text(tr("Settings", "Nastavenia"), style = MaterialTheme.typography.headlineLarge)
 
-        GroupTitle("Where your data lives")
+        GroupTitle(tr("Where your data lives", "Kde sú tvoje údaje"))
         StorageModes()
 
-        GroupTitle("Pause before opening")
+        GroupTitle(tr("Pause before opening", "Pauza pred otvorením"))
         PauseSection(source, today(), refresh = dataVersion + resumes, onOpenOverlaySettings)
 
-        GroupTitle("History")
+        GroupTitle(tr("History", "História"))
         HistorySection(source, today, onChanged = { changes++ })
 
-        GroupTitle("Categories")
+        GroupTitle(tr("Categories", "Kategórie"))
         CategoriesSection(source)
 
-        GroupTitle("Stored now")
+        GroupTitle(tr("Stored now", "Teraz uložené"))
         StoredHistory(load, retry, today())
 
-        GroupTitle("This phone")
+        if (AppLanguages.supported) {
+            GroupTitle(tr("Language", "Jazyk"))
+            LanguageChoice()
+        }
+
+        GroupTitle(tr("This phone", "Tento telefón"))
         GroupRow(
-            "Usage access", groupShape(0, 4), icon = AppIcons.Eye,
-            control = Modifier.clickable(onClickLabel = "Open the system settings", role = Role.Button, onClick = onOpenUsageAccess),
-            value = { RowValue("Granted", good = true) }, // without it the app shows the onboarding instead
+            tr("Usage access", "Prístup k údajom o používaní"), groupShape(0, 4), icon = AppIcons.Eye,
+            control = Modifier.clickable(onClickLabel = tr("Open the system settings", "Otvoriť systémové nastavenia"), role = Role.Button, onClick = onOpenUsageAccess),
+            value = { RowValue(tr("Granted", "Povolený"), good = true) }, // without it the app shows the onboarding instead
         )
         GroupRow(
-            "Battery", groupShape(1, 4), icon = AppIcons.Battery,
+            tr("Battery", "Batéria"), groupShape(1, 4), icon = AppIcons.Battery,
             detail = if (device.batteryUnrestricted) {
-                "Background collection can run on time."
+                tr("Background collection can run on time.", "Zber na pozadí môže bežať načas.")
             } else {
-                "Android may delay background collection. Set Battery to Unrestricted; on " +
-                    "Samsung also add WhereTimeGoes to \"Never sleeping apps\"."
+                tr(
+                    "Android may delay background collection. Set Battery to Unrestricted; on " +
+                        "Samsung also add WhereTimeGoes to \"Never sleeping apps\".",
+                    "Android môže zber na pozadí odkladať. Nastav Batériu na Neobmedzené; na " +
+                        "Samsungu pridaj WhereTimeGoes aj medzi \"Nikdy neuspávané aplikácie\".",
+                )
             },
-            control = Modifier.clickable(onClickLabel = "Open the system settings", role = Role.Button, onClick = onOpenBatterySettings),
-            value = { RowValue(if (device.batteryUnrestricted) "Unrestricted" else "Optimised", good = device.batteryUnrestricted) },
+            control = Modifier.clickable(onClickLabel = tr("Open the system settings", "Otvoriť systémové nastavenia"), role = Role.Button, onClick = onOpenBatterySettings),
+            value = { RowValue(if (device.batteryUnrestricted) tr("Unrestricted", "Neobmedzené") else tr("Optimised", "Optimalizované"), good = device.batteryUnrestricted) },
         )
         GroupRow(
-            "Source code", groupShape(2, 4), icon = AppIcons.Code,
-            detail = "Open source, Apache-2.0. Opens in the browser.",
-            control = Modifier.clickable(onClickLabel = "Open in the browser", role = Role.Button, onClick = onOpenSourceCode),
+            tr("Source code", "Zdrojový kód"), groupShape(2, 4), icon = AppIcons.Code,
+            detail = tr("Open source, Apache-2.0. Opens in the browser.", "Otvorený zdrojový kód, Apache-2.0. Otvorí sa v prehliadači."),
+            control = Modifier.clickable(onClickLabel = tr("Open in the browser", "Otvoriť v prehliadači"), role = Role.Button, onClick = onOpenSourceCode),
         ) { Icon(AppIcons.Next, contentDescription = null, Modifier.size(20.dp)) }
-        GroupRow("Version", groupShape(3, 4), detail = "Local only, no internet permission", value = { RowValue(device.version) })
+        GroupRow(tr("Version", "Verzia"), groupShape(3, 4), detail = tr("Local only, no internet permission", "Iba lokálne, bez povolenia na internet"), value = { RowValue(device.version) })
+    }
+}
+
+/**
+ * The app's own language, or the phone's. Android keeps the choice and opens the screens again in
+ * the new language; the system's per-app language page shows the same choice.
+ */
+@Composable
+private fun LanguageChoice() {
+    val context = LocalContext.current
+    var chosen by remember { mutableStateOf(AppLanguages.current(context)) }
+    val choices = listOf(
+        AppLanguage.SYSTEM to tr("Phone's language", "Jazyk telefónu"),
+        AppLanguage.ENGLISH to "English",
+        AppLanguage.SLOVAK to "Slovenčina",
+    )
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        choices.forEachIndexed { i, (language, label) ->
+            val selected = chosen == language
+            GroupRow(
+                label,
+                groupShape(i, choices.size),
+                detail = if (language == AppLanguage.SYSTEM) tr("The default. English unless the phone is in Slovak.", "Predvolené. Angličtina, ak telefón nie je v slovenčine.") else null,
+                highlighted = selected,
+                control = Modifier.selectable(selected = selected, role = Role.RadioButton) {
+                    if (!selected) {
+                        chosen = language
+                        AppLanguages.set(context, language)
+                    }
+                },
+            ) { RadioButton(selected = selected, onClick = null) }
+        }
     }
 }
 
@@ -118,11 +163,11 @@ fun SettingsScreen(
 @Composable
 private fun StorageModes() {
     GroupRow(
-        "Phone only", groupShape(0, 1), icon = AppIcons.Phone, highlighted = true,
-        detail = "Nothing leaves this phone. No server, no sync. The database is encrypted.",
-    ) { Icon(AppIcons.Check, contentDescription = "In use", tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+        tr("Phone only", "Iba telefón"), groupShape(0, 1), icon = AppIcons.Phone, highlighted = true,
+        detail = tr("Nothing leaves this phone. No server, no sync. The database is encrypted.", "Nič neopustí tento telefón. Žiadny server, žiadna synchronizácia. Databáza je šifrovaná."),
+    ) { Icon(AppIcons.Check, contentDescription = tr("In use", "Používa sa"), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
     Text(
-        "Planned for later: a live connector for Claude or ChatGPT, and cloud sync.",
+        tr("Planned for later: a live connector for Claude or ChatGPT, and cloud sync.", "Plánované neskôr: živé prepojenie pre Claude alebo ChatGPT a synchronizácia cez cloud."),
         Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -132,18 +177,18 @@ private fun StorageModes() {
 @Composable
 private fun StoredHistory(load: Load<SettingsInfo>, retry: () -> Unit, today: LocalDate) {
     when (load) {
-        Load.Loading -> GroupRow("Loading…", groupShape(0, 1))
+        Load.Loading -> GroupRow(tr("Loading…", "Načítava sa…"), groupShape(0, 1))
         is Load.Failed -> {
             Text(load.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-            if (load.canRetry) OutlinedButton(onClick = retry) { Text("Try again") }
+            if (load.canRetry) OutlinedButton(onClick = retry) { Text(tr("Try again", "Skúsiť znova")) }
         }
         is Load.Loaded -> {
             val info = load.value
             val rows = listOf(
-                "Oldest day" to (info.oldestDay?.let { dayTitle(it, today) } ?: "None yet"),
-                "Days stored" to info.storedDays.toString(),
-                "Last collection" to (info.lastCollectedAt?.let { formatUpdated(it, today) } ?: "Never"),
-                "Database size" to formatBytes(info.databaseBytes),
+                tr("Oldest day", "Najstarší deň") to (info.oldestDay?.let { dayTitle(it, today) } ?: tr("None yet", "Zatiaľ žiadny")),
+                tr("Days stored", "Uložené dni") to info.storedDays.toString(),
+                tr("Last collection", "Posledný zber") to (info.lastCollectedAt?.let { formatUpdated(it, today) } ?: tr("Never", "Nikdy")),
+                tr("Database size", "Veľkosť databázy") to formatBytes(info.databaseBytes),
             )
             rows.forEachIndexed { i, (title, value) -> GroupRow(title, groupShape(i, rows.size), value = { RowValue(value) }) }
         }

@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,7 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import sk.usagesync.R
 import sk.usagesync.core.data.DayHabits
 import java.time.LocalDate
 import java.time.LocalTime
@@ -100,10 +98,10 @@ fun InsightsScreen(
     ) {
         item(key = "title") {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Insights", style = MaterialTheme.typography.headlineLarge)
+                Text(tr("Insights", "Prehľad"), style = MaterialTheme.typography.headlineLarge)
                 HintTitle(
-                    "Your last 7 days",
-                    stringResource(R.string.hint_insights),
+                    tr("Your last 7 days", "Tvojich posledných 7 dní"),
+                    Hints.insights(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -113,7 +111,7 @@ fun InsightsScreen(
             Load.Loading -> item(key = "loading") { LoadingBody() }
             is Load.Failed -> item(key = "failed") {
                 MessageBody(load.message, action = {
-                    if (load.canRetry) OutlinedButton(onClick = retry) { Text("Try again") }
+                    if (load.canRetry) OutlinedButton(onClick = retry) { Text(tr("Try again", "Skúsiť znova")) }
                 })
             }
             is Load.Loaded -> {
@@ -121,8 +119,12 @@ fun InsightsScreen(
                 if (!insights.hasAny) {
                     item(key = "empty") {
                         MessageBody(
-                            "Insights fill in as the app collects. Android keeps the details for about a week, " +
-                                "so days from before this version stay without them.",
+                            tr(
+                                "Insights fill in as the app collects. Android keeps the details for about a week, " +
+                                    "so days from before this version stay without them.",
+                                "Prehľad sa plní, ako aplikácia zbiera. Android drží podrobnosti asi týždeň, " +
+                                    "takže dni spred tejto verzie zostanú bez nich.",
+                            ),
                         )
                     }
                 } else {
@@ -229,20 +231,20 @@ private fun PickupsTile(insights: Insights, today: LocalDate) {
             ) {
                 Badge(AppIcons.Phone, Tint(colors.primary, colors.onPrimary), size = 56.dp)
                 BigNumber(main?.toString() ?: "–", large = true)
-                Label(if (average != null) "pickups a day" else "pickups today", Modifier.weight(1f))
+                Label(if (average != null) tr("pickups a day", "zdvihnutí denne") else tr("pickups today", "zdvihnutí dnes"), Modifier.weight(1f))
             }
             CountBars(
                 insights.days,
                 value = { it.pickups.toLong() },
                 today = today,
-                description = countDescription("Pickups", insights.days, today) { it.pickups.toLong() },
+                description = countDescription(tr("Pickups", "Zdvihnutia"), insights.days, today) { it.pickups.toLong() },
             )
             val note = if (average != null) pickupsNote(todayPickups, average) else null
             val most = insights.busiestDay
             if (note != null || most != null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     note?.let { Chip(it) }
-                    most?.let { Chip("Most: ${dayTitle(it.day, today)}, ${it.insight!!.pickups}") }
+                    most?.let { Chip(tr("Most: ", "Najviac: ") + "${dayTitle(it.day, today)}, ${it.insight!!.pickups}") }
                 }
             }
         }
@@ -259,12 +261,12 @@ private fun QuickChecksTile(insights: Insights, modifier: Modifier) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Badge(AppIcons.Bolt, Tint(colors.tertiary, colors.onTertiary))
             BigNumber(average?.roundToLong()?.toString() ?: "–")
-            Label("quick checks")
-            Caption((if (insights.quickChecksAverage != null) "a day" else "today") + ", under 2 min")
+            Label(tr("quick checks", "rýchlych pozretí"))
+            Caption((if (insights.quickChecksAverage != null) tr("a day", "denne") else tr("today", "dnes")) + tr(", under 2 min", ", do 2 min"))
             if (ofTen != null) {
                 // Ten dots always: they share the width, so a narrow tile makes them smaller, not fewer.
                 Row(
-                    Modifier.widthIn(max = 136.dp).fillMaxWidth().clearAndSetSemantics { contentDescription = "$ofTen of 10 pickups" },
+                    Modifier.widthIn(max = 136.dp).fillMaxWidth().clearAndSetSemantics { contentDescription = tr("$ofTen of 10 pickups", "$ofTen z 10 zdvihnutí") },
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     repeat(10) { i ->
@@ -276,7 +278,7 @@ private fun QuickChecksTile(insights: Insights, modifier: Modifier) {
                         )
                     }
                 }
-                Caption("$ofTen of 10 pickups", Modifier.clearAndSetSemantics {})
+                Caption(tr("$ofTen of 10 pickups", "$ofTen z 10 zdvihnutí"), Modifier.clearAndSetSemantics {})
             }
         }
     }
@@ -289,7 +291,7 @@ private fun LongestTile(longest: InsightDay, today: LocalDate, modifier: Modifie
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Badge(AppIcons.Hourglass, Green)
             BigNumber(formatDuration(ms), spoken = spokenDuration(ms))
-            Label("longest session")
+            Label(tr("longest session", "najdlhšie použitie"))
             Caption(dayTitle(longest.day, today))
         }
     }
@@ -313,7 +315,7 @@ private fun PhoneDayTile(first: LocalTime?, last: LocalTime?) {
     val late = if (first != null && last != null) lateShare(first, last) else 0f
     Tile(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Your phone's day", style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+            Text(tr("Your phone's day", "Tvoj deň s telefónom"), style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Badge(AppIcons.Sunrise, Yellow)
                 Row(Modifier.weight(1f).height(12.dp).clip(CircleShape)) {
@@ -325,11 +327,11 @@ private fun PhoneDayTile(first: LocalTime?, last: LocalTime?) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     BigNumber(first?.let { formatTimeOfDay(it) } ?: "–")
-                    Caption("first app")
+                    Caption(tr("first app", "prvá aplikácia"))
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     BigNumber(last?.let { formatTimeOfDay(it) } ?: "–")
-                    Caption("last app")
+                    Caption(tr("last app", "posledná aplikácia"))
                 }
             }
         }
@@ -345,12 +347,12 @@ private fun LateNightTile(insights: Insights, today: LocalDate) {
         Row(Modifier.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Badge(AppIcons.MoonStar, Purple)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                NumberAndLabel(ms?.let(::formatDuration) ?: "–", "late night", spoken = ms?.let(::spokenDuration))
+                NumberAndLabel(ms?.let(::formatDuration) ?: "–", tr("late night", "neskorá noc"), spoken = ms?.let(::spokenDuration))
                 Caption(
                     when {
-                        insights.noLateNight -> "Nothing between 23:00 and 5:00"
-                        average != null -> "a day, between 23:00 and 5:00"
-                        else -> "today, between 23:00 and 5:00"
+                        insights.noLateNight -> tr("Nothing between 23:00 and 5:00", "Nič medzi 23:00 a 5:00")
+                        average != null -> tr("a day, between 23:00 and 5:00", "denne, medzi 23:00 a 5:00")
+                        else -> tr("today, between 23:00 and 5:00", "dnes, medzi 23:00 a 5:00")
                     },
                 )
             }
@@ -358,7 +360,7 @@ private fun LateNightTile(insights: Insights, today: LocalDate) {
                 val max = insights.days.maxOf { it.insight?.lateNightMs ?: 0L }.coerceAtLeast(1L)
                 Row(
                     Modifier.height(44.dp).clearAndSetSemantics {
-                        contentDescription = "Late-night time per day, ${dayTitle(insights.days.first().day, today)} to today."
+                        contentDescription = tr("Late-night time per day, ${dayTitle(insights.days.first().day, today)} to today.", "Čas neskoro v noci po dňoch, ${dayTitle(insights.days.first().day, today)} až dnes.")
                     },
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.Bottom,
@@ -390,14 +392,14 @@ private fun OpenedTile(insights: Insights, onOpenApp: (String) -> Unit) {
     val apps = insights.mostOpened.take(OPENED_APPS)
     Tile(Modifier.fillMaxWidth(), merged = false) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Opened most, per day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Opened most, per day", "Najčastejšie otvárané, za deň"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 apps.forEach { app ->
                     Column(
                         Modifier
                             .weight(1f)
                             .clip(MaterialTheme.shapes.medium)
-                            .clickable(onClickLabel = "Open ${app.label}") { onOpenApp(app.pkg) }
+                            .clickable(onClickLabel = tr("Open ${app.label}", "Otvoriť ${app.label}")) { onOpenApp(app.pkg) }
                             .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -433,7 +435,7 @@ private fun PauseEffectTile(effect: PauseEffect) {
     val colors = MaterialTheme.colorScheme
     val minutes = pauseChangeMinutes(effect)
     val shown = if (minutes == 0L) (effect.afterMs / 60_000).roundHalfUp() * 60_000 else kotlin.math.abs(minutes) * 60_000
-    Tile(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = pauseEffectLine(effect, ::spokenDuration) + " A hint, not proof." }) {
+    Tile(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = pauseEffectLine(effect, ::spokenDuration) + tr(" A hint, not proof.", " Náznak, nie dôkaz.") }) {
         Row(Modifier.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             when {
                 minutes < 0 -> Badge(AppIcons.Less, Green)
@@ -444,12 +446,12 @@ private fun PauseEffectTile(effect: PauseEffect) {
                 NumberAndLabel(
                     formatDuration(shown),
                     when {
-                        minutes < 0 -> "less a day"
-                        minutes > 0 -> "more a day"
-                        else -> "a day, as before"
+                        minutes < 0 -> tr("less a day", "denne menej")
+                        minutes > 0 -> tr("more a day", "denne viac")
+                        else -> tr("a day, as before", "denne, ako predtým")
                     },
                 )
-                Caption("${effect.label}, $EFFECT_DAYS days with the pause against $EFFECT_DAYS before. A hint, not proof.")
+                Caption(tr("${effect.label}, $EFFECT_DAYS days with the pause against $EFFECT_DAYS before. A hint, not proof.", "${effect.label}, $EFFECT_DAYS dní s pauzou oproti $EFFECT_DAYS dňom predtým. Náznak, nie dôkaz."))
             }
         }
     }
@@ -492,8 +494,8 @@ private fun formatTimeOfDay(time: LocalTime): String =
 
 /** What a screen reader says for a count chart. */
 internal fun countDescription(what: String, days: List<InsightDay>, today: LocalDate, value: (DayInsight) -> Long): String =
-    "$what per day from ${dayTitle(days.first().day, today)} to ${dayTitle(days.last().day, today)}: " +
-        days.joinToString(", ") { d -> "${dayTitle(d.day, today)} ${d.insight?.let(value) ?: "no data"}" }
+    tr("$what per day from ${dayTitle(days.first().day, today)} to ${dayTitle(days.last().day, today)}: ", "$what po dňoch od ${dayTitle(days.first().day, today)} do ${dayTitle(days.last().day, today)}: ") +
+        days.joinToString(", ") { d -> "${dayTitle(d.day, today)} ${d.insight?.let(value) ?: tr("no data", "bez údajov")}" }
 
 /** Shared so the screen and its tests turn stored habits into local times the same way. */
 internal fun DayHabits.toInsight(zone: java.time.ZoneId): DayInsight =

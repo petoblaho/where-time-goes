@@ -96,16 +96,23 @@ data class Insights(
  */
 internal fun quickCheckNote(share: Double?): String? = when {
     share == null -> null
-    share >= 0.5 -> "Most pickups last under 2 minutes. That's often the unlock, glance, lock loop."
-    share >= 0.25 -> "About ${(share * 100).roundHalfUp()} % of pickups last under 2 minutes."
-    else -> "Most pickups last longer than a quick glance."
+    share >= 0.5 -> tr(
+        "Most pickups last under 2 minutes. That's often the unlock, glance, lock loop.",
+        "Väčšina zdvihnutí trvá menej ako 2 minúty. Často je to slučka odomknúť, pozrieť, zamknúť.",
+    )
+    share >= 0.25 -> tr(
+        "About ${(share * 100).roundHalfUp()} % of pickups last under 2 minutes.",
+        "Približne ${(share * 100).roundHalfUp()} % zdvihnutí trvá menej ako 2 minúty.",
+    )
+    else -> tr("Most pickups last longer than a quick glance.", "Väčšina zdvihnutí trvá dlhšie ako rýchly pohľad.")
 }
 
 /** Today so far against the usual day; today isn't over, so only "already more" is certain. */
 internal fun pickupsNote(today: Int?, average: Double?): String? {
     if (today == null) return null
-    if (average == null || average <= 0.0) return "$today today so far"
-    return if (today > average) "$today today so far, more than a usual day" else "$today today so far"
+    val soFar = tr("$today today so far", "Dnes zatiaľ $today")
+    if (average == null || average <= 0.0) return soFar
+    return if (today > average) soFar + tr(", more than a usual day", ", viac ako v obvyklý deň") else soFar
 }
 
 /**
@@ -124,5 +131,5 @@ internal fun DayHabits.toInsight(time: (Long) -> LocalTime) = DayInsight(
 /** "about 12 a day", or "less than 1 a day" where rounding would say 0. */
 internal fun perDay(count: Int, days: Int): String {
     val rate = count.toDouble() / days.coerceAtLeast(1)
-    return if (rate < 0.5) "less than 1 a day" else "about ${rate.roundHalfUp()} a day"
+    return if (rate < 0.5) tr("less than 1 a day", "menej ako raz denne") else tr("about ${rate.roundHalfUp()} a day", "približne ${rate.roundHalfUp()}× denne")
 }

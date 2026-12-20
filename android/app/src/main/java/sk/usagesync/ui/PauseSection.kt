@@ -26,19 +26,25 @@ import sk.usagesync.core.data.PauseRule
 import java.time.LocalDate
 
 /** The choices of when a pause comes, each one tap: a mode, and for the daily limit its minutes. */
-internal val PAUSE_CHOICES: List<Pair<String, (String) -> PauseRule>> = listOf(
-    "When it matters" to { pkg -> PauseRule(pkg, PauseMode.WHEN_IT_MATTERS) },
-    "Every time" to { pkg -> PauseRule(pkg, PauseMode.EVERY_TIME) },
-    "After 15m a day" to { pkg -> PauseRule(pkg, PauseMode.AFTER_LIMIT, 15) },
-    "After 30m a day" to { pkg -> PauseRule(pkg, PauseMode.AFTER_LIMIT, 30) },
-    "After 1h a day" to { pkg -> PauseRule(pkg, PauseMode.AFTER_LIMIT, 60) },
+internal fun pauseChoices(): List<Pair<String, (String) -> PauseRule>> = listOf(
+    tr("When it matters", "Keď na tom záleží") to { pkg -> PauseRule(pkg, PauseMode.WHEN_IT_MATTERS) },
+    tr("Every time", "Zakaždým") to { pkg -> PauseRule(pkg, PauseMode.EVERY_TIME) },
+    tr("After ${formatDuration(15 * 60_000L)} a day", "Po ${formatDuration(15 * 60_000L)} denne") to { pkg -> PauseRule(pkg, PauseMode.AFTER_LIMIT, 15) },
+    tr("After ${formatDuration(30 * 60_000L)} a day", "Po ${formatDuration(30 * 60_000L)} denne") to { pkg -> PauseRule(pkg, PauseMode.AFTER_LIMIT, 30) },
+    tr("After ${formatDuration(60 * 60_000L)} a day", "Po ${formatDuration(60 * 60_000L)} denne") to { pkg -> PauseRule(pkg, PauseMode.AFTER_LIMIT, 60) },
 )
 
 /** What the chosen mode does, in one line under the app. */
 internal fun pauseDetail(rule: PauseRule): String = when (rule.mode) {
-    PauseMode.WHEN_IT_MATTERS -> "A card late at night, in its usually long hours, and past a usual day's opens."
-    PauseMode.EVERY_TIME -> "A card every time it opens."
-    PauseMode.AFTER_LIMIT -> "A card once it has had ${formatDuration(rule.limitMinutes * 60_000L)} today."
+    PauseMode.WHEN_IT_MATTERS -> tr(
+        "A card late at night, in its usually long hours, and past a usual day's opens.",
+        "Karta neskoro v noci, v jej obvykle dlhých hodinách a po obvyklom počte otvorení za deň.",
+    )
+    PauseMode.EVERY_TIME -> tr("A card every time it opens.", "Karta pri každom otvorení.")
+    PauseMode.AFTER_LIMIT -> tr(
+        "A card once it has had ${formatDuration(rule.limitMinutes * 60_000L)} today.",
+        "Karta, keď už dnes mala ${formatDuration(rule.limitMinutes * 60_000L)}.",
+    )
 }
 
 /** A rule made elsewhere with other minutes still shows as chosen nowhere, and keeps working. */
@@ -65,31 +71,40 @@ internal fun PauseSection(source: UsageSource, today: LocalDate, refresh: Int, o
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                e.message ?: "Couldn't save that."
+                e.message ?: tr("Couldn't save that.", "Nepodarilo sa to uložiť.")
             }
             changes++
         }
     }
 
     Text(
-        "Before an app you choose opens, a card says what it usually takes you, with Not now and Open. Off until you switch an app on.",
+        tr(
+            "Before an app you choose opens, a card says what it usually takes you, with Not now and Open. Off until you switch an app on.",
+            "Pred otvorením aplikácie, ktorú si vyberieš, karta povie, koľko ti obvykle zaberie, s tlačidlami Teraz nie a Otvoriť. Vypnuté, kým aplikáciu nezapneš.",
+        ),
         Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     when (load) {
-        Load.Loading -> GroupRow("Loading…", groupShape(0, 1))
+        Load.Loading -> GroupRow(tr("Loading…", "Načítava sa…"), groupShape(0, 1))
         is Load.Failed -> Text(load.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         is Load.Loaded -> {
             val setup = load.value
             if (setup.apps.isEmpty()) {
-                GroupRow("No apps yet", groupShape(0, 1), detail = "The apps you open most show up here after the first collection.")
+                GroupRow(
+                    tr("No apps yet", "Zatiaľ žiadne aplikácie"), groupShape(0, 1),
+                    detail = tr("The apps you open most show up here after the first collection.", "Aplikácie, ktoré otváraš najčastejšie, sa tu ukážu po prvom zbere."),
+                )
             }
             if (!setup.canShow && setup.apps.any { it.rule != null }) {
                 GroupRow(
-                    "Allow \"Appear on top\"", groupShape(0, 1), highlighted = true,
-                    detail = "Needed once, so the card can open over another app. Opens the system settings.",
-                    control = Modifier.clickable(onClickLabel = "Open the system settings", role = Role.Button, onClick = onOpenOverlaySettings),
+                    tr("Allow \"Appear on top\"", "Povoliť \"Zobrazovať cez iné aplikácie\""), groupShape(0, 1), highlighted = true,
+                    detail = tr(
+                        "Needed once, so the card can open over another app. Opens the system settings.",
+                        "Treba raz, aby sa karta mohla otvoriť cez inú aplikáciu. Otvorí systémové nastavenia.",
+                    ),
+                    control = Modifier.clickable(onClickLabel = tr("Open the system settings", "Otvoriť systémové nastavenia"), role = Role.Button, onClick = onOpenOverlaySettings),
                 )
             }
             setup.apps.forEachIndexed { i, app ->
@@ -106,7 +121,7 @@ internal fun PauseSection(source: UsageSource, today: LocalDate, refresh: Int, o
                 ) { Switch(checked = rule != null, onCheckedChange = null) }
                 if (rule != null) {
                     FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PAUSE_CHOICES.forEach { (label, make) ->
+                        pauseChoices().forEach { (label, make) ->
                             val choice = make(app.pkg)
                             FilterChip(
                                 selected = rule.sameChoice(choice),
