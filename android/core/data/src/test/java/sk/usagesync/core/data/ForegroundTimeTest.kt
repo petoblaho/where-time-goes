@@ -7,6 +7,7 @@ import org.junit.Test
 import sk.usagesync.core.data.UsageEvent.Kind.PAUSED
 import sk.usagesync.core.data.UsageEvent.Kind.RESUMED
 import sk.usagesync.core.data.UsageEvent.Kind.SCREEN_OFF
+import sk.usagesync.core.data.UsageEvent.Kind.SCREEN_ON
 import sk.usagesync.core.data.UsageEvent.Kind.STOPPED
 import java.time.LocalDate
 import java.time.ZoneId
@@ -28,6 +29,7 @@ class ForegroundTimeTest {
     /** Leaving an app completely: paused and stopped at once. */
     private fun left(pkg: String, ts: Long, cls: String = "Main") = arrayOf(paused(pkg, ts, cls), stopped(pkg, ts, cls))
     private fun screenOff(ts: Long) = UsageEvent("android", "", SCREEN_OFF, ts)
+    private fun screenOn(ts: Long) = UsageEvent("android", "", SCREEN_ON, ts)
 
     private fun compute(vararg events: UsageEvent) = ForegroundTime.compute(events.asSequence(), start, end)
 
@@ -163,10 +165,120 @@ class ForegroundTimeTest {
     }
 
     @Test
+    fun `a window that comes back with the screen counts as visible up to its stop`() {
+        // Seen on a Galaxy S24: the picture-in-picture window is back when the screen comes on,
+        // logged only as a pause. Digital Wellbeing counts it.
+        val r = compute(
+            resumed("yt", 1 * hour), paused("yt", 1 * hour + 1 * min),
+            screenOff(1 * hour + 2 * min),
+            screenOn(1 * hour + 10 * min),
+            paused("yt", 1 * hour + 10 * min), resumed("b", 1 * hour + 10 * min),
+            stopped("yt", 1 * hour + 13 * min),
+            *left("b", 1 * hour + 20 * min),
+        )
+
+        assertEquals(EventTotal(1 * min, 1, pipMs = 1 * min + 3 * min), r["yt"])
+    }
+
+    @Test
+    fun `a window that comes back counts up to a screen-off only if its stop follows at once`() {
+        fun day(stopAt: Long) = compute(
+            screenOn(1 * hour), paused("yt", 1 * hour),
+            screenOff(1 * hour + 3 * min), stopped("yt", stopAt),
+        )
+
+        assertEquals(EventTotal(0, 0, pipMs = 3 * min), day(1 * hour + 3 * min)["yt"])
+        // Seven hours later: a stop at the next unlock says nothing about that window.
+        assertNull(day(8 * hour)["yt"])
+    }
+
+    @Test
+    fun `a window that comes back counts nothing while its stop is not seen`() {
+        val r = compute(screenOn(1 * hour), paused("yt", 1 * hour))
+
+        assertTrue(r.isEmpty())
+    }
+
+    @Test
     fun `a pause without a resume is ignored`() {
         val r = compute(paused("a", 1 * hour))
 
         assertTrue(r.isEmpty())
+    }
+
+    @Test
+    fun `a lone pause long after the screen came on is ignored`() {
+        val r = compute(screenOn(1 * hour), paused("a", 1 * hour + 1 * min), screenOff(2 * hour))
+
+        assertTrue(r.isEmpty())
+    }
+
+    @Test
+    fun `a pause after the stop without a new resume adds nothing`() {
+        // Seen on a Galaxy S24; Digital Wellbeing doesn't count it either.
+        val r = compute(
+            resumed("yt", 1 * hour), paused("yt", 1 * hour + 1 * min), stopped("yt", 1 * hour + 2 * min),
+            paused("yt", 1 * hour + 4 * min),
+            screenOff(1 * hour + 9 * min),
+        )
+
+        assertEquals(EventTotal(1 * min, 1, pipMs = 1 * min), r["yt"])
+    }
+
+    @Test
+    fun `a window that comes back is not counted if the app comes to the front first`() {
+        val r = compute(
+            screenOn(1 * hour),
+            paused("yt", 1 * hour), resumed("b", 1 * hour),
+            *left("b", 1 * hour + 3 * min),
+            resumed("yt", 1 * hour + 3 * min),
+            *left("yt", 1 * hour + 4 * min),
+        )
+
+        assertEquals(EventTotal(1 * min, 1), r["yt"])
+    }
+
+    @Test
+    fun `picture-in-picture over the home screen counts in the total, over another app it doesn't`() {
+        val counts = { pkg: String -> pkg != "home" }
+        val intervals = ArrayList<UsageInterval>()
+        val r = ForegroundTime.compute(
+            sequenceOf(
+                resumed("yt", 1 * hour),
+                paused("yt", 1 * hour + 5 * min), resumed("home", 1 * hour + 5 * min),
+                *left("home", 1 * hour + 8 * min), resumed("b", 1 * hour + 8 * min),
+                stopped("yt", 1 * hour + 10 * min),
+                *left("b", 1 * hour + 20 * min),
+            ),
+            start, end, counts, intervals::add,
+        )
+
+        assertEquals(EventTotal(5 * min + 3 * min, 1, pipMs = 2 * min), r["yt"])
+        // Screen time, but not picking up the phone.
+        assertEquals(3 * min, intervals.filter { it.visibleOnly }.sumOf { it.until - it.from })
+        assertEquals(EventTotal(12 * min, 1), r["b"])
+    }
+
+    @Test
+    fun `two windows over the home screen count once in the total`() {
+        val counts = { pkg: String -> pkg != "home" }
+        val intervals = ArrayList<UsageInterval>()
+        val r = ForegroundTime.compute(
+            sequenceOf(
+                resumed("yt", 1 * hour), paused("yt", 1 * hour + 1 * min),
+                resumed("maps", 1 * hour + 1 * min), paused("maps", 1 * hour + 2 * min),
+                resumed("home", 1 * hour + 2 * min),
+                stopped("yt", 1 * hour + 6 * min), stopped("maps", 1 * hour + 8 * min),
+                *left("home", 1 * hour + 9 * min),
+            ),
+            start, end, counts, intervals::add,
+        )
+
+        // yt's first minute of the window lies under maps in front, so it stays apart.
+        assertEquals(EventTotal(4 * min + 1 * min, 1, pipMs = 1 * min), r["yt"])
+        assertEquals(EventTotal(1 * min + 2 * min, 1, pipMs = 4 * min), r["maps"])
+        // Per app the stretches add up to its totals.
+        assertEquals(r["maps"]!!.pipMs, intervals.filter { it.pkg == "maps" && it.pip }.sumOf { it.until - it.from })
     }
 
     @Test
@@ -205,15 +317,15 @@ class ForegroundTimeTest {
     }
 
     @Test
-    fun `a pause after the stop without a new resume adds nothing`() {
+    fun `a pause after the stop adds nothing if the app comes to the front before a stop`() {
         // Seen on a Galaxy S24; Digital Wellbeing doesn't count it either.
         val r = compute(
             resumed("yt", 1 * hour), paused("yt", 1 * hour + 1 * min), stopped("yt", 1 * hour + 2 * min),
             paused("yt", 1 * hour + 4 * min),
-            screenOff(1 * hour + 9 * min),
+            resumed("yt", 1 * hour + 9 * min), *left("yt", 1 * hour + 10 * min),
         )
 
-        assertEquals(EventTotal(1 * min, 1, pipMs = 1 * min), r["yt"])
+        assertEquals(EventTotal(2 * min, 2, pipMs = 1 * min), r["yt"])
     }
 
     @Test

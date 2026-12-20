@@ -33,7 +33,7 @@ class HabitsCounterTest {
     private fun habits(vararg events: Any, until: Long = end, counts: (String) -> Boolean = { it != "launcher" }): DayHabits {
         val counter = HabitsCounter(day, zone, start, until)
         val flat = events.flatMap { if (it is List<*>) it.filterIsInstance<UsageEvent>() else listOf(it as UsageEvent) }
-        ForegroundTime.compute(flat.asSequence().onEach(counter::event), start, until, counter::interval)
+        ForegroundTime.compute(flat.asSequence().onEach(counter::event), start, until, onInterval = counter::interval)
         return counter.result(counts)
     }
 
