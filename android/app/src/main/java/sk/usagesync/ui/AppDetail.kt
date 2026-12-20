@@ -119,6 +119,7 @@ private fun AppHeader(history: AppHistory) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     spokenTitle = openHabit(history, ::spokenDuration).orEmpty(),
+                    popupTitle = tr("Opens a day", "Otvorenia za deň"),
                     maxLines = 2,
                 )
             }

@@ -251,6 +251,7 @@ private fun LazyListScope.dayContent(
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                     spokenTitle = timeBackLine(usage.timeBack, ::spokenDuration).orEmpty(),
+                    popupTitle = tr("Time back", "Získaný čas"),
                     maxLines = 2,
                 )
             }

@@ -56,6 +56,8 @@ internal fun HintTitle(
     color: Color = LocalContentColor.current,
     spokenTitle: String? = null,
     maxLines: Int = 1,
+    // Names the popup when [title] is a whole sentence.
+    popupTitle: String = title,
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
@@ -81,7 +83,7 @@ internal fun HintTitle(
             // Said by the click label; the icon itself is only a visual cue.
             Icon(AppIcons.Info, contentDescription = null, Modifier.size(18.dp), tint = color.copy(alpha = 0.7f))
         }
-        if (open) HintPopup(Hint(title, hint), onDismiss = { open = false })
+        if (open) HintPopup(Hint(popupTitle, hint), onDismiss = { open = false })
     }
 }
 
@@ -199,8 +201,8 @@ internal object Hints {
     fun pickups() = Hint(
         tr("Pickups", "Zdvihnutia"),
         tr(
-            "How many times a day you unlock the phone. Each bar is one day; today is the bright one.",
-            "Koľkokrát za deň odomkneš telefón. Každý stĺpec je jeden deň; dnešok je ten svetlý.",
+            "How many times a day you unlock the phone. Each bar is one day; today has the strongest colour.",
+            "Koľkokrát za deň odomkneš telefón. Každý stĺpec je jeden deň; dnešok má najsýtejšiu farbu.",
         ),
     )
     fun quickChecks() = Hint(
