@@ -7,6 +7,7 @@ import org.junit.Test
 import sk.usagesync.core.data.UsageEvent.Kind.PAUSED
 import sk.usagesync.core.data.UsageEvent.Kind.RESUMED
 import sk.usagesync.core.data.UsageEvent.Kind.SCREEN_OFF
+import sk.usagesync.core.data.UsageEvent.Kind.STOPPED
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -22,20 +23,24 @@ class ForegroundTimeTest {
 
     private fun resumed(pkg: String, ts: Long, cls: String = "Main") = UsageEvent(pkg, cls, RESUMED, ts)
     private fun paused(pkg: String, ts: Long, cls: String = "Main") = UsageEvent(pkg, cls, PAUSED, ts)
+    private fun stopped(pkg: String, ts: Long, cls: String = "Main") = UsageEvent(pkg, cls, STOPPED, ts)
+
+    /** Leaving an app completely: paused and stopped at once. */
+    private fun left(pkg: String, ts: Long, cls: String = "Main") = arrayOf(paused(pkg, ts, cls), stopped(pkg, ts, cls))
     private fun screenOff(ts: Long) = UsageEvent("android", "", SCREEN_OFF, ts)
 
     private fun compute(vararg events: UsageEvent) = ForegroundTime.compute(events.asSequence(), start, end)
 
     @Test
     fun `a single session counts its time and one launch`() {
-        val r = compute(resumed("a", 1 * hour), paused("a", 1 * hour + 10 * min))
+        val r = compute(resumed("a", 1 * hour), *left("a", 1 * hour + 10 * min))
 
         assertEquals(EventTotal(10 * min, 1), r["a"])
     }
 
     @Test
     fun `an app open across midnight counts only from midnight and no launch`() {
-        val r = compute(resumed("a", -30 * min), paused("a", 20 * min))
+        val r = compute(resumed("a", -30 * min), *left("a", 20 * min))
 
         assertEquals(EventTotal(20 * min, 0), r["a"])
     }
@@ -49,7 +54,7 @@ class ForegroundTimeTest {
 
     @Test
     fun `an app open across the next midnight is cut at the end`() {
-        val r = compute(resumed("a", end - 5 * min), paused("a", end + 5 * min))
+        val r = compute(resumed("a", end - 5 * min), *left("a", end + 5 * min))
 
         assertEquals(EventTotal(5 * min, 1), r["a"])
     }
@@ -61,8 +66,8 @@ class ForegroundTimeTest {
             resumed("a", 1 * hour, "A"),
             paused("a", 1 * hour + 5 * min, "A"),
             resumed("a", 1 * hour + 5 * min + 300, "B"),
-            paused("a", 1 * hour + 5 * min + 900, "A"), // ACTIVITY_STOPPED of A
-            paused("a", 1 * hour + 10 * min, "B"),
+            stopped("a", 1 * hour + 5 * min + 900, "A"),
+            *left("a", 1 * hour + 10 * min, "B"),
         )
 
         assertEquals(EventTotal(10 * min, 1), r["a"])
@@ -72,11 +77,11 @@ class ForegroundTimeTest {
     fun `coming back to an app after another app is a new launch`() {
         val r = compute(
             resumed("a", 1 * hour),
-            paused("a", 1 * hour + 1 * min),
+            *left("a", 1 * hour + 1 * min),
             resumed("b", 1 * hour + 1 * min + 100),
-            paused("b", 1 * hour + 1 * min + 500),
+            *left("b", 1 * hour + 1 * min + 500),
             resumed("a", 1 * hour + 1 * min + 600),
-            paused("a", 1 * hour + 2 * min),
+            *left("a", 1 * hour + 2 * min),
         )
 
         assertEquals(2, r["a"]!!.launches)
@@ -85,8 +90,8 @@ class ForegroundTimeTest {
     @Test
     fun `reopening the same app later is a new launch`() {
         val r = compute(
-            resumed("a", 1 * hour), paused("a", 1 * hour + 1 * min),
-            resumed("a", 2 * hour), paused("a", 2 * hour + 1 * min),
+            resumed("a", 1 * hour), *left("a", 1 * hour + 1 * min),
+            resumed("a", 2 * hour), *left("a", 2 * hour + 1 * min),
         )
 
         assertEquals(EventTotal(2 * min, 2), r["a"])
@@ -108,7 +113,7 @@ class ForegroundTimeTest {
         val r = compute(
             resumed("a", 1 * hour), paused("a", 1 * hour + 1 * min),
             screenOff(1 * hour + 1 * min + 100),
-            resumed("a", 1 * hour + 1 * min + 500), paused("a", 1 * hour + 2 * min),
+            resumed("a", 1 * hour + 1 * min + 500), *left("a", 1 * hour + 2 * min),
         )
 
         assertEquals(2, r["a"]!!.launches)
@@ -116,7 +121,7 @@ class ForegroundTimeTest {
 
     @Test
     fun `apps under one second are left out`() {
-        val r = compute(resumed("a", 1 * hour), paused("a", 1 * hour + 999))
+        val r = compute(resumed("a", 1 * hour), *left("a", 1 * hour + 999))
 
         assertTrue(r.isEmpty())
     }
@@ -126,6 +131,98 @@ class ForegroundTimeTest {
         val r = compute(paused("a", 1 * hour))
 
         assertTrue(r.isEmpty())
+    }
+
+    @Test
+    fun `picture-in-picture time counts apart from foreground time`() {
+        // YouTube shrinks to a small window over b, then is opened again and left for good.
+        val r = compute(
+            resumed("yt", 1 * hour),
+            paused("yt", 1 * hour + 5 * min),
+            resumed("b", 1 * hour + 5 * min),
+            *left("b", 1 * hour + 15 * min),
+            resumed("yt", 1 * hour + 15 * min),
+            *left("yt", 1 * hour + 16 * min),
+        )
+
+        assertEquals(EventTotal(6 * min, 2, pipMs = 10 * min), r["yt"])
+        assertEquals(EventTotal(10 * min, 1), r["b"])
+    }
+
+    @Test
+    fun `picture-in-picture ends when the window is closed or the screen goes off`() {
+        val closed = compute(resumed("yt", 1 * hour), paused("yt", 2 * hour), stopped("yt", 2 * hour + 3 * min))
+        val screenOff = compute(resumed("yt", 1 * hour), paused("yt", 2 * hour), screenOff(2 * hour + 4 * min))
+
+        assertEquals(3 * min, closed["yt"]!!.pipMs)
+        assertEquals(4 * min, screenOff["yt"]!!.pipMs)
+    }
+
+    @Test
+    fun `picture-in-picture is cut at midnight on both sides`() {
+        val r = compute(
+            resumed("yt", -10 * min), paused("yt", -5 * min), stopped("yt", 2 * min),
+            resumed("yt", end - 5 * min), paused("yt", end - 3 * min), stopped("yt", end + 1 * min),
+        )
+
+        assertEquals(EventTotal(2 * min, 1, pipMs = 5 * min), r["yt"])
+    }
+
+    @Test
+    fun `a pause after the stop without a new resume adds nothing`() {
+        // Seen on a Galaxy S24; Digital Wellbeing doesn't count it either.
+        val r = compute(
+            resumed("yt", 1 * hour), paused("yt", 1 * hour + 1 * min), stopped("yt", 1 * hour + 2 * min),
+            paused("yt", 1 * hour + 4 * min),
+            screenOff(1 * hour + 9 * min),
+        )
+
+        assertEquals(EventTotal(1 * min, 1, pipMs = 1 * min), r["yt"])
+    }
+
+    @Test
+    fun `an old instance's stop doesn't end a new instance of the same class`() {
+        val r = compute(
+            resumed("a", 1 * hour),
+            paused("a", 1 * hour + 1 * min),
+            resumed("a", 1 * hour + 1 * min + 200),
+            stopped("a", 1 * hour + 1 * min + 800), // the old instance
+            *left("a", 1 * hour + 4 * min),
+        )
+
+        assertEquals(EventTotal(4 * min, 1), r["a"])
+    }
+
+    @Test
+    fun `a crash right after coming back ends the time once another app opens`() {
+        val r = compute(
+            resumed("a", 1 * hour), paused("a", 1 * hour + 1 * min),
+            resumed("a", 1 * hour + 2 * min),
+            stopped("a", 1 * hour + 2 * min + 2 * sec), // its own stop, with no pause
+            resumed("b", 1 * hour + 3 * min), *left("b", 1 * hour + 43 * min),
+            screenOff(1 * hour + 43 * min),
+        )
+
+        assertEquals(EventTotal(1 * min + 2 * sec, 2, pipMs = 1 * min), r["a"])
+    }
+
+    @Test
+    fun `a quick bounce in and out still ends at the real stop`() {
+        val r = compute(
+            resumed("a", 1 * hour), paused("a", 1 * hour + 1 * min),
+            resumed("a", 1 * hour + 1 * min + 1 * sec), paused("a", 1 * hour + 1 * min + 2 * sec),
+            stopped("a", 1 * hour + 1 * min + 4 * sec),
+            screenOff(3 * hour),
+        )
+
+        assertEquals(EventTotal(1 * min + 2 * sec, 1, pipMs = 2 * sec), r["a"])
+    }
+
+    @Test
+    fun `a stop without a pause ends the foreground time`() {
+        val r = compute(resumed("a", 1 * hour), stopped("a", 1 * hour + 2 * min), screenOff(2 * hour))
+
+        assertEquals(EventTotal(2 * min, 1), r["a"])
     }
 
     @Test

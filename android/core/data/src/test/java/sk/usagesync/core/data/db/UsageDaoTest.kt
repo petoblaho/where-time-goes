@@ -66,6 +66,26 @@ class UsageDaoTest {
     }
 
     @Test
+    fun `a collection that would lose picture-in-picture time is refused`() = runTest {
+        fun row(ms: Long, pip: Long) = AppUsageDailyEntity("2026-12-08", "yt", ms, 1, pipMs = pip)
+        dao.saveDay("2026-12-08", listOf(row(10_000, 60_000)), listOf(app("yt")), false, 1)
+
+        assertFalse(dao.saveDay("2026-12-08", listOf(row(20_000, 0)), listOf(app("yt")), true, 2))
+        assertEquals(60_000L, dao.appsForDay("2026-12-08").single().pipMs)
+
+        // Coming straight back turns the last visible moment into foreground time.
+        assertTrue(dao.saveDay("2026-12-08", listOf(row(12_000, 59_000)), listOf(app("yt")), true, 3))
+    }
+
+    @Test
+    fun `days from an older calculation need collecting again`() = runTest {
+        dao.saveDay("2026-12-08", emptyList(), emptyList(), true, 1)
+
+        assertEquals(listOf("2026-12-08"), dao.completeDays())
+        assertEquals(emptyList<String>(), dao.completeDays(CALC_VERSION + 1))
+    }
+
+    @Test
     fun `a growing day replaces its rows, dropping apps no longer listed`() = runTest {
         dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 1_000), usage("2026-12-08", "b", 1_000)),
             listOf(app("a"), app("b")), false, 1)
@@ -179,6 +199,21 @@ class UsageDaoTest {
             listOf(CollectedDayRow("2026-12-07", true), CollectedDayRow("2026-12-08", false)),
             dao.collectedDaysBetween("2026-12-07", "2026-12-08"),
         )
+    }
+
+    @Test
+    fun `picture-in-picture time is kept apart from foreground time`() = runTest {
+        val rows = listOf(
+            AppUsageDailyEntity("2026-12-08", "yt", 2_000, 1, pipMs = 5_000),
+            usage("2026-12-08", "b", 6_000),
+        )
+        dao.saveDay("2026-12-08", rows, listOf(app("yt"), app("b")), true, 1)
+
+        val totals = dao.appTotals("2026-12-08", "2026-12-08")
+        assertEquals(listOf("yt" to 5_000L, "b" to 0L), totals.map { it.pkg to it.pipMs })
+        assertEquals(listOf("yt", "b"), dao.appsForDay("2026-12-08").map { it.pkg })
+        assertEquals(8_000L, dao.storedTotal("2026-12-08"))
+        assertEquals(8_000L, dao.dailyTotals("2026-12-08", "2026-12-08", emptyList()).single().foregroundMs)
     }
 
     @Test

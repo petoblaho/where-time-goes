@@ -61,7 +61,7 @@ Both Workers use `compatibility_flags = ["nodejs_compat", "global_fetch_strictly
 - `devices(...)` also holds `timezone` (IANA name, sent by the phone with every upload or relay answer), used for the tools' `timezone` field and for "today" and the current ISO week.
 - `apps(user_id, package, label, is_system)`, primary key `(user_id, package)`, mode 3 only: labels and the system-app flag behind `exclude_system`.
 - `collected_days(user_id, device_id, day, collected_through)`, mode 3 only: one row per day the phone has collected, including days with no use, so the server can tell "no use" (0) from "no data" (`null`).
-- `app_usage_daily(user_id, device_id, day, package, foreground_ms, launches)`, primary key `(user_id, device_id, day, package)`, mode 3 only; rows only for apps with use.
+- `app_usage_daily(user_id, device_id, day, package, foreground_ms, launches, pip_ms)`, primary key `(user_id, device_id, day, package)`, mode 3 only; rows only for apps with use. `pip_ms` is time the app was visible but not in front (picture-in-picture).
 
 **One active device per user** until Stage 4: pairing a new device revokes the previous one after a confirmation in the app. The tools therefore always answer for exactly one device and one mode. Supporting several devices (summing them, or naming one) is a Stage 4 design change to [tools.md](tools.md).
 

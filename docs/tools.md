@@ -8,6 +8,7 @@ The 7 read-only MCP tools. The same contract is implemented twice: in TypeScript
 - Dates are `YYYY-MM-DD` in the phone's local time zone. `start` and `end` are inclusive. A range longer than 400 days is rejected.
 - `app` inputs accept a label or a package name and match case-insensitively (substring of the label, or exact package). In `usage_by_app`, several matches are all listed. In `app_trend` and `compare_periods`, which need one app, several matches return `invalid_input` with the candidates so the AI can ask.
 - Launchers and system UI are left out of rankings and totals unless `exclude_system` is `false` (default `true`).
+- An app's minutes include time it was only visible, such as a video in picture-in-picture. Totals (`total_minutes` of `top_apps`, and `daily_totals`) leave that time out, because another app was in front: the apps can add up to more than the total.
 - Every number is computed from the stored milliseconds and rounded only on output, half up: minutes to whole minutes, shares and ratios to 3 decimals. Totals, averages and shares are never computed from already-rounded values.
 - Results describe the user's one active device (see architecture.md, "One active device per user").
 - No tool takes a user id, device id from another user, or SQL.
@@ -113,7 +114,7 @@ Input:
 }
 ```
 
-`total_minutes` covers all apps in the range, not only the listed ones, so `share` is relative to the whole.
+`total_minutes` covers all apps in the range, not only the listed ones, and `share` is the app's part of all apps' minutes added up, so shares sum to 1.
 
 ### daily_totals
 

@@ -52,6 +52,37 @@ class UsageToolsTest {
     }
 
     @Test
+    fun `picture-in-picture time counts for the app but not in totals`() = runTest {
+        val tools = UsageTools(
+            FakeReader(
+                totals = listOf(
+                    AppTotal("yt", "YouTube", false, 40 * min, 3, pipMs = 21 * min),
+                    AppTotal("ig", "Instagram", false, 60 * min, 9),
+                ),
+                days = listOf(
+                    AppDayUsage(d7, "yt", "YouTube", false, 40 * min, 3, pipMs = 21 * min),
+                    AppDayUsage(d7, "ig", "Instagram", false, 60 * min, 9),
+                ),
+                collected = mapOf(d7 to true),
+            ),
+        )
+
+        val top = ok(tools.allApps(d7, d7))
+        assertEquals(100 * min, top.totalMs)
+        assertEquals(listOf("yt" to 61 * min, "ig" to 60 * min), top.apps.map { it.pkg to it.foregroundMs })
+        assertEquals(61.0 / 121, top.apps[0].share, 1e-9)
+        assertEquals(100 * min, (tools.dailyTotals(d7, d7) as ToolResult.Ok).value.days.single().foregroundMs)
+        assertEquals(61 * min, (tools.usageByApp(d7, d7, "yt") as ToolResult.Ok).value.apps.single().totalMs)
+    }
+
+    @Test
+    fun `an app seen only in picture-in-picture has a valid share`() = runTest {
+        val r = ok(UsageTools(FakeReader(listOf(AppTotal("yt", "YouTube", false, 0, 0, pipMs = min)))).allApps(d7, d7))
+
+        assertEquals(1.0, r.apps.single().share, 1e-9)
+    }
+
+    @Test
     fun `system apps are left out unless asked for`() = runTest {
         val tools = UsageTools(FakeReader(sample))
 

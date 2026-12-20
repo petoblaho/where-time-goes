@@ -15,15 +15,18 @@ data class RankedApp(
     val rank: Int,
     val pkg: String,
     val label: String,
+    /** The app's own time, with picture-in-picture. */
     val foregroundMs: Long,
     val launches: Int,
-    /** Of [TopApps.totalMs], unrounded. */
+    /** Of all counted apps' own times added up, unrounded. */
     val share: Double,
 )
 
 /**
  * `top_apps`. [totalMs] and [totalLaunches] cover every counted app in the range, not only
- * the listed ones, so shares are relative to the whole.
+ * the listed ones. Picture-in-picture time is in the apps'
+ * own times but not in the total (it overlaps the app in front), so the apps can add up to more,
+ * and shares are of that sum.
  */
 data class TopApps(val totalMs: Long, val totalLaunches: Int, val apps: List<RankedApp>)
 
@@ -74,11 +77,12 @@ class UsageTools(private val reader: UsageReader) {
     suspend fun allApps(start: LocalDate, end: LocalDate, excludeSystem: Boolean = true): ToolResult<TopApps> {
         checkRange(start, end)?.let { return it }
         val apps = reader.appTotals(start, end)
-            .filter { !(excludeSystem && it.isSystem) && it.foregroundMs > 0 }
-            .sortedWith(compareByDescending<AppTotal> { it.foregroundMs }.thenBy { it.pkg })
+            .filter { !(excludeSystem && it.isSystem) && it.usedMs > 0 }
+            .sortedWith(compareByDescending<AppTotal> { it.usedMs }.thenBy { it.pkg })
         val totalMs = apps.sumOf { it.foregroundMs }
+        val usedMs = apps.sumOf { it.usedMs }
         val ranked = apps.mapIndexed { i, a ->
-            RankedApp(i + 1, a.pkg, a.label, a.foregroundMs, a.launches, a.foregroundMs.toDouble() / totalMs)
+            RankedApp(i + 1, a.pkg, a.label, a.usedMs, a.launches, a.usedMs.toDouble() / usedMs)
         }
         return ToolResult.Ok(TopApps(totalMs, apps.sumOf { it.launches }, ranked))
     }
@@ -118,15 +122,15 @@ class UsageTools(private val reader: UsageReader) {
         checkRange(start, end)?.let { return it }
         val query = app?.trim()?.takeIf { it.isNotEmpty() }
         val apps = reader.appDays(start, end)
-            .filter { !(excludeSystem && it.isSystem) && it.foregroundMs > 0 }
+            .filter { !(excludeSystem && it.isSystem) && it.usedMs > 0 }
             .filter { query == null || matches(it.pkg, it.label, query) }
             .groupBy { it.pkg }
             .map { (pkg, rows) ->
                 AppUsage(
                     pkg = pkg,
                     label = rows.last().label,
-                    days = rows.sortedBy { it.day }.map { AppDayPoint(it.day, it.foregroundMs, it.launches) },
-                    totalMs = rows.sumOf { it.foregroundMs },
+                    days = rows.sortedBy { it.day }.map { AppDayPoint(it.day, it.usedMs, it.launches) },
+                    totalMs = rows.sumOf { it.usedMs },
                     totalLaunches = rows.sumOf { it.launches },
                 )
             }

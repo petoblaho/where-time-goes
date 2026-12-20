@@ -19,8 +19,16 @@ data class AppEntity(
 )
 
 /**
+ * Version of the usage calculation. Raise it when the numbers change: days stored by an older
+ * version are then collected again while Android still has their events.
+ * 2: picture-in-picture time.
+ */
+const val CALC_VERSION = 2
+
+/**
  * One row per collected day, including days with no use, so "no use" (0) and "no data"
  * (no row) can be told apart. `complete` is true once the day was collected after it ended.
+ * `calc_version` is the [CALC_VERSION] that produced the day's rows.
  */
 @Entity(tableName = "collected_days")
 data class CollectedDayEntity(
@@ -28,13 +36,18 @@ data class CollectedDayEntity(
     @ColumnInfo(name = "total_ms") val totalMs: Long,
     val complete: Boolean,
     @ColumnInfo(name = "collected_at") val collectedAt: Long,
+    @ColumnInfo(name = "calc_version", defaultValue = "1") val calcVersion: Int = CALC_VERSION,
 )
 
-/** Foreground time and launches per app per day; rows only for apps with use. */
+/**
+ * Foreground time and launches per app per day; rows only for apps with use. `pip_ms` is time
+ * the app was visible but not in front (picture-in-picture); day totals leave it out.
+ */
 @Entity(tableName = "app_usage_daily", primaryKeys = ["day", "package"])
 data class AppUsageDailyEntity(
     val day: String,
     @ColumnInfo(name = "package") val pkg: String,
     @ColumnInfo(name = "foreground_ms") val foregroundMs: Long,
     val launches: Int,
+    @ColumnInfo(name = "pip_ms", defaultValue = "0") val pipMs: Long = 0L,
 )
