@@ -28,10 +28,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** The three top-level screens. */
+/** The top-level screens. */
 enum class Tab(val label: String, val icon: ImageVector) {
     Today("Today", AppIcons.Today),
     Trends("Trends", AppIcons.Trends),
+    Insights("Insights", AppIcons.Insights),
     Settings("Settings", AppIcons.Settings),
 }
 
@@ -113,6 +114,7 @@ fun MainShell(
                     when (tab) {
                         Tab.Today -> TodayScreen(source, dataVersion, status, onCollect, today, onOpenApp = open, modifier)
                         Tab.Trends -> TrendsScreen(source, dataVersion, today, onOpenApp = { open(it, today()) }, modifier)
+                        Tab.Insights -> InsightsScreen(source, dataVersion, today, onOpenApp = { open(it, today()) }, modifier)
                         Tab.Settings -> SettingsScreen(source, dataVersion, today, openUsageAccessSettings, openBatterySettings, openSourceCode, modifier)
                     }
                 }

@@ -1,0 +1,101 @@
+package sk.usagesync.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import sk.usagesync.core.data.DayHabits
+import sk.usagesync.core.tools.RankedApp
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneOffset
+
+class InsightsTest {
+
+    private val today = LocalDate.of(2026, 12, 20)
+    private val min = 60_000L
+
+    private fun insight(pickups: Int, quick: Int = 0, first: LocalTime? = null, last: LocalTime? = null, night: Long = 0) =
+        DayInsight(pickups, quick, longestSessionMs = 10 * min, first, last, night)
+
+    private fun week(vararg insights: DayInsight?, todayInsight: DayInsight? = null) = Insights(
+        days = insights.mapIndexed { i, it -> InsightDay(today.minusDays(insights.size - i.toLong()), it) } +
+            InsightDay(today, todayInsight, partial = true),
+        mostOpened = emptyList(),
+    )
+
+    @Test
+    fun `averages leave out today and days without habits`() {
+        val w = week(insight(40, quick = 10), null, insight(60, quick = 30), todayInsight = insight(5, quick = 5))
+
+        assertEquals(50.0, w.pickupsAverage!!, 0.0)
+        assertEquals(20.0, w.quickChecksAverage!!, 0.0)
+        // The share counts today's pickups too: they are real pickups, only the day isn't over.
+        assertEquals(45.0 / 105, w.quickCheckShare!!, 1e-9)
+        assertEquals(5, w.today!!.pickups)
+    }
+
+    @Test
+    fun `without a whole day there is no average`() {
+        val w = week(null, null, todayInsight = insight(12))
+
+        assertTrue(w.hasAny)
+        assertNull(w.pickupsAverage)
+        assertNull(w.busiestDay)
+    }
+
+    @Test
+    fun `usual first and last use are the middle day's, not pulled by one late night`() {
+        val w = week(
+            insight(1, first = LocalTime.of(7, 0), last = LocalTime.of(22, 0)),
+            insight(1, first = LocalTime.of(0, 30), last = LocalTime.of(23, 50)),
+            insight(1, first = LocalTime.of(7, 20), last = LocalTime.of(22, 30)),
+        )
+
+        assertEquals(LocalTime.of(7, 0), w.usualFirstUse)
+        assertEquals(LocalTime.of(22, 30), w.usualLastUse)
+    }
+
+    @Test
+    fun `the busiest day is a whole day`() {
+        val w = week(insight(40), insight(90), todayInsight = insight(120))
+
+        assertEquals(today.minusDays(1), w.busiestDay!!.day)
+    }
+
+    @Test
+    fun `notes describe, they don't judge`() {
+        assertEquals("Most pickups last under 2 minutes. That's often the unlock, glance, lock loop.", quickCheckNote(0.6))
+        assertEquals("About 30 % of pickups last under 2 minutes.", quickCheckNote(0.3))
+        assertNull(quickCheckNote(null))
+        assertEquals("12 today so far", pickupsNote(12, 50.0))
+        assertEquals("70 today so far, more than a usual day", pickupsNote(70, 50.0))
+        assertNull(pickupsNote(null, 50.0))
+    }
+
+    @Test
+    fun `experiments come from the person's own numbers`() {
+        val w = week(insight(50, quick = 30, first = LocalTime.of(6, 45), night = 40 * min)).copy(
+            mostOpened = listOf(RankedApp(1, "ig", "Instagram", 60 * min, 80, 0.5)),
+        )
+
+        assertEquals(
+            listOf(
+                "Move Instagram off your home screen for a day and see whether you still open it as often.",
+                "Before unlocking, ask yourself what you're picking the phone up for.",
+                "Charge the phone outside the bedroom for a night or two.",
+            ),
+            experiments(w),
+        )
+        assertEquals(emptyList<String>(), experiments(week(insight(3))))
+    }
+
+    @Test
+    fun `stored habits become local times`() {
+        val at = today.atTime(7, 15).toInstant(ZoneOffset.ofHours(1)).toEpochMilli()
+        val insight = DayHabits(3, 1, 5 * min, at, null, 0).toInsight(ZoneOffset.ofHours(1))
+
+        assertEquals(LocalTime.of(7, 15), insight.firstUse)
+        assertNull(insight.lastUse)
+    }
+}

@@ -13,6 +13,9 @@ import sk.usagesync.core.data.AppCategory
 internal object AppIcons {
     val Today by lazy { icon("Today", "M3,12a9,9 0 1,0 18,0a9,9 0 1,0 -18,0M12,7v5l3,2") }
     val Trends by lazy { icon("Trends", "M5,20v-7M12,20V5M19,20v-10") }
+    val Insights by lazy {
+        icon("Insights", "M9,18h6M10,21h4M12,3a6,6 0 0,0 -3.5,10.9c0.6,0.5 1,1.2 1,2.1h5c0,-0.9 0.4,-1.6 1,-2.1A6,6 0 0,0 12,3")
+    }
     val Settings by lazy {
         icon("Settings", "M4,7h10M18,7h2M4,17h2M10,17h10M14,7a2,2 0 1,0 4,0a2,2 0 1,0 -4,0M6,17a2,2 0 1,0 4,0a2,2 0 1,0 -4,0")
     }

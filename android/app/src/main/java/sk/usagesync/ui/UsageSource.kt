@@ -66,6 +66,9 @@ interface UsageSource {
     suspend fun day(day: LocalDate, includeSystem: Boolean): DayUsage
     suspend fun trend(end: LocalDate, days: Int): Trend
     suspend fun appHistory(pkg: String, end: LocalDate, days: Int): AppHistory
+
+    /** The habits of the [days] days up to [end]; see [Insights]. */
+    suspend fun insights(end: LocalDate, days: Int): Insights = Insights(emptyList(), emptyList())
     suspend fun settings(): SettingsInfo
 
     /** What history is kept; doesn't need the database. */
