@@ -20,4 +20,6 @@
     <string name="app_detail_week_title">Last 7 days</string>
     <string name="hint_week_stats">Average: time in this app per day. Total: all 7 days together. Of screen time: this app\'s part of all your screen time in those days.</string>
     <string name="hint_weeks">Time in this app in each week. A week with days the app has no data for looks lighter.</string>
+
+    <string name="hint_insights">Pickups: how many times you unlocked the phone. Quick checks: unlocks that ended within 2 minutes. Longest session: the longest time the phone stayed unlocked. First and last app: when you usually start and stop using the phone (the day starts at 5:00). Late night: phone time between 23:00 and 5:00. Numbers are per day on average, compared only with your own days.</string>
 </resources>

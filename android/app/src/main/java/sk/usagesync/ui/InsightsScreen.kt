@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import sk.usagesync.R
 import sk.usagesync.core.data.DayHabits
 import java.time.LocalDate
 import java.time.LocalTime
@@ -99,7 +101,12 @@ fun InsightsScreen(
         item(key = "title") {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Insights", style = MaterialTheme.typography.headlineLarge)
-                Text("Your last 7 days", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HintTitle(
+                    "Your last 7 days",
+                    stringResource(R.string.hint_insights),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         when (load) {

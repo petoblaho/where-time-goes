@@ -19,4 +19,6 @@
     <string name="app_detail_week_title">Posledných 7 dní</string>
     <string name="hint_week_stats">Priemer: čas v tejto aplikácii za deň. Spolu: všetkých 7 dní dokopy. Z času na obrazovke: podiel tejto aplikácie na celom tvojom čase na obrazovke v tých dňoch.</string>
     <string name="hint_weeks">Čas v tejto aplikácii v každom týždni. Týždeň s dňami bez údajov o aplikácii vyzerá slabší.</string>
+
+    <string name="hint_insights">Zdvihnutia: počet odomknutí telefónu. Rýchle pozretia: odomknutia, ktoré skončili do 2 minút. Najdlhšie použitie: najdlhší čas, keď telefón zostal odomknutý. Prvá a posledná aplikácia: kedy telefón obvykle začneš a prestaneš používať (deň začína o 5:00). Neskorá noc: čas na telefóne medzi 23:00 a 5:00. Čísla sú priemerne za deň a porovnávajú sa len s tvojimi vlastnými dňami.</string>
 </resources>
