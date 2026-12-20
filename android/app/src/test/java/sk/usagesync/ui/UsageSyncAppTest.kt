@@ -41,6 +41,7 @@ import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.data.HistorySettings
+import sk.usagesync.core.data.TimeBack
 import sk.usagesync.core.tools.DailyTotals
 import sk.usagesync.core.tools.DayTotal
 import sk.usagesync.core.tools.RankedApp
@@ -375,6 +376,15 @@ class UsageSyncAppTest {
 
         list.performScrollToNode(hasText("App number 7"))
         list.performScrollToNode(hasText("Show top 5"))
+    }
+
+    @Test
+    fun `today shows the time kept once there is some`() {
+        setApp(access = true, loader = FakeLoader { _, _ -> sampleDay.copy(timeBack = TimeBack(130 * min, 14)) })
+
+        compose.onNodeWithText("Time back: 2h 10m, from 14 pauses").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Previous day").performClick()
+        compose.onNodeWithText("Time back", substring = true).assertDoesNotExist()
     }
 
     @Test

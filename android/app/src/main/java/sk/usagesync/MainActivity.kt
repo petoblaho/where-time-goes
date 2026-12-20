@@ -18,6 +18,7 @@ import sk.usagesync.core.data.HistoryPreferences
 import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.data.QuietPhonePreferences
 import sk.usagesync.core.data.QuietStep
+import sk.usagesync.core.data.TimeBackPreferences
 import sk.usagesync.core.data.UsageCollector
 import sk.usagesync.core.data.UsageStore
 import sk.usagesync.core.tools.RankedApp
@@ -72,6 +73,7 @@ class MainActivity : ComponentActivity() {
     private val tools by lazy { UsageTools(UsageStore.get(applicationContext)) }
     private val categories by lazy { AppCategories(applicationContext) }
     private val quietPhone by lazy { QuietPhonePreferences(applicationContext) }
+    private val timeBack by lazy { TimeBackPreferences(applicationContext) }
 
     /** The screens' queries; opening the database touches the Keystore and disk, so all run on IO. */
     private inner class Source : UsageSource {
@@ -91,6 +93,7 @@ class MainActivity : ComponentActivity() {
                     .days.single().takeUnless { it.partial }?.foregroundMs,
                 categories = apps.apps.associate { it.pkg to categories.categoryOf(it.pkg) },
                 usualByNowMs = usualBy(day, updatedAt, includeSystem),
+                timeBack = timeBack.total(),
             )
         }
 
