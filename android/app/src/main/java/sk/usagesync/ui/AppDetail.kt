@@ -197,8 +197,9 @@ private fun CategoryChip(history: AppHistory, source: UsageSource) {
                 val draft = Category(Category.CUSTOM_PREFIX + "new", AppCategories.cleanName(name))
                 choose(draft, before) {
                     val made = source.createCategory(name)
-                    source.chooseCategory(history.pkg, made)
+                    // In the menu even if putting the app in it fails, so a retry doesn't make a second one.
                     created = created + made
+                    source.chooseCategory(history.pkg, made)
                     if (choice?.category === draft) choice = Choice(made)
                 }
             },
