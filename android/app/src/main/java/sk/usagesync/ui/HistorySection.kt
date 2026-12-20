@@ -100,12 +100,12 @@ internal fun HistorySection(source: UsageSource, onChanged: () -> Unit) {
         GroupRow(
             "Store time per hour",
             groupShape(rows - 1, rows),
-            detail = "For the chart of the day. Daily totals are always stored.",
+            detail = "For the chart of the day and when your phone day starts and ends. Daily totals are always stored.",
             control = Modifier.toggleable(value = shown.keepHours, enabled = !busy, role = Role.Switch) { on ->
                 val next = shown.copy(keepHours = on)
                 if (on) run { save(next) } else pending = PendingChange(
                     next,
-                    "This deletes the stored time per hour. Daily totals stay. The hours can't be brought back.",
+                    "This deletes the stored time per hour and the times of first, last and late-night use. Daily totals stay. The times can't be brought back.",
                 )
             },
         ) { Switch(checked = shown.keepHours, onCheckedChange = null, enabled = !busy) }

@@ -22,6 +22,9 @@ internal data class UsageEvent(
 
         /** SCREEN_NON_INTERACTIVE or DEVICE_SHUTDOWN: nothing is in the foreground after it. */
         SCREEN_OFF,
+
+        /** KEYGUARD_HIDDEN: the phone was unlocked. Only [DayHabits] counts it. */
+        UNLOCKED,
     }
 }
 
@@ -198,6 +201,7 @@ internal object ForegroundTime {
                     ignoredStop.clear()
                     lastClosedPkg = null
                 }
+                UsageEvent.Kind.UNLOCKED -> Unit
             }
         }
         since.keys.toList().forEach { close(it, end) }

@@ -163,6 +163,12 @@ abstract class UsageDao {
     @Query("DELETE FROM app_usage_hourly WHERE day = :day")
     protected abstract suspend fun deleteHours(day: String)
 
+    @Upsert
+    protected abstract suspend fun upsertHabits(habits: DayHabitsEntity)
+
+    @Query("SELECT * FROM day_habits WHERE day BETWEEN :from AND :to ORDER BY day")
+    abstract suspend fun habitsBetween(from: String, to: String): List<DayHabitsEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     protected abstract suspend fun insertHours(rows: List<AppUsageHourlyEntity>)
 
@@ -196,6 +202,9 @@ abstract class UsageDao {
     @Query("DELETE FROM collected_days WHERE day < :day")
     protected abstract suspend fun deleteCollectedBefore(day: String)
 
+    @Query("DELETE FROM day_habits WHERE day < :day")
+    protected abstract suspend fun deleteHabitsBefore(day: String)
+
     @Query("DELETE FROM apps WHERE package NOT IN (SELECT package FROM app_usage_daily)")
     protected abstract suspend fun deleteUnusedApps()
 
@@ -204,12 +213,23 @@ abstract class UsageDao {
     open suspend fun deleteBefore(day: String) {
         deleteUsageBefore(day)
         deleteHoursBefore(day)
+        deleteHabitsBefore(day)
         deleteCollectedBefore(day)
         deleteUnusedApps()
     }
 
     @Query("DELETE FROM app_usage_hourly")
-    abstract suspend fun deleteAllHours()
+    protected abstract suspend fun deleteHourRows()
+
+    @Query("UPDATE day_habits SET first_use_at = NULL, last_use_at = NULL, late_night_ms = NULL")
+    protected abstract suspend fun deleteHabitTimes()
+
+    /** Deletes every time of day: the hours, and the habits that tell one. */
+    @Transaction
+    open suspend fun deleteAllHours() {
+        deleteHourRows()
+        deleteHabitTimes()
+    }
 
     @Upsert
     protected abstract suspend fun upsertCollectedDay(day: CollectedDayEntity)
@@ -221,6 +241,8 @@ abstract class UsageDao {
      * stored day is the better record. A finished day whose times are already right is only
      * written with the same times, to add detail: other times mean its midnights moved, because
      * the phone is in another time zone now, and the same use would end up on two days. Returns true if the day was written.
+     * [habits] are written with the day, and only then: a collection that loses to the stored day
+     * has lost events, so its habits would be short too. Null keeps the stored ones.
      */
     @Transaction
     open suspend fun saveDay(
@@ -230,6 +252,7 @@ abstract class UsageDao {
         complete: Boolean,
         collectedAt: Long,
         hours: List<AppUsageHourlyEntity> = emptyList(),
+        habits: DayHabitsEntity? = null,
     ): Boolean {
         require(rows.all { it.day == day && it.foregroundMs >= 0 && it.pipMs >= 0 && it.launches >= 0 }) {
             "Invalid usage rows for $day"
@@ -237,6 +260,7 @@ abstract class UsageDao {
         require(hours.all { it.day == day && it.hour in 0..23 && it.foregroundMs >= 0 && it.pipMs >= 0 }) {
             "Invalid hourly rows for $day"
         }
+        require(habits == null || habits.day == day) { "Habits for ${habits?.day} saved with $day" }
         // App info is current even when the day itself is kept.
         saveApps(apps)
         val newTotal = rows.sumOf { it.foregroundMs }
@@ -255,6 +279,7 @@ abstract class UsageDao {
         insertUsage(rows)
         deleteHours(day)
         insertHours(hours)
+        habits?.let { upsertHabits(it) }
         upsertCollectedDay(CollectedDayEntity(day, newTotal, staysComplete, collectedAt))
         return true
     }

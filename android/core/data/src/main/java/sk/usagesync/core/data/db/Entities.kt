@@ -23,8 +23,9 @@ data class AppEntity(
  * version are then collected again while Android still has their events.
  * 2: picture-in-picture time. 3: time per hour.
  * 4: days Android has dropped, or dropped the start of, are told apart from whole ones.
+ * 5: habits per day (`day_habits`).
  */
-const val CALC_VERSION = 4
+const val CALC_VERSION = 5
 
 /** The last [CALC_VERSION] that changed a day's times; later ones only added detail to them. */
 const val TIMES_VERSION = 2
@@ -72,4 +73,21 @@ data class AppUsageHourlyEntity(
     val hour: Int,
     @ColumnInfo(name = "foreground_ms") val foregroundMs: Long,
     @ColumnInfo(name = "pip_ms") val pipMs: Long,
+)
+
+/**
+ * A day's habits (see `DayHabits`): one row per collected day it was counted for. Days collected
+ * before this table existed have none, unless Android still had their events. Times are epoch
+ * ms; the time-of-day columns are null while the history settings keep no hours. Stays on the
+ * phone: not part of the server's tables.
+ */
+@Entity(tableName = "day_habits")
+data class DayHabitsEntity(
+    @PrimaryKey val day: String,
+    val pickups: Int,
+    @ColumnInfo(name = "quick_checks") val quickChecks: Int,
+    @ColumnInfo(name = "longest_session_ms") val longestSessionMs: Long,
+    @ColumnInfo(name = "first_use_at") val firstUseAt: Long?,
+    @ColumnInfo(name = "last_use_at") val lastUseAt: Long?,
+    @ColumnInfo(name = "late_night_ms") val lateNightMs: Long?,
 )

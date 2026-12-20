@@ -52,7 +52,7 @@ class MigrationTest {
 
         val db = Room.databaseBuilder<UsageDatabase>(context, file.absolutePath)
             .setDriver(AndroidSQLiteDriver())
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
         try {
             val dao = db.usageDao()
@@ -91,7 +91,7 @@ class MigrationTest {
 
         val db = Room.databaseBuilder<UsageDatabase>(context, file.absolutePath)
             .setDriver(AndroidSQLiteDriver())
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
         try {
             val dao = db.usageDao()
@@ -118,6 +118,37 @@ class MigrationTest {
             assertTrue(dao.saveDay("2026-12-19", listOf(row), listOf(AppUpdate("yt", "YouTube", false)), true, 8, hours))
             assertEquals(hours, dao.hoursForDay("2026-12-19"))
             assertEquals(listOf("2026-12-19", "2026-12-20"), dao.completeDays().sorted())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `version 3 to 4 keeps the history and adds habits only for days collected again`() = runTest {
+        val file = context.getDatabasePath("migration-3-4.db")
+        createFromSchema(3, file).use { old ->
+            old.execSQL("INSERT INTO apps (package, label, is_system) VALUES ('yt', 'YouTube', 0)")
+            old.execSQL("INSERT INTO app_usage_daily (day, package, foreground_ms, launches, pip_ms) VALUES ('2026-12-19', 'yt', 41000, 3, 0)")
+            old.execSQL("INSERT INTO app_usage_hourly (day, package, hour, foreground_ms, pip_ms) VALUES ('2026-12-19', 'yt', 20, 41000, 0)")
+            old.execSQL("INSERT INTO collected_days (day, total_ms, complete, collected_at, calc_version) VALUES ('2026-12-19', 41000, 1, ${at("2026-12-20")}, 4)")
+        }
+
+        val db = Room.databaseBuilder<UsageDatabase>(context, file.absolutePath)
+            .setDriver(AndroidSQLiteDriver())
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .build()
+        try {
+            val dao = db.usageDao()
+            assertEquals(41_000L, dao.appsForDay("2026-12-19").single().foregroundMs)
+            assertEquals(1, dao.hoursForDay("2026-12-19").size)
+            assertEquals(emptyList<DayHabitsEntity>(), dao.habitsBetween("2026-12-01", "2026-12-31"))
+            // Collected again while Android still has the events: same times, now with habits.
+            assertEquals(emptyList<String>(), dao.completeDays())
+            val row = AppUsageDailyEntity("2026-12-19", "yt", 41_000, 3)
+            val habits = DayHabitsEntity("2026-12-19", 12, 4, 600_000, 1L, 2L, 0)
+            assertTrue(dao.saveDay("2026-12-19", listOf(row), listOf(AppUpdate("yt", "YouTube", false)), true, 8, habits = habits))
+            assertEquals(listOf(habits), dao.habitsBetween("2026-12-01", "2026-12-31"))
+            assertEquals(listOf("2026-12-19"), dao.completeDays())
         } finally {
             db.close()
         }

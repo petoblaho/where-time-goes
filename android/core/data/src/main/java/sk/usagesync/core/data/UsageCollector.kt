@@ -28,8 +28,11 @@ data class AppDay(
     val hours: List<HourUse> = emptyList(),
 )
 
-/** One day's collected use. [cut] means Android had already dropped the start of the day. */
-data class CollectedDay(val apps: List<AppDay>, val cut: Boolean)
+/**
+ * One day's collected use. [cut] means Android had already dropped the start of the day.
+ * [habits] is null only where a test builds one without.
+ */
+data class CollectedDay(val apps: List<AppDay>, val cut: Boolean, val habits: DayHabits? = null)
 
 object UsageCollector {
 
@@ -68,11 +71,15 @@ object UsageCollector {
             val coverage = ForegroundTime.coverage(start, end, oldest)
             if (coverage == Coverage.NONE) return@mapNotNull null
             val hourly = HourlyUse(zone)
-            val rows = ForegroundTime.compute(events(usm, start - LOOKBACK_MS, end), start, end, hourly::add).map { (pkg, t) ->
+            val habits = HabitsCounter(day, zone, start, end)
+            val dayEvents = events(usm, start - LOOKBACK_MS, end).onEach(habits::event)
+            val rows = ForegroundTime.compute(dayEvents, start, end) { hourly.add(it); habits.interval(it) }.map { (pkg, t) ->
                 val info = apps.getOrPut(pkg) { appInfo(pm, pkg, home) }
                 AppDay(day, pkg, info.label, t.foregroundMs, t.launches, info.isSystem, t.pipMs, hourly.hours(pkg))
             }
-            day to CollectedDay(rows, cut = coverage == Coverage.CUT)
+            // An uninstalled app (isSystem null) counts: it had a launcher icon when it was used.
+            val counted = rows.filter { it.isSystem != true }.mapTo(HashSet()) { it.pkg }
+            day to CollectedDay(rows, cut = coverage == Coverage.CUT, habits = habits.result { it in counted })
         }.toMap()
     }
 
@@ -99,9 +106,11 @@ object UsageCollector {
                 UsageEvents.Event.ACTIVITY_STOPPED -> UsageEvent.Kind.STOPPED
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE,
                 UsageEvents.Event.DEVICE_SHUTDOWN -> UsageEvent.Kind.SCREEN_OFF
+                UsageEvents.Event.KEYGUARD_HIDDEN -> UsageEvent.Kind.UNLOCKED
                 else -> continue
             }
-            val pkg = e.packageName ?: continue
+            // Keyguard events belong to "android"; any package will do for them.
+            val pkg = e.packageName ?: if (kind == UsageEvent.Kind.UNLOCKED) "android" else continue
             yield(UsageEvent(pkg, e.className.orEmpty(), kind, e.timeStamp))
         }
     }

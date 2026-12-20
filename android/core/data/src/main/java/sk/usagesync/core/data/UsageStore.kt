@@ -6,8 +6,10 @@ import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
 import sk.usagesync.core.data.db.AppUpdate
 import sk.usagesync.core.data.db.AppUsageDailyEntity
 import sk.usagesync.core.data.db.AppUsageHourlyEntity
+import sk.usagesync.core.data.db.DayHabitsEntity
 import sk.usagesync.core.data.db.MIGRATION_1_2
 import sk.usagesync.core.data.db.MIGRATION_2_3
+import sk.usagesync.core.data.db.MIGRATION_3_4
 import sk.usagesync.core.data.db.UsageDatabase
 import java.io.File
 import java.time.LocalDate
@@ -32,7 +34,13 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
      * Stores one day's rows unless that would shrink the stored day (see `UsageDao.saveDay`).
      * Returns true if the day was written.
      */
-    suspend fun saveDay(day: LocalDate, rows: List<AppDay>, complete: Boolean, collectedAt: Long): Boolean {
+    suspend fun saveDay(
+        day: LocalDate,
+        rows: List<AppDay>,
+        complete: Boolean,
+        collectedAt: Long,
+        habits: DayHabits? = null,
+    ): Boolean {
         val key = day.toString()
         return dao.saveDay(
             day = key,
@@ -43,8 +51,18 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
             hours = rows.flatMap { app ->
                 app.hours.map { AppUsageHourlyEntity(key, app.pkg, it.hour, it.foregroundMs, it.pipMs) }
             },
+            habits = habits?.let {
+                DayHabitsEntity(key, it.pickups, it.quickChecks, it.longestSessionMs, it.firstUseAt, it.lastUseAt, it.lateNightMs)
+            },
         )
     }
+
+    /** Habits of the days between [from] and [to] that have them; see `day_habits`. */
+    suspend fun habits(from: LocalDate, to: LocalDate): Map<LocalDate, DayHabits> =
+        dao.habitsBetween(from.toString(), to.toString()).associate {
+            LocalDate.parse(it.day) to
+                DayHabits(it.pickups, it.quickChecks, it.longestSessionMs, it.firstUseAt, it.lastUseAt, it.lateNightMs)
+        }
 
     /** Removes zero days from before the first use; see `UsageDao.deleteLeadingEmptyDays`. */
     suspend fun deleteFalseZeroDays() = dao.deleteLeadingEmptyDays()
@@ -147,7 +165,7 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
             // The driver keeps its own reference to rawKey: it needs it for every new connection.
             val db = Room.databaseBuilder<UsageDatabase>(context, dbFile.absolutePath)
                 .setDriver(SQLCipherDriver(rawKey, null, null))
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
             return UsageStore(db)
         }
