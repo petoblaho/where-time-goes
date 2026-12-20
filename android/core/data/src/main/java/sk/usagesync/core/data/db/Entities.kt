@@ -25,6 +25,9 @@ data class AppEntity(
  */
 const val CALC_VERSION = 3
 
+/** The last [CALC_VERSION] that changed a day's times; later ones only added detail to them. */
+const val TIMES_VERSION = 2
+
 /**
  * One row per collected day, including days with no use, so "no use" (0) and "no data"
  * (no row) can be told apart. `complete` is true once the day was collected after it ended.

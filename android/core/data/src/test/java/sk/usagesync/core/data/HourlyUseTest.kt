@@ -52,6 +52,27 @@ class HourlyUseTest {
     }
 
     @Test
+    fun `a half-hour clock change is split correctly both ways`() {
+        val lordHowe = ZoneId.of("Australia/Lord_Howe")
+        fun hours(day: LocalDate): List<HourUse> {
+            val from = day.atTime(1, 0).atZone(lordHowe).toInstant().toEpochMilli()
+            val until = day.atTime(4, 0).atZone(lordHowe).toInstant().toEpochMilli()
+            return HourlyUse(lordHowe).apply { add(UsageInterval("a", from, until, pip = false)) }.hours("a")
+        }
+
+        // 02:00 goes back to 01:30.
+        assertEquals(
+            listOf(HourUse(1, 90 * min), HourUse(2, 60 * min), HourUse(3, 60 * min)),
+            hours(LocalDate.of(2026, 4, 5)),
+        )
+        // 02:00 goes forward to 02:30.
+        assertEquals(
+            listOf(HourUse(1, 60 * min), HourUse(2, 30 * min), HourUse(3, 60 * min)),
+            hours(LocalDate.of(2026, 10, 4)),
+        )
+    }
+
+    @Test
     fun `an app without use has no hours`() {
         assertEquals(emptyList<HourUse>(), HourlyUse(zone).hours("a"))
     }

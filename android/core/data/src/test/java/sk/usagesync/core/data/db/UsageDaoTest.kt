@@ -266,4 +266,16 @@ class UsageDaoTest {
         assertFalse(dao.saveDay("2026-12-08", day(2_000), listOf(app("a")), true, 3, listOf(hour("a", 10, 2_000))))
         assertEquals(listOf(hour("a", 9, 5_000)), dao.hoursForDay("2026-12-08"))
     }
+
+    @Test
+    fun `a finished day takes added hours but not other times`() = runTest {
+        dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 5_000)), listOf(app("a")), true, 1)
+
+        // Collected again in another time zone: the neighbouring day's use falls into it.
+        assertFalse(dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 7_000)), listOf(app("a")), true, 2, listOf(hour("a", 9, 7_000))))
+        assertEquals(5_000L, dao.storedTotal("2026-12-08"))
+
+        assertTrue(dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 5_000)), listOf(app("a")), true, 3, listOf(hour("a", 9, 5_000))))
+        assertEquals(listOf(hour("a", 9, 5_000)), dao.hoursForDay("2026-12-08"))
+    }
 }

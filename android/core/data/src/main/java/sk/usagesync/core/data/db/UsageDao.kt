@@ -63,6 +63,9 @@ abstract class UsageDao {
     @Query("SELECT COALESCE(SUM(pip_ms), 0) FROM app_usage_daily WHERE day = :day")
     protected abstract suspend fun storedPip(day: String): Long
 
+    @Query("SELECT COUNT(*) > 0 FROM collected_days WHERE day = :day AND complete = 1 AND calc_version >= :version")
+    protected abstract suspend fun isFinal(day: String, version: Int = TIMES_VERSION): Boolean
+
     /** One query, so a collection writing meanwhile can't make the numbers disagree. */
     @Query(
         """SELECT MIN(day) AS oldestDay, COUNT(*) AS storedDays, MAX(collected_at) AS lastCollectedAt
@@ -162,7 +165,9 @@ abstract class UsageDao {
      * Replaces one day's rows, with their split into [hours], unless the new collection has less total time than what is
      * stored. More time is the only expected change (the day grows, or a partial day gets
      * completed); less means Android already dropped some of that day's events, and the
-     * stored day is the better record. Returns true if the day was written.
+     * stored day is the better record. A finished day whose times are already right is only
+     * written with the same times, to add detail: other times mean its midnights moved, because
+     * the phone is in another time zone now, and the same use would end up on two days. Returns true if the day was written.
      */
     @Transaction
     open suspend fun saveDay(
@@ -185,9 +190,10 @@ abstract class UsageDao {
         val oldTotal = storedTotal(day)
         if (oldTotal != null) {
             // Picture-in-picture can turn into foreground time, so it is compared with it.
-            val shrinks = newTotal < oldTotal ||
-                newTotal + rows.sumOf { it.pipMs } < oldTotal + storedPip(day)
-            if (shrinks) return false
+            val newPip = rows.sumOf { it.pipMs }
+            val oldPip = storedPip(day)
+            if (newTotal < oldTotal || newTotal + newPip < oldTotal + oldPip) return false
+            if (isFinal(day) && (newTotal != oldTotal || newPip != oldPip)) return false
         }
 
         deleteDay(day)
