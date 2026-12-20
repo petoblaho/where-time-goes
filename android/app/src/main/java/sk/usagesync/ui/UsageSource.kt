@@ -96,6 +96,12 @@ interface UsageSource {
     /** Saves [settings] and deletes what they don't keep. */
     suspend fun changeHistory(settings: HistorySettings)
 
+    /** How many stored days are older than [day]. */
+    suspend fun daysBefore(day: LocalDate): Int
+
+    /** Deletes the stored days before [day], once; the history settings stay. */
+    suspend fun deleteBefore(day: LocalDate)
+
     /** Saves the user's category for [pkg]; null goes back to automatic. Throws if it can't be saved. */
     suspend fun chooseCategory(pkg: String, category: Category?) {}
 
