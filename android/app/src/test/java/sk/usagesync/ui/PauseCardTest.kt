@@ -2,6 +2,7 @@ package sk.usagesync.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
@@ -117,13 +118,13 @@ class PauseCardTest {
         compose.mainClock.advanceTimeByFrame()
 
         compose.onNodeWithText("Open YouTube now?").assertIsDisplayed()
-        compose.onNodeWithText("3").assertIsDisplayed()
+        compose.onNodeWithContentDescription("The buttons appear in 3 seconds").assertIsDisplayed()
         compose.onNodeWithText("Not now").assertDoesNotExist()
         compose.onNodeWithText("Open YouTube").assertDoesNotExist()
         assertEquals(0, waited)
 
         compose.mainClock.advanceTimeBy(2_100)
-        compose.onNodeWithText("1").assertIsDisplayed()
+        compose.onNodeWithContentDescription("The buttons appear in 1 second").assertIsDisplayed()
         compose.onNodeWithText("Not now").assertDoesNotExist()
 
         compose.mainClock.advanceTimeBy(1_100)
