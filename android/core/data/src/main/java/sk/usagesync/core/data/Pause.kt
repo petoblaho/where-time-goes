@@ -41,9 +41,9 @@ data class PauseMoment(val time: LocalTime, val opensToday: Int, val usedTodayMs
 
 /**
  * Whether this open gets a pause, and why. [PauseMode.WHEN_IT_MATTERS] pauses late at night,
- * in an hour that usually takes [HEAVY_HOUR_MS] or more of this app, and after more opens than
- * on a usual day. An open at any other moment passes untouched: a card that shows up every
- * time stops being seen.
+ * in an hour that usually takes [HEAVY_HOUR_MS] or more of this app, and now and then once
+ * there are more opens than on a usual day. An open at any other moment passes untouched: a
+ * card that shows up every time stops being seen.
  */
 fun PauseRule.reasonAt(moment: PauseMoment): PauseReason? = when (mode) {
     PauseMode.EVERY_TIME -> PauseReason.EVERY_TIME
@@ -51,10 +51,25 @@ fun PauseRule.reasonAt(moment: PauseMoment): PauseReason? = when (mode) {
     PauseMode.WHEN_IT_MATTERS -> when {
         moment.time >= DayHabits.NIGHT_STARTS || moment.time < DayHabits.NIGHT_ENDS -> PauseReason.LATE_NIGHT
         (moment.usual.hourMs ?: 0.0) >= HEAVY_HOUR_MS -> PauseReason.HEAVY_HOUR
-        moment.usual.opensPerDay?.let { moment.opensToday > it } == true -> PauseReason.MORE_THAN_USUAL
+        pastUsual(moment.opensToday, moment.usual.opensPerDay) -> PauseReason.MORE_THAN_USUAL
         else -> null
     }
 }
+
+/**
+ * True for the first open past the usual number, and then for every [PAST_USUAL_STEP]th after
+ * it: on a heavy day the card comes back now and then, not at every open.
+ */
+private fun pastUsual(opensToday: Int, usual: Double?): Boolean {
+    val over = opensToday - Math.floor(usual ?: return false).toInt()
+    return over >= 1 && (over - 1) % PAST_USUAL_STEP == 0
+}
+
+/** Past the usual number of opens, every this many opens get a pause. */
+const val PAST_USUAL_STEP = 5
+
+/** With fewer whole days than this there is no usual day yet: one odd day would decide. */
+const val MIN_USUAL_DAYS = 3
 
 /** An hour counts as heavy for an app from this much of its usual time. */
 const val HEAVY_HOUR_MS = 10 * 60_000L
@@ -64,7 +79,10 @@ const val PAUSE_USUAL_DAYS = 14
 
 /**
  * [PauseUsual] for [pkg] in the clock hour [hour], from the whole days among the
- * [PAUSE_USUAL_DAYS] before [today]. A whole day without the app counts as a day without opens.
+ * [PAUSE_USUAL_DAYS] before [today]; days cut short and today don't count. Opens a day is the
+ * middle value, so one extreme day doesn't move it; a whole day without the app is a day with
+ * no opens. It and the hour's time are null with fewer than [MIN_USUAL_DAYS] days to go by,
+ * and so is opens a day for an app that wasn't opened at all: every open would be "more".
  */
 suspend fun UsageStore.pauseUsual(pkg: String, hour: Int, today: LocalDate): PauseUsual {
     val from = today.minusDays(PAUSE_USUAL_DAYS.toLong())
@@ -72,11 +90,18 @@ suspend fun UsageStore.pauseUsual(pkg: String, hour: Int, today: LocalDate): Pau
     val whole = collectedDays(from, to).filterValues { it }.keys
     val rows = appDays(from, to).filter { it.pkg == pkg && it.day in whole }
     val opens = rows.sumOf { it.launches }
+    val perDay = whole.map { day -> rows.filter { it.day == day }.sumOf { it.launches } }.sorted()
+    val hours = appHourByDay(pkg, hour, from, to).filterKeys { it in whole }.values
     return PauseUsual(
-        opensPerDay = if (whole.isEmpty()) null else opens.toDouble() / whole.size,
+        opensPerDay = if (whole.size < MIN_USUAL_DAYS || opens == 0) null else median(perDay),
         openMs = if (opens == 0) null else rows.sumOf { it.foregroundMs }.toDouble() / opens,
-        hourMs = usualHourMs(pkg, hour, from, to),
+        hourMs = if (hours.size < MIN_USUAL_DAYS) null else hours.average(),
     )
+}
+
+private fun median(sorted: List<Int>): Double {
+    val mid = sorted.size / 2
+    return if (sorted.size % 2 == 1) sorted[mid].toDouble() else (sorted[mid - 1] + sorted[mid]) / 2.0
 }
 
 /** Keeps the [PauseRule]s in plain preferences: the person's choices, with no usage numbers. */

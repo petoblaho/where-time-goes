@@ -50,6 +50,9 @@ data class DayTotalRow(
 )
 
 /** Foreground time of all apps in one clock hour. */
+/** One day's time of one app in one clock hour. */
+data class DayHourRow(val day: String, val foregroundMs: Long)
+
 data class HourTotalRow(val hour: Int, val foregroundMs: Long)
 
 /** Android keeps events for at least a week: a day collected before this can't have been cut. */
@@ -154,16 +157,15 @@ abstract class UsageDao {
     )
     abstract suspend fun hourTotals(day: String, includeSystem: Boolean): List<HourTotalRow>
 
-    /** One app's time in one clock hour, added up over the days from [from] to [to]. */
+    /**
+     * One app's time in one clock hour on each day from [from] to [to] that has any time per
+     * hour stored; 0 on such a day without the app in that hour.
+     */
     @Query(
-        """SELECT COALESCE(SUM(foreground_ms), 0) FROM app_usage_hourly
-           WHERE package = :pkg AND hour = :hour AND day BETWEEN :from AND :to"""
+        """SELECT day, SUM(CASE WHEN package = :pkg AND hour = :hour THEN foreground_ms ELSE 0 END) AS foregroundMs
+           FROM app_usage_hourly WHERE day BETWEEN :from AND :to GROUP BY day ORDER BY day"""
     )
-    abstract suspend fun appHourTotal(pkg: String, hour: Int, from: String, to: String): Long
-
-    /** How many of the days from [from] to [to] have any time per hour stored. */
-    @Query("SELECT COUNT(DISTINCT day) FROM app_usage_hourly WHERE day BETWEEN :from AND :to")
-    abstract suspend fun daysWithHours(from: String, to: String): Int
+    abstract suspend fun appHourByDay(pkg: String, hour: Int, from: String, to: String): List<DayHourRow>
 
     @Query("SELECT * FROM app_usage_hourly WHERE day = :day ORDER BY package, hour")
     abstract suspend fun hoursForDay(day: String): List<AppUsageHourlyEntity>
