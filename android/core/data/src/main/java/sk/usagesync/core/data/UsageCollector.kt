@@ -11,7 +11,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * One app's usage on one day. [isSystem] marks launchers, system UI and other apps without a
+ * One app's usage on one day. [pipMs] is extra time the app was visible behind another app's
+ * foreground time (see [AppTotal]). [isSystem] marks launchers, system UI and other apps without a
  * launcher icon (see [UsageCollector]); the tools leave them out of totals by default. It is
  * null when the app is no longer installed, so the stored label and flag are kept.
  */
@@ -22,6 +23,7 @@ data class AppDay(
     val foregroundMs: Long,
     val launches: Int,
     val isSystem: Boolean?,
+    val pipMs: Long = 0L,
 )
 
 object UsageCollector {
@@ -52,14 +54,14 @@ object UsageCollector {
             val (start, end) = ForegroundTime.dayWindow(day, zone, now) ?: return@associateWith emptyList()
             ForegroundTime.compute(events(usm, start - LOOKBACK_MS, end), start, end).map { (pkg, t) ->
                 val info = apps.getOrPut(pkg) { appInfo(pm, pkg, home) }
-                AppDay(day, pkg, info.label, t.foregroundMs, t.launches, info.isSystem)
+                AppDay(day, pkg, info.label, t.foregroundMs, t.launches, info.isSystem, t.pipMs)
             }
         }
     }
 
     /**
-     * Foreground time comes from ACTIVITY_RESUMED / ACTIVITY_PAUSED events, the same signal
-     * Digital Wellbeing uses. queryUsageStats(INTERVAL_DAILY) is avoided because its buckets
+     * Foreground time comes from ACTIVITY_RESUMED / ACTIVITY_PAUSED events and picture-in-picture
+     * time from the pause to ACTIVITY_STOPPED, which matches Digital Wellbeing. queryUsageStats(INTERVAL_DAILY) is avoided because its buckets
      * don't line up with local midnight.
      */
     private fun events(usm: UsageStatsManager, from: Long, to: Long): Sequence<UsageEvent> = sequence {
@@ -69,8 +71,8 @@ object UsageCollector {
             events.getNextEvent(e)
             val kind = when (e.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> UsageEvent.Kind.RESUMED
-                UsageEvents.Event.ACTIVITY_PAUSED,
-                UsageEvents.Event.ACTIVITY_STOPPED -> UsageEvent.Kind.PAUSED
+                UsageEvents.Event.ACTIVITY_PAUSED -> UsageEvent.Kind.PAUSED
+                UsageEvents.Event.ACTIVITY_STOPPED -> UsageEvent.Kind.STOPPED
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE,
                 UsageEvents.Event.DEVICE_SHUTDOWN -> UsageEvent.Kind.SCREEN_OFF
                 else -> continue

@@ -15,6 +15,7 @@ data class AppDayRow(
     val foregroundMs: Long,
     val launches: Int,
     val isSystem: Boolean,
+    val pipMs: Long = 0L,
 )
 
 /**
@@ -30,6 +31,7 @@ data class AppTotalRow(
     val isSystem: Boolean,
     val foregroundMs: Long,
     val launches: Int,
+    val pipMs: Long = 0L,
 )
 
 /** Summary of the stored history. */
@@ -67,17 +69,17 @@ abstract class UsageDao {
     @Query(
         """SELECT u.day AS day, u.package AS pkg, COALESCE(a.label, u.package) AS label,
                   u.foreground_ms AS foregroundMs, u.launches AS launches,
-                  COALESCE(a.is_system, 0) AS isSystem
+                  COALESCE(a.is_system, 0) AS isSystem, u.pip_ms AS pipMs
            FROM app_usage_daily u LEFT JOIN apps a ON a.package = u.package
            WHERE u.day = :day
-           ORDER BY u.foreground_ms DESC"""
+           ORDER BY u.foreground_ms + u.pip_ms DESC"""
     )
     abstract suspend fun appsForDay(day: String): List<AppDayRow>
 
     @Query(
         """SELECT u.day AS day, u.package AS pkg, COALESCE(a.label, u.package) AS label,
                   u.foreground_ms AS foregroundMs, u.launches AS launches,
-                  COALESCE(a.is_system, 0) AS isSystem
+                  COALESCE(a.is_system, 0) AS isSystem, u.pip_ms AS pipMs
            FROM app_usage_daily u LEFT JOIN apps a ON a.package = u.package
            WHERE u.day BETWEEN :from AND :to
            ORDER BY u.day, u.package"""
@@ -90,11 +92,12 @@ abstract class UsageDao {
     @Query(
         """SELECT u.package AS pkg, COALESCE(a.label, u.package) AS label,
                   COALESCE(a.is_system, 0) AS isSystem,
-                  SUM(u.foreground_ms) AS foregroundMs, SUM(u.launches) AS launches
+                  SUM(u.foreground_ms) AS foregroundMs, SUM(u.launches) AS launches,
+                  SUM(u.pip_ms) AS pipMs
            FROM app_usage_daily u LEFT JOIN apps a ON a.package = u.package
            WHERE u.day BETWEEN :from AND :to
            GROUP BY u.package
-           ORDER BY foregroundMs DESC, u.package"""
+           ORDER BY SUM(u.foreground_ms + u.pip_ms) DESC, u.package"""
     )
     abstract suspend fun appTotals(from: String, to: String): List<AppTotalRow>
 
@@ -105,6 +108,9 @@ abstract class UsageDao {
            GROUP BY day ORDER BY day DESC"""
     )
     abstract suspend fun dailyTotals(from: String, to: String, excluded: List<String>): List<DayTotalRow>
+
+    @Query("UPDATE collected_days SET complete = 1 WHERE day = :day")
+    protected abstract suspend fun markComplete(day: String)
 
     @Query("DELETE FROM app_usage_daily WHERE day = :day")
     protected abstract suspend fun deleteDay(day: String)
@@ -134,7 +140,8 @@ abstract class UsageDao {
      * Replaces one day's rows, unless the new collection has less total time than what is
      * stored. More time is the only expected change (the day grows, or a partial day gets
      * completed); less means Android already dropped some of that day's events, and the
-     * stored day is the better record. Returns true if the day was written.
+     * stored day is the better record, and final if the day is over: later collections would
+     * find even less. Returns true if the day was written.
      */
     @Transaction
     open suspend fun saveDay(
@@ -144,14 +151,17 @@ abstract class UsageDao {
         complete: Boolean,
         collectedAt: Long,
     ): Boolean {
-        require(rows.all { it.day == day && it.foregroundMs >= 0 && it.launches >= 0 }) {
+        require(rows.all { it.day == day && it.foregroundMs >= 0 && it.pipMs >= 0 && it.launches >= 0 }) {
             "Invalid usage rows for $day"
         }
         // App info is current even when the day itself is kept.
         saveApps(apps)
         val newTotal = rows.sumOf { it.foregroundMs }
         val oldTotal = storedTotal(day)
-        if (oldTotal != null && newTotal < oldTotal) return false
+        if (oldTotal != null && newTotal < oldTotal) {
+            if (complete) markComplete(day)
+            return false
+        }
 
         deleteDay(day)
         insertUsage(rows)

@@ -30,11 +30,15 @@ data class CollectedDayEntity(
     @ColumnInfo(name = "collected_at") val collectedAt: Long,
 )
 
-/** Foreground time and launches per app per day; rows only for apps with use. */
+/**
+ * Foreground time and launches per app per day; rows only for apps with use. `pip_ms` is time
+ * the app was visible but not in front (picture-in-picture); day totals leave it out.
+ */
 @Entity(tableName = "app_usage_daily", primaryKeys = ["day", "package"])
 data class AppUsageDailyEntity(
     val day: String,
     @ColumnInfo(name = "package") val pkg: String,
     @ColumnInfo(name = "foreground_ms") val foregroundMs: Long,
     val launches: Int,
+    @ColumnInfo(name = "pip_ms", defaultValue = "0") val pipMs: Long = 0L,
 )

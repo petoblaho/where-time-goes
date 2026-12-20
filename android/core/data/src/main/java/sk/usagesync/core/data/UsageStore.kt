@@ -5,6 +5,7 @@ import androidx.room3.Room
 import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
 import sk.usagesync.core.data.db.AppUpdate
 import sk.usagesync.core.data.db.AppUsageDailyEntity
+import sk.usagesync.core.data.db.MIGRATION_1_2
 import sk.usagesync.core.data.db.UsageDatabase
 import java.io.File
 import java.time.LocalDate
@@ -33,7 +34,7 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
         val key = day.toString()
         return dao.saveDay(
             day = key,
-            rows = rows.map { AppUsageDailyEntity(key, it.pkg, it.foregroundMs, it.launches) },
+            rows = rows.map { AppUsageDailyEntity(key, it.pkg, it.foregroundMs, it.launches, it.pipMs) },
             apps = rows.map { AppUpdate(it.pkg, it.label, it.isSystem) },
             complete = complete,
             collectedAt = collectedAt,
@@ -41,15 +42,15 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
     }
 
     suspend fun appsForDay(day: LocalDate): List<AppDay> =
-        dao.appsForDay(day.toString()).map { AppDay(day, it.pkg, it.label, it.foregroundMs, it.launches, it.isSystem) }
+        dao.appsForDay(day.toString()).map { AppDay(day, it.pkg, it.label, it.foregroundMs, it.launches, it.isSystem, it.pipMs) }
 
     override suspend fun appTotals(from: LocalDate, to: LocalDate): List<AppTotal> =
         dao.appTotals(from.toString(), to.toString())
-            .map { AppTotal(it.pkg, it.label, it.isSystem, it.foregroundMs, it.launches) }
+            .map { AppTotal(it.pkg, it.label, it.isSystem, it.foregroundMs, it.launches, it.pipMs) }
 
     override suspend fun appDays(from: LocalDate, to: LocalDate): List<AppDayUsage> =
         dao.appDaysBetween(from.toString(), to.toString()).map {
-            AppDayUsage(LocalDate.parse(it.day), it.pkg, it.label, it.isSystem, it.foregroundMs, it.launches)
+            AppDayUsage(LocalDate.parse(it.day), it.pkg, it.label, it.isSystem, it.foregroundMs, it.launches, it.pipMs)
         }
 
     override suspend fun collectedDays(from: LocalDate, to: LocalDate): Map<LocalDate, Boolean> =
@@ -121,6 +122,7 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
             // The driver keeps its own reference to rawKey: it needs it for every new connection.
             val db = Room.databaseBuilder<UsageDatabase>(context, dbFile.absolutePath)
                 .setDriver(SQLCipherDriver(rawKey, null, null))
+                .addMigrations(MIGRATION_1_2)
                 .build()
             return UsageStore(db)
         }

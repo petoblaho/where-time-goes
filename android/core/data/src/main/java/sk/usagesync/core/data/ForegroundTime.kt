@@ -14,15 +14,23 @@ internal data class UsageEvent(
         /** ACTIVITY_RESUMED */
         RESUMED,
 
-        /** ACTIVITY_PAUSED or ACTIVITY_STOPPED */
+        /** ACTIVITY_PAUSED: no longer in front, but maybe still visible (picture-in-picture). */
         PAUSED,
+
+        /** ACTIVITY_STOPPED: no longer visible. */
+        STOPPED,
 
         /** SCREEN_NON_INTERACTIVE or DEVICE_SHUTDOWN: nothing is in the foreground after it. */
         SCREEN_OFF,
     }
 }
 
-internal data class EventTotal(val foregroundMs: Long, val launches: Int)
+/**
+ * [foregroundMs] is time in front, [pipMs] time still visible after leaving the front, such as
+ * a video in picture-in-picture. They never overlap within one app, but an app's [pipMs]
+ * overlaps another app's [foregroundMs].
+ */
+internal data class EventTotal(val foregroundMs: Long, val launches: Int, val pipMs: Long = 0L)
 
 /**
  * Pure part of [UsageCollector]: turns usage events into foreground time and launches per
@@ -30,7 +38,7 @@ internal data class EventTotal(val foregroundMs: Long, val launches: Int)
  */
 internal object ForegroundTime {
 
-    /** Apps with less foreground time than this in a day are left out. */
+    /** Apps with less visible time than this in a day are left out. */
     const val MIN_FOREGROUND_MS = 1_000L
 
     /**
@@ -41,6 +49,13 @@ internal object ForegroundTime {
      * on the day it started, like a session that runs through midnight without a break.
      */
     const val CONTINUATION_MS = 2_000L
+
+    /**
+     * Events name the activity class, not the instance. When a new instance replaces an old one
+     * of the same class, the log reads PAUSED(old), RESUMED(new), STOPPED(old): a stop this
+     * soon after such a resume belongs to the old instance and must not end the new one.
+     */
+    const val OLD_INSTANCE_STOP_MS = 5_000L
 
     /**
      * The window to collect for [day]: local midnight to the next midnight (23 or 25 hours on
@@ -55,22 +70,45 @@ internal object ForegroundTime {
     /**
      * Events must be in time order and may start before [start] (a look-back), so an app
      * already open at midnight is counted from midnight. Time is clipped to [start, end);
-     * a launch counts only if it happens inside the window. Apps still in the foreground at
-     * the last event are counted up to [end].
+     * a launch counts only if it happens inside the window. Apps still in the foreground or
+     * visible at the last event are counted up to [end].
      */
     fun compute(events: Sequence<UsageEvent>, start: Long, end: Long): Map<String, EventTotal> {
         val resumed = HashMap<String, MutableSet<String>>() // package -> resumed activity classes
+        val paused = HashMap<String, MutableSet<String>>()  // package -> paused, still visible classes
+        val replacedAt = HashMap<Pair<String, String>, Long>() // activity resumed while paused -> when
         val since = HashMap<String, Long>()                 // package -> foreground start
+        val tails = HashMap<String, Tail>()                 // package -> visible time after the front
         val total = HashMap<String, Long>()
+        val pip = HashMap<String, Long>()
         val launches = HashMap<String, Int>()
         var lastClosedPkg: String? = null
         var lastClosedAt = 0L
 
+        fun add(to: HashMap<String, Long>, pkg: String, from: Long, until: Long) {
+            val ms = minOf(until, end) - maxOf(from, start)
+            if (ms > 0) to[pkg] = (to[pkg] ?: 0L) + ms
+        }
+
         fun close(pkg: String, ts: Long) {
-            val s = since.remove(pkg) ?: return
-            val from = maxOf(s, start)
-            val to = minOf(ts, end)
-            if (to > from) total[pkg] = (total[pkg] ?: 0L) + (to - from)
+            add(total, pkg, since.remove(pkg) ?: return, ts)
+        }
+
+        fun endTail(pkg: String, ts: Long) {
+            val tail = tails.remove(pkg) ?: return
+            add(pip, pkg, tail.from, tail.until ?: ts)
+        }
+
+        /** [cls] left the front; the app did too if it was its last resumed activity. */
+        fun leaveFront(pkg: String, cls: String, ts: Long) {
+            val set = resumed[pkg] ?: return
+            set -= cls
+            if (set.isEmpty() && pkg in since) {
+                close(pkg, ts)
+                tails[pkg] = Tail(ts)
+                lastClosedPkg = pkg
+                lastClosedAt = ts
+            }
         }
 
         for (e in events) {
@@ -83,34 +121,52 @@ internal object ForegroundTime {
                         val continues = pkg == lastClosedPkg && ts - lastClosedAt <= CONTINUATION_MS
                         if (continues) {
                             since[pkg] = lastClosedAt
+                            tails.remove(pkg) // the gap counts as foreground time instead
                         } else {
+                            endTail(pkg, ts)
                             since[pkg] = ts
                             if (ts >= start && ts < end) launches[pkg] = (launches[pkg] ?: 0) + 1
                         }
                     }
                     set += e.className
+                    if (paused[pkg]?.remove(e.className) == true) replacedAt[pkg to e.className] = ts
                     if (pkg != lastClosedPkg) lastClosedPkg = null
                 }
                 UsageEvent.Kind.PAUSED -> {
-                    val set = resumed[pkg] ?: continue
-                    set -= e.className
-                    if (set.isEmpty() && pkg in since) {
-                        close(pkg, ts)
-                        lastClosedPkg = pkg
-                        lastClosedAt = ts
+                    // A pause with no resume before it is ignored, as Digital Wellbeing does.
+                    if (resumed[pkg]?.contains(e.className) != true) continue
+                    paused.getOrPut(pkg) { mutableSetOf() } += e.className
+                    leaveFront(pkg, e.className, ts)
+                }
+                UsageEvent.Kind.STOPPED -> {
+                    if (resumed[pkg]?.contains(e.className) == true) {
+                        val replaced = replacedAt.remove(pkg to e.className)
+                        if (replaced != null && ts - replaced <= OLD_INSTANCE_STOP_MS) continue
+                        leaveFront(pkg, e.className, ts) // Android may skip the pause
+                    }
+                    paused[pkg]?.remove(e.className)
+                    if (paused[pkg].isNullOrEmpty()) {
+                        tails[pkg]?.let { if (it.until == null) it.until = ts }
                     }
                 }
                 UsageEvent.Kind.SCREEN_OFF -> {
                     since.keys.toList().forEach { close(it, ts) }
+                    tails.keys.toList().forEach { endTail(it, ts) }
                     resumed.clear()
+                    paused.clear()
+                    replacedAt.clear()
                     lastClosedPkg = null
                 }
             }
         }
         since.keys.toList().forEach { close(it, end) }
+        tails.keys.toList().forEach { endTail(it, end) }
 
-        return total
-            .filterValues { it >= MIN_FOREGROUND_MS }
-            .mapValues { (pkg, ms) -> EventTotal(ms, launches[pkg] ?: 0) }
+        return (total.keys + pip.keys)
+            .associateWith { EventTotal(total[it] ?: 0L, launches[it] ?: 0, pip[it] ?: 0L) }
+            .filterValues { it.foregroundMs + it.pipMs >= MIN_FOREGROUND_MS }
     }
+
+    /** Time an app stays visible after leaving the front; [until] is null while it still is. */
+    private class Tail(val from: Long, var until: Long? = null)
 }

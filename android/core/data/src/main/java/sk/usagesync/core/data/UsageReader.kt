@@ -2,16 +2,24 @@ package sk.usagesync.core.data
 
 import java.time.LocalDate
 
-/** One app's summed use over a range of days. */
+/**
+ * One app's summed use over a range of days. [foregroundMs] is time in front and adds up to a
+ * day's total. [pipMs] is time the app was only visible, such as a video in picture-in-picture,
+ * while another app was in front: it belongs to the app's own time ([usedMs]), but in a total
+ * it would count the same minutes twice.
+ */
 data class AppTotal(
     val pkg: String,
     val label: String,
     val isSystem: Boolean,
     val foregroundMs: Long,
     val launches: Int,
-)
+    val pipMs: Long = 0L,
+) {
+    val usedMs get() = foregroundMs + pipMs
+}
 
-/** One app's use on one day. */
+/** One app's use on one day; see [AppTotal] for the two times. */
 data class AppDayUsage(
     val day: LocalDate,
     val pkg: String,
@@ -19,7 +27,10 @@ data class AppDayUsage(
     val isSystem: Boolean,
     val foregroundMs: Long,
     val launches: Int,
-)
+    val pipMs: Long = 0L,
+) {
+    val usedMs get() = foregroundMs + pipMs
+}
 
 /** Read side of the usage history, as the tool queries in `:core:tools` need it. */
 interface UsageReader {

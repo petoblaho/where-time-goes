@@ -62,7 +62,8 @@ class UsageDaoTest {
 
         assertFalse(written)
         assertEquals(10_000L, dao.appsForDay("2026-12-08").single().foregroundMs)
-        assertEquals(emptyList<String>(), dao.completeDays())
+        // The day is over and Android has less of it now, so there is nothing more to collect.
+        assertEquals(listOf("2026-12-08"), dao.completeDays())
     }
 
     @Test
@@ -179,6 +180,21 @@ class UsageDaoTest {
             listOf(CollectedDayRow("2026-12-07", true), CollectedDayRow("2026-12-08", false)),
             dao.collectedDaysBetween("2026-12-07", "2026-12-08"),
         )
+    }
+
+    @Test
+    fun `picture-in-picture time is kept apart from foreground time`() = runTest {
+        val rows = listOf(
+            AppUsageDailyEntity("2026-12-08", "yt", 2_000, 1, pipMs = 5_000),
+            usage("2026-12-08", "b", 6_000),
+        )
+        dao.saveDay("2026-12-08", rows, listOf(app("yt"), app("b")), true, 1)
+
+        val totals = dao.appTotals("2026-12-08", "2026-12-08")
+        assertEquals(listOf("yt" to 5_000L, "b" to 0L), totals.map { it.pkg to it.pipMs })
+        assertEquals(listOf("yt", "b"), dao.appsForDay("2026-12-08").map { it.pkg })
+        assertEquals(8_000L, dao.storedTotal("2026-12-08"))
+        assertEquals(8_000L, dao.dailyTotals("2026-12-08", "2026-12-08", emptyList()).single().foregroundMs)
     }
 
     @Test
