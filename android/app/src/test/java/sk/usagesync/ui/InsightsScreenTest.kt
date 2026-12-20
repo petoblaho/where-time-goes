@@ -1,8 +1,14 @@
 package sk.usagesync.ui
 
+import android.app.Application
+import android.provider.Settings
+import androidx.test.core.app.ApplicationProvider
+import org.robolectric.Shadows.shadowOf
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
@@ -14,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import sk.usagesync.core.data.HistorySettings
+import sk.usagesync.core.data.QuietStep
 import sk.usagesync.core.tools.RankedApp
 import sk.usagesync.ui.theme.UsageSyncTheme
 import java.time.LocalDate
@@ -34,6 +41,11 @@ class InsightsScreenTest {
         override suspend fun insights(end: LocalDate, days: Int): Insights {
             calls += end to days
             return answer
+        }
+        val marked = mutableMapOf<QuietStep, String>()
+        override suspend fun quietDone() = marked.toMap()
+        override suspend fun markQuiet(step: QuietStep, pkg: String?) {
+            if (pkg == null) marked.remove(step) else marked[step] = pkg
         }
         override suspend fun day(day: LocalDate, includeSystem: Boolean) = error("not used")
         override suspend fun trend(end: LocalDate, days: Int) = error("not used")
@@ -80,8 +92,41 @@ class InsightsScreenTest {
         list.performScrollToNode(hasText("Instagram"))
         compose.onNodeWithText("Instagram").performClick()
         assertEquals(listOf("ig"), opened)
-        list.performScrollToNode(hasText("Small things to try, if you like"))
+        list.performScrollToNode(hasText("A quieter phone"))
         assertEquals(listOf(today to 7), source.calls)
+    }
+
+    @Test
+    fun `one-time changes come from the week, open the system page and can be marked done`() {
+        val insights = Insights(
+            days = (6 downTo 1).map { day(it.toLong(), pickups = 60, quick = 40) },
+            mostOpened = listOf(RankedApp(1, "ig", "Instagram", 90 * min, 140, 0.4)),
+        )
+        val source = show(insights)
+        val list = compose.onNode(hasScrollAction())
+        val app = ApplicationProvider.getApplicationContext<Application>()
+
+        // The phone's day usually ends at 23:30, so grey is offered from an hour before.
+        list.performScrollToNode(hasText("Grey screen from", substring = true))
+        list.performScrollToNode(hasText("Open Bedtime mode"))
+        compose.onNodeWithText("Open Bedtime mode").performClick()
+        assertEquals("android.settings.BEDTIME_SETTINGS", shadowOf(app).nextStartedActivity.action)
+
+        list.performScrollToNode(hasText("Open its notification settings"))
+        compose.onNodeWithText("Open its notification settings").performClick()
+        val opened = shadowOf(app).nextStartedActivity
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, opened.action)
+        assertEquals("ig", opened.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+
+        list.performScrollToNode(hasContentDescription("Mark Instagram off the home screen as done"))
+        compose.onNodeWithContentDescription("Mark Instagram off the home screen as done").performClick()
+        compose.waitForIdle()
+        assertEquals(mapOf(QuietStep.OFF_HOME_SCREEN to "ig"), source.marked.toMap())
+        list.performScrollToNode(hasText("Instagram off the home screen: done"))
+
+        compose.onNodeWithContentDescription("Undo Instagram off the home screen").performClick()
+        compose.waitForIdle()
+        assertEquals(emptyMap<QuietStep, String>(), source.marked.toMap())
     }
 
     @Test

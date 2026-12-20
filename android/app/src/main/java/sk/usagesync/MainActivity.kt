@@ -16,6 +16,8 @@ import sk.usagesync.core.data.AppCategories
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistoryPreferences
 import sk.usagesync.core.data.HistorySettings
+import sk.usagesync.core.data.QuietPhonePreferences
+import sk.usagesync.core.data.QuietStep
 import sk.usagesync.core.data.UsageCollector
 import sk.usagesync.core.data.UsageStore
 import sk.usagesync.core.tools.RankedApp
@@ -66,6 +68,7 @@ class MainActivity : ComponentActivity() {
     // A lost key (DatabaseKeyException) stays lost; the Today screen says so without a retry.
     private val tools by lazy { UsageTools(UsageStore.get(applicationContext)) }
     private val categories by lazy { AppCategories(applicationContext) }
+    private val quietPhone by lazy { QuietPhonePreferences(applicationContext) }
 
     /** The screens' queries; opening the database touches the Keystore and disk, so all run on IO. */
     private inner class Source : UsageSource {
@@ -133,6 +136,10 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+
+        override suspend fun quietDone() = io { quietPhone.done() }
+
+        override suspend fun markQuiet(step: QuietStep, pkg: String?) = io { quietPhone.mark(step, pkg) }
 
         override suspend fun settings() = io {
             val stats = UsageStore.get(applicationContext).stats()
