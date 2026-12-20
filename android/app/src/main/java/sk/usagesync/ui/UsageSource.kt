@@ -25,7 +25,7 @@ data class DayUsage(
     /** The day before's total; null when it has no data or only part of the day. */
     val previousMs: Long? = null,
     /**
-     * For today: the time usually reached by this time of day (see [usualByNow]); null for
+     * For today: the time usually reached by the time of the last collection (see [usualByNow]); null for
      * other days and without enough history per hour.
      */
     val usualByNowMs: Double? = null,
