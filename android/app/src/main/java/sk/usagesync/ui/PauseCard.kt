@@ -1,22 +1,33 @@
 package sk.usagesync.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import sk.usagesync.core.data.PauseMoment
 import sk.usagesync.core.data.PauseReason
 import sk.usagesync.core.data.PauseRule
@@ -97,8 +108,10 @@ internal fun timeBackLine(total: TimeBack, format: (Long) -> String = ::formatDu
 private fun times(n: Int) = if (n == 1) tr("once", "raz") else "$n " + plural(n, "time", "times", "raz", "razy", "ráz")
 
 /**
- * The pause shown when a chosen app is opened: its icon, one sentence, and two buttons of
- * which neither is hidden or delayed. Opening anyway is always one tap.
+ * The pause shown when a chosen app is opened: its icon, one sentence, and two buttons. With
+ * [waitSeconds] the buttons are not there at first: a ring counts the seconds down in their
+ * place, then both appear and [onWaited] is called. Without a wait they are there at once.
+ * [waitKey] changes when the card becomes about another app, which starts the wait again.
  */
 @Composable
 internal fun PauseCard(
@@ -109,8 +122,20 @@ internal fun PauseCard(
     onNotNow: () -> Unit,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    waitSeconds: Int = 0,
+    onWaited: () -> Unit = {},
+    waitKey: Any? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    var left by remember(waitKey, waitSeconds) { mutableIntStateOf(waitSeconds.coerceAtLeast(0)) }
+    val waited by rememberUpdatedState(onWaited)
+    LaunchedEffect(waitKey, waitSeconds) {
+        while (left > 0) {
+            delay(1_000)
+            left--
+        }
+        waited()
+    }
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerHigh) {
         Column(
             Modifier.padding(24.dp),
@@ -124,9 +149,26 @@ internal fun PauseCard(
                 style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
             )
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onNotNow, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(tr("Not now", "Teraz nie")) }
-                OutlinedButton(onClick = onOpen, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(tr("Open $label", "Otvoriť $label")) }
+            if (left > 0) {
+                val spoken = tr("The buttons appear in ", "Tlačidlá sa objavia o ") + left + " " +
+                    plural(left.toLong(), "second", "seconds", "sekundu", "sekundy", "sekúnd")
+                // As tall as the two buttons, so the card doesn't jump when they come.
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 120.dp).clearAndSetSemantics { contentDescription = spoken },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        progress = { left.toFloat() / waitSeconds },
+                        modifier = Modifier.size(72.dp),
+                        trackColor = colors.surfaceContainerHighest,
+                    )
+                    Text(left.toString(), style = MaterialTheme.typography.headlineMedium)
+                }
+            } else {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onNotNow, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(tr("Not now", "Teraz nie")) }
+                    OutlinedButton(onClick = onOpen, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(tr("Open $label", "Otvoriť $label")) }
+                }
             }
         }
     }

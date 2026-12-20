@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.FilterChip
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import sk.usagesync.core.data.PauseMode
+import sk.usagesync.core.data.PausePreferences
 import sk.usagesync.core.data.PauseRule
 import java.time.LocalDate
 
@@ -46,6 +48,9 @@ internal fun pauseDetail(rule: PauseRule): String = when (rule.mode) {
         "Karta, keď už dnes mala ${formatDuration(rule.limitMinutes * 60_000L)}.",
     )
 }
+
+/** "Off", "3 s": a choice of how long the card waits before its buttons. */
+internal fun waitLabel(seconds: Int): String = if (seconds == 0) tr("Off", "Vypnuté") else "$seconds s"
 
 /** A rule made elsewhere with other minutes still shows as chosen nowhere, and keeps working. */
 private fun PauseRule.sameChoice(other: PauseRule) =
@@ -131,6 +136,28 @@ internal fun PauseSection(source: UsageSource, today: LocalDate, refresh: Int, o
                         }
                     }
                 }
+            }
+            if (setup.apps.any { it.rule != null }) {
+                Text(
+                    tr("Wait before the buttons", "Čakanie pred tlačidlami"),
+                    Modifier.padding(horizontal = 4.dp).padding(top = 10.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    tr(
+                        "The card covers the whole screen and counts down first. Not now and Open appear after.",
+                        "Karta zakryje celú obrazovku a najprv odpočítava. Teraz nie a Otvoriť sa objavia potom.",
+                    ),
+                    Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ChoicePills(
+                    options = PausePreferences.WAIT_CHOICES.map { it to waitLabel(it) },
+                    selected = setup.waitSeconds,
+                    onSelect = { seconds -> change { source.savePauseWait(seconds) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }

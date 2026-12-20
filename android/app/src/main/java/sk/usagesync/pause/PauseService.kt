@@ -218,6 +218,7 @@ class PauseService : Service() {
                 headline = pauseHeadline(label, reason, rule, moment, ::formatDuration),
                 spoken = pauseHeadline(label, reason, rule, moment, ::spokenDuration),
                 forecastMs = pauseForecastMs(reason, moment.usual),
+                waitSeconds = PausePreferences(this).waitSeconds(),
             ),
         )
     }

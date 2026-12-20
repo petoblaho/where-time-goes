@@ -3,6 +3,7 @@ package sk.usagesync.ui
 import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistorySettings
+import sk.usagesync.core.data.PausePreferences
 import sk.usagesync.core.data.PauseRule
 import sk.usagesync.core.data.QuietStep
 import sk.usagesync.core.data.TimeBack
@@ -96,7 +97,12 @@ data class PauseApp(val pkg: String, val label: String, val rule: PauseRule?)
  * The pause settings: the apps opened most over the last week, then any other app with a
  * pause. [canShow] is false while "Appear on top" isn't granted, without which no card comes.
  */
-data class PauseSetup(val apps: List<PauseApp>, val canShow: Boolean)
+data class PauseSetup(
+    val apps: List<PauseApp>,
+    val canShow: Boolean,
+    /** Seconds the card waits before its buttons appear; 0 is no wait. */
+    val waitSeconds: Int = PausePreferences.DEFAULT_WAIT_SECONDS,
+)
 
 /** How many of the most opened apps the pause settings offer. */
 const val PAUSE_SUGGESTIONS = 5
@@ -151,6 +157,9 @@ interface UsageSource {
 
     /** Switches the pause on for an app, or changes when it comes. Throws if it can't be saved. */
     suspend fun savePause(rule: PauseRule) {}
+
+    /** Changes how long every card waits before its buttons appear. Throws if it can't be saved. */
+    suspend fun savePauseWait(seconds: Int) {}
 
     /** Switches the pause off for an app. Throws if it can't be saved. */
     suspend fun removePause(pkg: String) {}
