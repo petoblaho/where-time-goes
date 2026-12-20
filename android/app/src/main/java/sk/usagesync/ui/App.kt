@@ -1,17 +1,18 @@
 package sk.usagesync.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,21 +23,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.graphics.vector.ImageVector.Builder
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** The three top-level screens. App detail (#9) will need a back stack; these don't. */
-enum class Tab(val label: String, val iconPath: String) {
-    Today("Today", "M12,2A10,10 0 1,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 1,1 4,12A8,8 0 0,1 12,4M11,7V13L16,16L17,14.3L13,12V7Z"),
-    Trends("Trends", "M4,20H20V18H4ZM6,16H9V9H6ZM10.5,16H13.5V5H10.5ZM15,16H18V12H15Z"),
-    Settings("Settings", "M3,6H21V8H3ZM3,11H21V13H3ZM3,16H21V18H3Z"),
+/** The three top-level screens. */
+enum class Tab(val label: String, val icon: ImageVector) {
+    Today("Today", AppIcons.Today),
+    Trends("Trends", AppIcons.Trends),
+    Settings("Settings", AppIcons.Settings),
 }
 
 /**
@@ -100,39 +96,29 @@ fun MainShell(
     // Keeps each tab's saved state (selected day, filter, period, scroll) while the detail
     // or another tab is shown.
     val tabState = rememberSaveableStateHolder()
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = t == tab,
-                        onClick = { tab = t; openApp = null },
-                        icon = { Icon(t.icon(), contentDescription = null) },
-                        label = { Text(t.label) },
-                    )
+    val systemBottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+    val detail = openApp
+    Surface(Modifier.fillMaxSize()) {
+        Box {
+            val modifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .fillMaxSize()
+            val bottomSpace = systemBottom + if (detail == null) NAV_HEIGHT + NAV_MARGIN * 2 else NAV_MARGIN
+            CompositionLocalProvider(LocalBottomSpace provides bottomSpace) {
+                if (detail != null) {
+                    AppDetailScreen(detail, openEnd ?: today(), source, dataVersion, onBack = { openApp = null }, today, modifier)
+                } else tabState.SaveableStateProvider(tab.name) {
+                    when (tab) {
+                        Tab.Today -> TodayScreen(source, dataVersion, status, onCollect, today, onOpenApp = open, modifier)
+                        Tab.Trends -> TrendsScreen(source, dataVersion, today, onOpenApp = { open(it, today()) }, modifier)
+                        Tab.Settings -> SettingsScreen(source, dataVersion, today, openUsageAccessSettings, openBatterySettings, modifier)
+                    }
                 }
             }
-        },
-    ) { padding ->
-        val modifier = Modifier.padding(padding).fillMaxSize()
-        val detail = openApp
-        if (detail != null) {
-            AppDetailScreen(detail, openEnd ?: today(), source, dataVersion, onBack = { openApp = null }, today, modifier)
-        } else tabState.SaveableStateProvider(tab.name) {
-            when (tab) {
-                Tab.Today -> TodayScreen(source, dataVersion, status, onCollect, today, onOpenApp = open, modifier)
-                Tab.Trends -> TrendsScreen(source, dataVersion, today, onOpenApp = { open(it, today()) }, modifier)
-                Tab.Settings -> SettingsScreen(source, dataVersion, today, openUsageAccessSettings, openBatterySettings, modifier)
+            // Not on the detail screen, which has a back button instead.
+            if (detail == null) {
+                FloatingNav(tab, onSelect = { tab = it }, Modifier.align(Alignment.BottomCenter).padding(bottom = systemBottom + NAV_MARGIN))
             }
         }
     }
-}
-
-private val iconCache = HashMap<Tab, ImageVector>()
-
-/** Tiny vector icons, so the app doesn't need the large material-icons-extended library. */
-private fun Tab.icon(): ImageVector = iconCache.getOrPut(this) {
-    Builder(name, 24.dp, 24.dp, 24f, 24f)
-        .addPath(PathParser().parsePathString(iconPath).toNodes(), fill = SolidColor(Color.Black))
-        .build()
 }

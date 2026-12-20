@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.util.Locale
@@ -64,7 +63,7 @@ fun SettingsScreen(
     val (load, retry) = rememberLoad("settings", dataVersion + resumes + changes) { source.settings() }
 
     Column(modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(vertical = 12.dp))
+        Text("Settings", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(vertical = 12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Section("Stored history")
             when (load) {
@@ -115,14 +114,14 @@ fun SettingsScreen(
             Section("About")
             Value("Version", device.version)
             Value("Mode", "Local only, no internet permission")
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(LocalBottomSpace.current))
         }
     }
 }
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Text(title, style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable

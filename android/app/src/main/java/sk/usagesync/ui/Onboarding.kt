@@ -14,7 +14,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import sk.usagesync.ui.theme.UsageSyncTheme
@@ -33,7 +32,6 @@ fun OnboardingScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) 
             Text(
                 "See where your time goes",
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
             )
             Text(
                 "WhereTimeGoes keeps a long-term record of how much time you spend in each app. " +
