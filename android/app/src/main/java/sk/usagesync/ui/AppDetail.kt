@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import sk.usagesync.core.data.AppCategory
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -117,27 +119,36 @@ private fun AppHeader(history: AppHistory) {
     }
 }
 
+/** A category the user picked here; its own object, so a late failure undoes only itself. */
+private class Choice(val category: AppCategory?)
+
 /**
  * The app's category, and a menu to choose another or go back to what the app says. Shows the
- * choice at once; if it can't be saved, the old one comes back.
+ * choice at once, also over a reload that was read before it was saved; if saving fails, the
+ * choice is taken back unless a newer one replaced it.
  */
 @Composable
 private fun CategoryChip(history: AppHistory, onChoose: suspend (AppCategory?) -> Unit) {
-    var chosen by remember(history) { mutableStateOf(history.chosenCategory) }
+    var choice by remember(history.pkg) { mutableStateOf<Choice?>(null) }
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // Saves run one after another, so the last choice is also the one stored.
+    val saving = remember { Mutex() }
+    val current = choice
+    val chosen = if (current != null) current.category else history.chosenCategory
     val shown = chosen ?: history.automaticCategory
     fun choose(category: AppCategory?) {
         menu = false
-        val before = chosen
-        chosen = category
+        val mine = Choice(category)
+        val before = choice
+        choice = mine
         scope.launch {
             try {
-                onChoose(category)
+                saving.withLock { onChoose(category) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                chosen = before
+                if (choice === mine) choice = before
             }
         }
     }
