@@ -132,6 +132,10 @@ internal object Hints {
         "Screen time today so far, by hour.",
         "Čas na obrazovke dnes zatiaľ, po hodinách.",
     )
+    fun trendPastDay() = tr(
+        "Screen time on this day, by hour where hours are stored.",
+        "Čas na obrazovke v tento deň, po hodinách, ak sú uložené.",
+    )
     fun trendAverage() = tr(
         "Screen time per day in this period, on average. The sentence below compares it with the same number of days just before. Each bar is one day.",
         "Priemerný čas na obrazovke za deň v tomto období. Veta pod ním ho porovnáva s rovnakým počtom dní tesne pred ním. Každý stĺpec je jeden deň.",

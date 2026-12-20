@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -26,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,17 +79,24 @@ internal fun <T> LoadContent(load: Load<T>, retry: () -> Unit, content: @Composa
 
 private fun periods() = listOf(1 to tr("Day", "Deň"), 7 to tr("7 days", "7 dní"), 30 to tr("30 days", "30 dní"))
 
-/** The daily average over the last 7 or 30 days, or today by hour, and the apps that took the most time. */
+/**
+ * The daily average over the last 7 or 30 days, or one day by hour (today, or an earlier one
+ * picked with the arrows), and the apps that took the most time.
+ */
 @Composable
 fun TrendsScreen(
     source: UsageSource,
     dataVersion: Int,
     today: () -> LocalDate,
-    onOpenApp: (String) -> Unit,
+    /** Opens an app's detail on the given day: the one the list is about. */
+    onOpenApp: (String, LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var period by rememberSaveable { mutableStateOf(7) }
-    val end = today()
+    // Days before today in the Day view; counted from today, so it follows midnight.
+    var daysBack by rememberSaveable { mutableStateOf(0) }
+    val now = today()
+    val end = if (period == 1) now.minusDays(daysBack.toLong()) else now
     val (load, retry) = rememberLoad(end to period, dataVersion) { source.trend(end, period) }
 
     LazyColumn(
@@ -96,7 +106,8 @@ fun TrendsScreen(
         contentPadding = PaddingValues(top = 16.dp, bottom = LocalBottomSpace.current),
     ) {
         item(key = "title") { Text(tr("Trends", "Trendy"), style = MaterialTheme.typography.headlineLarge) }
-        item(key = "period") { ChoicePills(periods(), period, onSelect = { period = it }, modifier = Modifier.fillMaxWidth()) }
+        item(key = "period") { ChoicePills(periods(), period, onSelect = { period = it; daysBack = 0 }, modifier = Modifier.fillMaxWidth()) }
+        if (period == 1) item(key = "day") { DayStepper(end, now, onPrevious = { daysBack++ }, onNext = { daysBack = (daysBack - 1).coerceAtLeast(0) }) }
         when (load) {
             Load.Loading -> item(key = "loading") { LoadingBody() }
             is Load.Failed -> item(key = "failed") {
@@ -106,17 +117,23 @@ fun TrendsScreen(
             }
             is Load.Loaded -> {
                 val trend = load.value
-                item(key = "chart") { TrendCard(trend, end) }
+                item(key = "chart") { TrendCard(trend, now) }
                 if (trend.top.apps.isNotEmpty()) {
                     item(key = "apps") {
                         HintTitle(
-                            if (trend.days.size == 1) tr("Top apps today", "Top aplikácie dnes") else tr("Top apps, last ${trend.days.size} days", "Top aplikácie, posledných ${trend.days.size} dní"),
+                            if (trend.days.size == 1) {
+                                when (end) {
+                                    now -> tr("Top apps today", "Top aplikácie dnes")
+                                    now.minusDays(1) -> tr("Top apps yesterday", "Top aplikácie včera")
+                                    else -> tr("Top apps, ${dayTitle(end, now)}", "Top aplikácie, ${dayTitle(end, now)}")
+                                }
+                            } else tr("Top apps, last ${trend.days.size} days", "Top aplikácie, posledných ${trend.days.size} dní"),
                             Hints.trendTopApps(),
                             Modifier.padding(top = 4.dp),
                         )
                     }
                     items(trend.top.apps, key = { "app:" + it.pkg }) {
-                        AppRow(it, top = trend.top.apps.first().foregroundMs, onClick = { onOpenApp(it.pkg) })
+                        AppRow(it, top = trend.top.apps.first().foregroundMs, onClick = { onOpenApp(it.pkg, end) })
                     }
                 }
             }
@@ -128,6 +145,7 @@ fun TrendsScreen(
 private fun TrendCard(trend: Trend, today: LocalDate) {
     val colors = MaterialTheme.colorScheme
     val oneDay = trend.days.size == 1
+    val day = trend.days.last()
     // A total of one day, or the average of several.
     val main = if (oneDay) trend.totals.days.single().foregroundMs else trend.totals.averageMs?.toLong()
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
@@ -136,13 +154,17 @@ private fun TrendCard(trend: Trend, today: LocalDate) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             HintTitle(
-                if (oneDay) tr("Today so far", "Dnes zatiaľ") else tr("Daily average", "Denný priemer"),
-                if (oneDay) Hints.trendDay() else Hints.trendAverage(),
+                when {
+                    !oneDay -> tr("Daily average", "Denný priemer")
+                    day == today -> tr("Today so far", "Dnes zatiaľ")
+                    else -> tr("Screen time", "Čas na obrazovke")
+                },
+                if (!oneDay) Hints.trendAverage() else if (day == today) Hints.trendDay() else Hints.trendPastDay(),
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.onSurfaceVariant,
             )
             Text(
-                main?.let(::formatDuration) ?: tr("No data yet", "Zatiaľ bez údajov"),
+                main?.let(::formatDuration) ?: if (oneDay && day != today) tr("No data for this day", "Za tento deň nie sú údaje") else tr("No data yet", "Zatiaľ bez údajov"),
                 modifier = Modifier.semantics { if (main != null) contentDescription = spokenDuration(main) },
                 style = MaterialTheme.typography.displayMedium,
                 autoSize = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 52.sp),
@@ -150,7 +172,10 @@ private fun TrendCard(trend: Trend, today: LocalDate) {
             )
             // The comparison when there is one: it says more than the period's total.
             fun summary(format: (Long) -> String) =
-                if (oneDay) daySubtitle(today, today)
+                if (oneDay) {
+                    daySubtitle(day, today) +
+                        if (day != today && trend.totals.days.single().partial) tr(" · only part of the day was collected", " · zachytená len časť dňa") else ""
+                }
                 else trendTakeaway(trend.totals, trend.previousAverageMs, format)
                     ?: format(trend.top.totalMs) + tr(" in total, ${dayTitle(trend.days.first(), today)} to today", " spolu, ${dayTitle(trend.days.first(), today)} až dnes")
             Text(
@@ -215,4 +240,24 @@ internal fun lightAndHeavy(totals: DailyTotals, today: LocalDate, format: (Long)
     if (light.foregroundMs == heavy.foregroundMs) return null
     return tr("Lightest day: ", "Najľahší deň: ") + "${dayTitle(light.day, today)}, ${format(light.foregroundMs!!)}. " +
         tr("Heaviest: ", "Najťažší: ") + "${dayTitle(heavy.day, today)}, ${format(heavy.foregroundMs!!)}."
+}
+
+/**
+ * The Day view's day, with arrows to the day before and after; never past [today]. The arrows
+ * count days rather than set a date, so two quick taps move two days.
+ */
+@Composable
+private fun DayStepper(day: LocalDate, today: LocalDate, onPrevious: () -> Unit, onNext: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onPrevious) { Icon(AppIcons.Previous, contentDescription = tr("Previous day", "Predchádzajúci deň")) }
+        Text(
+            dayTitle(day, today),
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+        IconButton(onClick = onNext, enabled = day < today) {
+            Icon(AppIcons.Next, contentDescription = tr("Next day", "Nasledujúci deň"))
+        }
+    }
 }
