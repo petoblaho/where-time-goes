@@ -53,6 +53,7 @@ fun SettingsScreen(
     onOpenBatterySettings: () -> Unit,
     onOpenSourceCode: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenOverlaySettings: () -> Unit = {},
 ) {
     var resumes by remember { mutableStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -74,6 +75,9 @@ fun SettingsScreen(
 
         GroupTitle("Where your data lives")
         StorageModes()
+
+        GroupTitle("Pause before opening")
+        PauseSection(source, today(), refresh = dataVersion + resumes, onOpenOverlaySettings)
 
         GroupTitle("History")
         HistorySection(source, today, onChanged = { changes++ })

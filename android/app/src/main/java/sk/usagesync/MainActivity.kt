@@ -17,6 +17,8 @@ import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistoryPreferences
 import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.data.QuietPhonePreferences
+import sk.usagesync.core.data.PausePreferences
+import sk.usagesync.core.data.PauseRule
 import sk.usagesync.core.data.QuietStep
 import sk.usagesync.core.data.TimeBackPreferences
 import sk.usagesync.core.data.UsageCollector
@@ -32,7 +34,12 @@ import sk.usagesync.ui.InsightDay
 import sk.usagesync.ui.Insights
 import sk.usagesync.ui.toInsight
 import sk.usagesync.ui.SettingsInfo
+import sk.usagesync.ui.PAUSE_SUGGESTIONS
+import sk.usagesync.ui.PauseApp
+import sk.usagesync.ui.PauseSetup
 import sk.usagesync.ui.Trend
+import sk.usagesync.pause.PauseService
+import android.content.pm.PackageManager
 import sk.usagesync.ui.UsageSource
 import sk.usagesync.ui.appHistory
 import sk.usagesync.ui.usualByNow
@@ -60,10 +67,17 @@ class MainActivity : ComponentActivity() {
                         source = Source(),
                         openBatterySettings = ::openBatterySettings,
                         openSourceCode = ::openSourceCode,
+                        openOverlaySettings = ::openOverlaySettings,
                     )
                 }
             }
         }
+    }
+
+    /** Also here, so the pause comes back after Android stopped it or a permission was granted. */
+    override fun onResume() {
+        super.onResume()
+        PauseService.sync(this)
     }
 
     private val icons by lazy { LauncherIcons(applicationContext) }
@@ -74,6 +88,7 @@ class MainActivity : ComponentActivity() {
     private val categories by lazy { AppCategories(applicationContext) }
     private val quietPhone by lazy { QuietPhonePreferences(applicationContext) }
     private val timeBack by lazy { TimeBackPreferences(applicationContext) }
+    private val pauses by lazy { PausePreferences(applicationContext) }
 
     /** The screens' queries; opening the database touches the Keystore and disk, so all run on IO. */
     private inner class Source : UsageSource {
@@ -166,6 +181,37 @@ class MainActivity : ComponentActivity() {
         }
 
 
+        override suspend fun pauseSetup(end: LocalDate) = io {
+            val rules = pauses.rules()
+            val opened = tools.allApps(end.minusDays(6), end).get().apps
+                .filter { it.launches > 0 && it.pkg != packageName } // a card over this app itself makes no sense
+                .sortedWith(compareByDescending<RankedApp> { it.launches }.thenBy { it.pkg })
+            val labels = opened.associate { it.pkg to it.label }
+            // The suggestions keep their place when switched on; other apps with a pause follow.
+            val shown = (opened.take(PAUSE_SUGGESTIONS).map { it.pkg } + rules.keys.sorted()).distinct() - packageName
+            PauseSetup(
+                shown.map { PauseApp(it, labels[it] ?: installedLabel(it), rules[it]) },
+                canShow = Settings.canDrawOverlays(applicationContext),
+            )
+        }
+
+        override suspend fun savePause(rule: PauseRule) = io {
+            require(rule.pkg != packageName) { "No pause for this app itself" }
+            pauses.save(rule)
+            PauseService.sync(applicationContext)
+        }
+
+        override suspend fun removePause(pkg: String) = io {
+            pauses.remove(pkg)
+            PauseService.sync(applicationContext)
+        }
+
+        private fun installedLabel(pkg: String): String = try {
+            packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
+        } catch (_: PackageManager.NameNotFoundException) {
+            pkg
+        }
+
         override suspend fun quietDone() = io { quietPhone.done() }
 
         override suspend fun markQuiet(step: QuietStep, pkg: String?) = io { quietPhone.mark(step, pkg) }
@@ -216,6 +262,19 @@ class MainActivity : ComponentActivity() {
                 startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             } catch (_: ActivityNotFoundException) {
                 // Neither page exists (some managed profiles); nothing else to open.
+            }
+        }
+    }
+
+    /** "Appear on top" for this app, where the phone has that page, else the list of all apps. */
+    private fun openOverlaySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
+        } catch (_: ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+            } catch (_: ActivityNotFoundException) {
+                // No such page on this phone; nothing else to open.
             }
         }
     }

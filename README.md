@@ -42,7 +42,7 @@ Open the app, tap **Grant usage access** and turn it on. On Samsung, also add th
 
 ## Battery
 
-No foreground service, alarm or wakelock. WorkManager copies the usage log into the local database about every 6 hours, with flex so Android can batch it, and skips the run while the battery is low.
+No alarm or wakelock, and no service for collecting. WorkManager copies the usage log into the local database about every 6 hours, with flex so Android can batch it, and skips the run while the battery is low. The optional pause (a card before an app you chose opens, off by default) is the one thing that runs a foreground service: only while it is switched on for at least one app, it checks about once a second, while the screen is on, which app is in front.
 
 ## How time is measured
 

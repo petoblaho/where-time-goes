@@ -41,6 +41,8 @@ import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.data.HistorySettings
+import sk.usagesync.core.data.PauseMode
+import sk.usagesync.core.data.PauseRule
 import sk.usagesync.core.data.TimeBack
 import sk.usagesync.core.tools.DailyTotals
 import sk.usagesync.core.tools.DayTotal
@@ -100,6 +102,14 @@ class UsageSyncAppTest {
             own.replaceAll { if (it.id == id) it.copy(label = name) else it }
         }
         override suspend fun deleteCategory(id: String) { own.removeAll { it.id == id } }
+        val pauses = mutableMapOf<String, PauseRule>()
+        var canShowPause = true
+        override suspend fun pauseSetup(end: LocalDate) = PauseSetup(
+            sampleDay.apps.apps.map { PauseApp(it.pkg, it.label, pauses[it.pkg]) },
+            canShow = canShowPause,
+        )
+        override suspend fun savePause(rule: PauseRule) { pauses[rule.pkg] = rule }
+        override suspend fun removePause(pkg: String) { pauses.remove(pkg) }
         override fun device() = DeviceInfo("0.4-local", batteryUnrestricted = false)
     }
 
@@ -123,6 +133,7 @@ class UsageSyncAppTest {
         onOpen: () -> Unit = {},
         onBattery: () -> Unit = {},
         onCode: () -> Unit = {},
+        onOverlay: () -> Unit = {},
         collect: suspend () -> Int = { awaitCancellation() },
         loader: UsageSource = FakeLoader { _, _ -> sampleDay },
     ) {
@@ -136,6 +147,7 @@ class UsageSyncAppTest {
                     today = { now },
                     openBatterySettings = onBattery,
                     openSourceCode = onCode,
+                    openOverlaySettings = onOverlay,
                 )
             }
         }
@@ -670,6 +682,43 @@ class UsageSyncAppTest {
         compose.onNodeWithText("Planned for later", substring = true).assertHasNoClickAction()
         compose.onNodeWithText("Sync to cloud").assertDoesNotExist()
         compose.onNodeWithText("Phone + relay connector").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a pause is off until switched on, and when it comes is one tap`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        openTab("Settings")
+        compose.onNodeWithText("Every time").assertDoesNotExist()
+
+        clickSetting("Instagram")
+        compose.waitForIdle()
+        assertEquals(mapOf("com.instagram.android" to PauseRule("com.instagram.android")), loader.pauses.toMap())
+
+        clickSetting("After 30m a day")
+        compose.waitForIdle()
+        assertEquals(PauseRule("com.instagram.android", PauseMode.AFTER_LIMIT, 30), loader.pauses["com.instagram.android"])
+        compose.onNodeWithText("A card once it has had 30m today.").assertExists()
+
+        clickSetting("Instagram")
+        compose.waitForIdle()
+        assertEquals(emptyMap<String, PauseRule>(), loader.pauses.toMap())
+    }
+
+    @Test
+    fun `a pause that can't show its card asks for the permission`() {
+        var opened = 0
+        val loader = FakeLoader { _, _ -> sampleDay }
+        loader.canShowPause = false
+        setApp(access = true, loader = loader, onOverlay = { opened++ })
+        openTab("Settings")
+        compose.onNodeWithText("Allow \"Appear on top\"").assertDoesNotExist() // nothing is switched on yet
+
+        clickSetting("YouTube")
+        compose.waitForIdle()
+        clickSetting("Allow \"Appear on top\"")
+
+        assertEquals(1, opened)
     }
 
     @Test

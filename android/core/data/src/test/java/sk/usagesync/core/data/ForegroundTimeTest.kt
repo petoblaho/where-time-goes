@@ -32,6 +32,42 @@ class ForegroundTimeTest {
     private fun compute(vararg events: UsageEvent) = ForegroundTime.compute(events.asSequence(), start, end)
 
     @Test
+    fun `going on from the pause card is the same open, and the card is no use of its own`() {
+        val card = PAUSE_CARD_CLASS
+        val r = compute(
+            resumed("a", 1 * hour),
+            paused("a", 1 * hour + 1 * sec), // the card comes up over it
+            resumed("sk.usagesync", 1 * hour + 1 * sec, card),
+            *left("sk.usagesync", 1 * hour + 9 * sec, card), // "Open" after 8 seconds
+            resumed("a", 1 * hour + 9 * sec),
+            *left("a", 1 * hour + 10 * min),
+        )
+
+        assertEquals(EventTotal(1 * sec + 9 * min + 51 * sec, 1), r["a"])
+        assertNull(r["sk.usagesync"])
+    }
+
+    @Test
+    fun `not now on the pause card leaves one short open, and the next one counts again`() {
+        val card = PAUSE_CARD_CLASS
+        val r = compute(
+            resumed("a", 1 * hour),
+            paused("a", 1 * hour + 2 * sec),
+            resumed("sk.usagesync", 1 * hour + 2 * sec, card),
+            *left("sk.usagesync", 1 * hour + 6 * sec, card),
+            resumed("home", 1 * hour + 6 * sec),
+            stopped("a", 1 * hour + 6 * sec),
+            *left("home", 2 * hour),
+            resumed("a", 2 * hour),
+            *left("a", 2 * hour + 5 * min),
+        )
+
+        assertEquals(2, r["a"]!!.launches)
+        assertEquals(2 * sec + 5 * min, r["a"]!!.foregroundMs)
+        assertNull(r["sk.usagesync"])
+    }
+
+    @Test
     fun `a single session counts its time and one launch`() {
         val r = compute(resumed("a", 1 * hour), *left("a", 1 * hour + 10 * min))
 

@@ -1,0 +1,253 @@
+package sk.usagesync.pause
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.provider.Settings
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import sk.usagesync.MainActivity
+import sk.usagesync.R
+import sk.usagesync.core.data.PAUSE_CARD_CLASS
+import sk.usagesync.core.data.PauseMode
+import sk.usagesync.core.data.PauseMoment
+import sk.usagesync.core.data.PausePreferences
+import sk.usagesync.core.data.PauseReason
+import sk.usagesync.core.data.PauseRule
+import sk.usagesync.core.data.PauseUsual
+import sk.usagesync.core.data.UsageCollector
+import sk.usagesync.core.data.UsageStore
+import sk.usagesync.core.data.pauseUsual
+import sk.usagesync.core.data.reasonAt
+import sk.usagesync.ui.formatDuration
+import sk.usagesync.ui.pauseForecastMs
+import sk.usagesync.ui.pauseHeadline
+import sk.usagesync.ui.spokenDuration
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * Shows the pause card when an app the person chose comes to the front. Runs only while at
+ * least one app has a pause, "Appear on top" is granted and usage access is there; see [sync].
+ *
+ * Battery: it reads the new usage events about once a second while the screen is on, and
+ * sleeps while it is off. The heavier work (today's numbers for one app) happens only when a
+ * chosen app is opened. No wakelock: with the screen off the phone may sleep.
+ */
+class PauseService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var watching: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Always, and first: a service started as a foreground one must become one.
+        val foreground = try {
+            showNotification(PausePreferences(this).rules().size)
+            true
+        } catch (e: IllegalStateException) {
+            // Android restarted the service at a moment it may not come to the foreground.
+            Log.w(TAG, "Pause service not in the foreground; waiting for the next start", e)
+            false
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Pause service not allowed in the foreground", e)
+            false
+        }
+        if (!foreground || !wanted(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (watching == null) watching = scope.launch { watch() }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun showNotification(apps: Int) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Pause before opening", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
+        )
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val notification = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_pause)
+            .setContentTitle(if (apps == 1) "Pause is on for 1 app" else "Pause is on for $apps apps")
+            .setContentText("Switch it off in Settings, under Pause before opening.")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private suspend fun watch() {
+        val usage = getSystemService(UsageStatsManager::class.java)
+        val power = getSystemService(PowerManager::class.java)
+        val pauses = PausePreferences(this)
+        val home = packageManager
+            .resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName
+        val front = FrontApp(home)
+        val event = UsageEvents.Event()
+        var from = System.currentTimeMillis()
+        // The app in front that has a daily limit, and when to look at its time again.
+        var limit: Pair<String, Long>? = null
+        // The app in front whose card was already shown since it was opened.
+        var answered: String? = null
+        while (true) {
+            if (!power.isInteractive) {
+                delay(SCREEN_OFF_POLL_MS)
+                continue
+            }
+            try {
+                val rules = pauses.rules()
+                if (!wanted(this)) {
+                    stopSelf()
+                    return
+                }
+                val now = System.currentTimeMillis()
+                val frontBefore = front.pkg
+                var opened: String? = null
+                val events = usage.queryEvents(from, now)
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(event)
+                    // The next read starts after the last event seen, so none is read twice.
+                    from = maxOf(from, event.timeStamp + 1)
+                    if (event.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
+                    val pkg = event.packageName ?: continue
+                    // Our own card over an app: that app is still the one in front.
+                    if (event.className == PAUSE_CARD_CLASS) continue
+                    if (front.resumed(pkg, event.timeStamp)) opened = pkg
+                    // A return to another app than the one opened in this same second.
+                    else if (front.pkg != opened) opened = null
+                }
+                if (front.pkg != frontBefore) limit = null
+                if (opened != null) answered = null
+                val rule = front.pkg?.let(rules::get)
+                if (rule != null && opened == rule.pkg) {
+                    val moment = moment(rule.pkg, now)
+                    val reason = rule.reasonAt(moment)
+                    if (reason != null) {
+                        answered = rule.pkg
+                        show(rule, reason, moment)
+                    } else {
+                        limit = limitDueAt(rule, moment.usedTodayMs, now)?.let { rule.pkg to it }
+                    }
+                } else if (rule != null && front.pkg != frontBefore && answered != rule.pkg && rule.mode == PauseMode.AFTER_LIMIT) {
+                    // Back from a short trip elsewhere: no card for the return, but the limit still counts.
+                    limit = rule.pkg to now
+                }
+                val due = limit
+                if (rule != null && due != null && due.first == rule.pkg && now >= due.second) {
+                    // The time is read again: the screen may have been off since the app came to the front.
+                    val moment = moment(rule.pkg, now)
+                    val reason = rule.reasonAt(moment)
+                    if (reason != null) {
+                        limit = null
+                        answered = rule.pkg
+                        show(rule, reason, moment)
+                    } else {
+                        limit = limitDueAt(rule, moment.usedTodayMs, now)?.let { rule.pkg to it }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // One failed look (database busy, usage access taken away) must not end the watching.
+                Log.w(TAG, "Pause check failed", e)
+            }
+            delay(POLL_MS)
+        }
+    }
+
+    /** The app's numbers right now: today's from the usage log itself, the usual ones from the stored days. */
+    private suspend fun moment(pkg: String, now: Long): PauseMoment {
+        val time = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+        val today = time.toLocalDate()
+        val row = UsageCollector.collect(this, listOf(today))[today]?.apps?.find { it.pkg == pkg }
+        val usual = try {
+            UsageStore.get(applicationContext).pauseUsual(pkg, time.hour, today)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "No usual values for the pause", e)
+            PauseUsual(null, null, null)
+        }
+        // The open that brought us here counts, also when the log doesn't show it yet.
+        return PauseMoment(time.toLocalTime(), (row?.launches ?: 0).coerceAtLeast(1), row?.foregroundMs ?: 0L, usual)
+    }
+
+    private fun show(rule: PauseRule, reason: PauseReason, moment: PauseMoment) {
+        val label = try {
+            packageManager.getApplicationInfo(rule.pkg, 0).loadLabel(packageManager).toString()
+        } catch (_: PackageManager.NameNotFoundException) {
+            rule.pkg
+        }
+        startActivity(
+            PauseActivity.intent(
+                this,
+                pkg = rule.pkg,
+                label = label,
+                headline = pauseHeadline(label, reason, rule, moment, ::formatDuration),
+                spoken = pauseHeadline(label, reason, rule, moment, ::spokenDuration),
+                forecastMs = pauseForecastMs(reason, moment.usual),
+            ),
+        )
+    }
+
+    companion object {
+        private const val TAG = "UsageSync"
+        private const val CHANNEL = "pause"
+        private const val NOTIFICATION_ID = 1
+        private const val POLL_MS = 1_000L
+        private const val SCREEN_OFF_POLL_MS = 3_000L
+
+        /** Whether there is anything to watch for, and the card could be shown. */
+        fun wanted(context: Context): Boolean =
+            PausePreferences(context).rules().isNotEmpty() &&
+                Settings.canDrawOverlays(context) &&
+                UsageCollector.hasUsageAccess(context)
+
+        /**
+         * Starts or stops the service to match the person's choices and the permissions. Safe
+         * to call from anywhere: where Android doesn't let a service start from the
+         * background, the next time the app is opened starts it.
+         */
+        fun sync(context: Context) {
+            val app = context.applicationContext
+            val intent = Intent(app, PauseService::class.java)
+            try {
+                if (wanted(app)) app.startForegroundService(intent) else app.stopService(intent)
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "Pause service not started from the background", e)
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Pause service not allowed to start", e)
+            }
+        }
+    }
+}

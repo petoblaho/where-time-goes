@@ -50,6 +50,7 @@ fun UsageSyncApp(
     today: () -> LocalDate = { LocalDate.now() },
     openBatterySettings: () -> Unit = {},
     openSourceCode: () -> Unit = {},
+    openOverlaySettings: () -> Unit = {},
 ) {
     var access by remember { mutableStateOf(hasUsageAccess()) }
     var status by rememberSaveable { mutableStateOf<String?>(null) }
@@ -75,7 +76,7 @@ fun UsageSyncApp(
         onPauseOrDispose { }
     }
 
-    if (access) MainShell(source, dataVersion, status, collect, today, openUsageAccessSettings, openBatterySettings, openSourceCode) else OnboardingScreen(onOpenSettings = openUsageAccessSettings)
+    if (access) MainShell(source, dataVersion, status, collect, today, openUsageAccessSettings, openBatterySettings, openSourceCode, openOverlaySettings) else OnboardingScreen(onOpenSettings = openUsageAccessSettings)
 }
 
 @Composable
@@ -88,6 +89,7 @@ fun MainShell(
     openUsageAccessSettings: () -> Unit,
     openBatterySettings: () -> Unit,
     openSourceCode: () -> Unit,
+    openOverlaySettings: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Today) }
     // The app whose detail is open, on top of the current tab, and the last day it covers
@@ -115,7 +117,7 @@ fun MainShell(
                         Tab.Today -> TodayScreen(source, dataVersion, status, onCollect, today, onOpenApp = open, modifier)
                         Tab.Trends -> TrendsScreen(source, dataVersion, today, onOpenApp = { open(it, today()) }, modifier)
                         Tab.Insights -> InsightsScreen(source, dataVersion, today, onOpenApp = { open(it, today()) }, modifier)
-                        Tab.Settings -> SettingsScreen(source, dataVersion, today, openUsageAccessSettings, openBatterySettings, openSourceCode, modifier)
+                        Tab.Settings -> SettingsScreen(source, dataVersion, today, openUsageAccessSettings, openBatterySettings, openSourceCode, modifier, openOverlaySettings)
                     }
                 }
             }
