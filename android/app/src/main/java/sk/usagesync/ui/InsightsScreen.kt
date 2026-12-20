@@ -108,7 +108,7 @@ fun InsightsScreen(
                             Text("Opened most often", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
                         }
                         items(insights.mostOpened, key = { "app:" + it.pkg }) { app ->
-                            OpenedRow(app, days = insights.days.size, onClick = { onOpenApp(app.pkg) })
+                            OpenedRow(app, days = insights.daysWithData, onClick = { onOpenApp(app.pkg) })
                         }
                     }
                     val ideas = experiments(insights)
@@ -193,7 +193,7 @@ private fun QuickChecksCard(insights: Insights) {
 private fun DayEdgesRow(insights: Insights) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SmallTile("Usually first", insights.usualFirstUse, "first app of the day", Modifier.weight(1f))
-        SmallTile("Usually last", insights.usualLastUse, "last app before midnight", Modifier.weight(1f))
+        SmallTile("Usually last", insights.usualLastUse, "last app of the day", Modifier.weight(1f))
     }
 }
 
@@ -231,7 +231,7 @@ private fun LateNightCard(insights: Insights, today: LocalDate) {
                 )
             }
             Text(
-                if (ms == 0L) "No use before 5:00 or after 23:00." else "Time in apps before 5:00 and after 23:00.",
+                if (insights.noLateNight) "No use before 5:00 or after 23:00." else "Time in apps before 5:00 and after 23:00.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
@@ -300,7 +300,7 @@ private fun OpenedRow(app: RankedApp, days: Int, onClick: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(app.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "about ${(app.launches.toDouble() / days).roundHalfUp()} a day · ${formatDuration(app.foregroundMs)} in total",
+                "${perDay(app.launches, days)} · ${formatDuration(app.foregroundMs)} in total",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

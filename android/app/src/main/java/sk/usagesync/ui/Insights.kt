@@ -33,10 +33,17 @@ data class Insights(val days: List<InsightDay>, val mostOpened: List<RankedApp>)
 
     private val whole get() = days.filter { !it.partial }.mapNotNull { it.insight }
 
-    val hasAny: Boolean get() = days.any { it.insight != null }
-
     /** The last day, when it is still being collected (today) and has habits. */
     val today: DayInsight? get() = days.lastOrNull()?.takeIf { it.partial }?.insight
+
+    /** Whether there is anything to show: a whole day, or today. Cut-short days alone aren't. */
+    val hasAny: Boolean get() = whole.isNotEmpty() || today != null
+
+    /** Days with habits, today's included; at least 1, to divide by. */
+    val daysWithData: Int get() = days.count { it.insight != null }.coerceAtLeast(1)
+
+    /** No late-night use on any day with a late-night time, today's included. */
+    val noLateNight: Boolean get() = days.all { (it.insight?.lateNightMs ?: 0L) == 0L }
 
     val pickupsAverage: Double? get() = whole.averageOrNull { it.pickups.toDouble() }
     val quickChecksAverage: Double? get() = whole.averageOrNull { it.quickChecks.toDouble() }
@@ -116,5 +123,21 @@ internal fun experiments(insights: Insights): List<String> = buildList {
     }
 }.take(3)
 
-internal fun DayHabits.toInsight(time: (Long) -> LocalTime) =
-    DayInsight(pickups, quickChecks, longestSessionMs, firstUseAt?.let(time), lastUseAt?.let(time), lateNightMs)
+/**
+ * [time] turns epoch ms into local time. A last use at the next midnight (an app still open
+ * then) becomes the end of the day, not 0:00, which would sort as the earliest time.
+ */
+internal fun DayHabits.toInsight(time: (Long) -> LocalTime) = DayInsight(
+    pickups,
+    quickChecks,
+    longestSessionMs,
+    firstUseAt?.let(time),
+    lastUseAt?.let(time)?.let { if (it == LocalTime.MIDNIGHT) LocalTime.MAX else it },
+    lateNightMs,
+)
+
+/** "about 12 a day", or "less than 1 a day" where rounding would say 0. */
+internal fun perDay(count: Int, days: Int): String {
+    val rate = count.toDouble() / days.coerceAtLeast(1)
+    return if (rate < 0.5) "less than 1 a day" else "about ${rate.roundHalfUp()} a day"
+}

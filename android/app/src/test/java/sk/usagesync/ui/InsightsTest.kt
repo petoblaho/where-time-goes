@@ -109,4 +109,26 @@ class InsightsTest {
         assertNull(w.usualFirstUse)
         assertEquals(10.0, w.pickupsAverage!!, 0.0)
     }
+
+    @Test
+    fun `an app open at midnight makes the last use the end of the day`() {
+        val zone = ZoneOffset.UTC
+        val midnight = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+        assertEquals(LocalTime.MAX, DayHabits(1, 0, min, null, midnight, 0).toInsight(zone).lastUse)
+    }
+
+    @Test
+    fun `days Android cut short alone are nothing to show`() {
+        val w = Insights(listOf(InsightDay(today.minusDays(3), insight(20), partial = true), InsightDay(today, null, partial = true)), emptyList())
+
+        assertTrue(!w.hasAny)
+    }
+
+    @Test
+    fun `opens per day round to something readable`() {
+        assertEquals("less than 1 a day", perDay(3, 7))
+        assertEquals("about 70 a day", perDay(140, 2))
+        assertEquals("about 1 a day", perDay(1, 0))
+    }
 }
