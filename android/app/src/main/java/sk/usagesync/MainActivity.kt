@@ -133,7 +133,6 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        override suspend fun chooseCategory(pkg: String, category: AppCategory?) = io { categories.choose(pkg, category) }
 
         override suspend fun settings() = io {
             val stats = UsageStore.get(applicationContext).stats()
