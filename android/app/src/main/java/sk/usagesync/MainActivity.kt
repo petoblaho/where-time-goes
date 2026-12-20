@@ -184,11 +184,11 @@ class MainActivity : ComponentActivity() {
         override suspend fun pauseSetup(end: LocalDate) = io {
             val rules = pauses.rules()
             val opened = tools.allApps(end.minusDays(6), end).get().apps
-                .filter { it.launches > 0 }
+                .filter { it.launches > 0 && it.pkg != packageName } // a card over this app itself makes no sense
                 .sortedWith(compareByDescending<RankedApp> { it.launches }.thenBy { it.pkg })
             val labels = opened.associate { it.pkg to it.label }
             // The suggestions keep their place when switched on; other apps with a pause follow.
-            val shown = (opened.take(PAUSE_SUGGESTIONS).map { it.pkg } + rules.keys.sorted()).distinct()
+            val shown = (opened.take(PAUSE_SUGGESTIONS).map { it.pkg } + rules.keys.sorted()).distinct() - packageName
             PauseSetup(
                 shown.map { PauseApp(it, labels[it] ?: installedLabel(it), rules[it]) },
                 canShow = Settings.canDrawOverlays(applicationContext),
@@ -196,6 +196,7 @@ class MainActivity : ComponentActivity() {
         }
 
         override suspend fun savePause(rule: PauseRule) = io {
+            require(rule.pkg != packageName) { "No pause for this app itself" }
             pauses.save(rule)
             PauseService.sync(applicationContext)
         }

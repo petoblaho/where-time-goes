@@ -65,6 +65,12 @@ private fun pastUsual(opensToday: Int, usual: Double?): Boolean {
     return over >= 1 && (over - 1) % PAST_USUAL_STEP == 0
 }
 
+/**
+ * The class of the screen that shows the pause card (in `:app`). The collector leaves its
+ * events out, so a card doesn't count as use of this app or as a second open of the app under it.
+ */
+const val PAUSE_CARD_CLASS = "sk.usagesync.pause.PauseActivity"
+
 /** Past the usual number of opens, every this many opens get a pause. */
 const val PAST_USUAL_STEP = 5
 

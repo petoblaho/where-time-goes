@@ -33,7 +33,8 @@ import sk.usagesync.ui.theme.UsageSyncTheme
 /**
  * The pause card, over the app that was just opened. A see-through screen of our own rather
  * than a drawn-over window: it gets a normal back button and screen reader support. "Open"
- * and back close it and the app is there; "Not now" goes to the home screen.
+ * and back close it and the app is there; "Not now" goes to the home screen. The collector
+ * knows this class by name (`PAUSE_CARD_CLASS`) and leaves it out of the usage.
  */
 class PauseActivity : ComponentActivity() {
 

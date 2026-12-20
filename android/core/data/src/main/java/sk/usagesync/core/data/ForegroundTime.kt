@@ -112,6 +112,8 @@ internal object ForegroundTime {
         val launches = HashMap<String, Int>()
         var lastClosedPkg: String? = null
         var lastClosedAt = 0L
+        // The app the pause card came up over, while nothing else was in front since.
+        var cardOver: String? = null
 
         fun add(to: HashMap<String, Long>, pkg: String, from: Long, until: Long) {
             val clippedFrom = maxOf(from, start)
@@ -145,6 +147,12 @@ internal object ForegroundTime {
         for (e in events) {
             val pkg = e.pkg
             val ts = e.timestamp
+            // The pause card is this app's own screen over the app just opened. It is no use of
+            // its own, and going on into the app from it ("Open") is still the same open.
+            if (e.className == PAUSE_CARD_CLASS) {
+                if (e.kind == UsageEvent.Kind.RESUMED) cardOver = lastClosedPkg
+                continue
+            }
             when (e.kind) {
                 UsageEvent.Kind.RESUMED -> {
                     // A new instance would be paused before another app comes to the front. If it
@@ -158,15 +166,20 @@ internal object ForegroundTime {
                     val set = resumed.getOrPut(pkg) { mutableSetOf() }
                     if (set.isEmpty()) {
                         val continues = pkg == lastClosedPkg && ts - lastClosedAt <= CONTINUATION_MS
+                        val afterCard = pkg == lastClosedPkg && pkg == cardOver
                         if (continues) {
                             since[pkg] = lastClosedAt
                             tails.remove(pkg) // the gap counts as foreground time instead
+                        } else if (afterCard) {
+                            tails.remove(pkg) // behind the card: neither use nor picture-in-picture
+                            since[pkg] = ts
                         } else {
                             endTail(pkg, ts)
                             since[pkg] = ts
                             if (ts >= start && ts < end) launches[pkg] = (launches[pkg] ?: 0) + 1
                         }
                     }
+                    cardOver = null
                     set += e.className
                     if (paused[pkg]?.remove(e.className) == true) replacedAt[pkg to e.className] = ts
                     if (pkg != lastClosedPkg) lastClosedPkg = null

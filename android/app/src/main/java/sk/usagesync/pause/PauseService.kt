@@ -26,6 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import sk.usagesync.MainActivity
 import sk.usagesync.R
+import sk.usagesync.core.data.PAUSE_CARD_CLASS
+import sk.usagesync.core.data.PauseMode
 import sk.usagesync.core.data.PauseMoment
 import sk.usagesync.core.data.PausePreferences
 import sk.usagesync.core.data.PauseReason
@@ -59,8 +61,18 @@ class PauseService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Always, and first: a service started as a foreground one must become one.
-        showNotification(PausePreferences(this).rules().size)
-        if (!wanted(this)) {
+        val foreground = try {
+            showNotification(PausePreferences(this).rules().size)
+            true
+        } catch (e: IllegalStateException) {
+            // Android restarted the service at a moment it may not come to the foreground.
+            Log.w(TAG, "Pause service not in the foreground; waiting for the next start", e)
+            false
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Pause service not allowed in the foreground", e)
+            false
+        }
+        if (!foreground || !wanted(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -97,11 +109,16 @@ class PauseService : Service() {
         val usage = getSystemService(UsageStatsManager::class.java)
         val power = getSystemService(PowerManager::class.java)
         val pauses = PausePreferences(this)
-        val front = FrontApp(packageName)
+        val home = packageManager
+            .resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName
+        val front = FrontApp(home)
         val event = UsageEvents.Event()
         var from = System.currentTimeMillis()
-        // The app in front that has a daily limit left, and when it runs out.
+        // The app in front that has a daily limit, and when to look at its time again.
         var limit: Pair<String, Long>? = null
+        // The app in front whose card was already shown since it was opened.
+        var answered: String? = null
         while (true) {
             if (!power.isInteractive) {
                 delay(SCREEN_OFF_POLL_MS)
@@ -114,6 +131,7 @@ class PauseService : Service() {
                     return
                 }
                 val now = System.currentTimeMillis()
+                val frontBefore = front.pkg
                 var opened: String? = null
                 val events = usage.queryEvents(from, now)
                 while (events.hasNextEvent()) {
@@ -122,24 +140,37 @@ class PauseService : Service() {
                     from = maxOf(from, event.timeStamp + 1)
                     if (event.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
                     val pkg = event.packageName ?: continue
-                    if (front.resumed(pkg)) {
-                        opened = pkg
-                        limit = null
-                    }
+                    // Our own card over an app: that app is still the one in front.
+                    if (event.className == PAUSE_CARD_CLASS) continue
+                    opened = if (front.resumed(pkg, event.timeStamp)) pkg else null
                 }
-                val rule = opened?.let(rules::get)
-                if (rule != null) {
+                if (front.pkg != frontBefore) limit = null
+                if (opened != null) answered = null
+                val rule = front.pkg?.let(rules::get)
+                if (rule != null && opened == rule.pkg) {
                     val moment = moment(rule.pkg, now)
                     val reason = rule.reasonAt(moment)
-                    if (reason != null) show(rule, reason, moment)
-                    else limitDueAt(rule, moment.usedTodayMs, now)?.let { limit = rule.pkg to it }
+                    if (reason != null) {
+                        answered = rule.pkg
+                        show(rule, reason, moment)
+                    } else {
+                        limit = limitDueAt(rule, moment.usedTodayMs, now)?.let { rule.pkg to it }
+                    }
+                } else if (rule != null && front.pkg != frontBefore && answered != rule.pkg && rule.mode == PauseMode.AFTER_LIMIT) {
+                    // Back from a short trip elsewhere: no card for the return, but the limit still counts.
+                    limit = rule.pkg to now
                 }
                 val due = limit
-                if (due != null && front.pkg == due.first && now >= due.second) {
-                    limit = null
-                    rules[due.first]?.let { overLimit ->
-                        val moment = moment(overLimit.pkg, now)
-                        overLimit.reasonAt(moment)?.let { show(overLimit, it, moment) }
+                if (rule != null && due != null && due.first == rule.pkg && now >= due.second) {
+                    // The time is read again: the screen may have been off since the app came to the front.
+                    val moment = moment(rule.pkg, now)
+                    val reason = rule.reasonAt(moment)
+                    if (reason != null) {
+                        limit = null
+                        answered = rule.pkg
+                        show(rule, reason, moment)
+                    } else {
+                        limit = limitDueAt(rule, moment.usedTodayMs, now)?.let { rule.pkg to it }
                     }
                 }
             } catch (e: CancellationException) {
