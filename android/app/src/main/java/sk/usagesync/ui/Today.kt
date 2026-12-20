@@ -300,31 +300,22 @@ private fun LazyListScope.dayContent(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ListHeader(byCategory: Boolean, onByCategory: (Boolean) -> Unit) {
-    var hint by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            HintLabel(
-                if (byCategory) tr("Categories", "Kategórie") else tr("Top apps", "Top aplikácie"),
-                hint,
-                onToggle = { hint = !hint },
-                Modifier.padding(end = 12.dp),
-            )
-            ChoicePills(
-                options = listOf(false to tr("Apps", "Aplikácie"), true to tr("Categories", "Kategórie")),
-                selected = byCategory,
-                onSelect = onByCategory,
-                fill = false,
-            )
-        }
-        HintText(
-            hint,
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        HintTitle(
+            if (byCategory) tr("Categories", "Kategórie") else tr("Top apps", "Top aplikácie"),
             if (byCategory) Hints.categories() else Hints.topApps(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Modifier.padding(end = 12.dp),
+        )
+        ChoicePills(
+            options = listOf(false to tr("Apps", "Aplikácie"), true to tr("Categories", "Kategórie")),
+            selected = byCategory,
+            onSelect = onByCategory,
+            fill = false,
         )
     }
 }

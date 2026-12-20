@@ -99,12 +99,7 @@ fun InsightsScreen(
         item(key = "title") {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(tr("Insights", "Prehľad"), style = MaterialTheme.typography.headlineLarge)
-                HintTitle(
-                    tr("Your last 7 days", "Tvojich posledných 7 dní"),
-                    Hints.insights(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(tr("Your last 7 days", "Tvojich posledných 7 dní"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         when (load) {
@@ -154,15 +149,24 @@ fun InsightsScreen(
     }
 }
 
-/** A card of the screen. With [merged], a screen reader says its texts as one. */
+/**
+ * A card of the screen. With [merged], a screen reader says its texts as one. [info] puts a small
+ * info icon in the top corner that explains the number in a popup.
+ */
 @Composable
-internal fun Tile(modifier: Modifier = Modifier, merged: Boolean = true, content: @Composable () -> Unit) {
+internal fun Tile(modifier: Modifier = Modifier, merged: Boolean = true, info: Hint? = null, content: @Composable () -> Unit) {
     Surface(
         modifier.then(if (merged) Modifier.semantics(mergeDescendants = true) {} else Modifier),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        content = content,
-    )
+    ) {
+        Box {
+            content()
+            if (info != null) {
+                InfoButton(info, Modifier.align(Alignment.TopEnd).padding(4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 /** The picture a number is found by: a line icon on a rounded square of its own colour. */
@@ -222,10 +226,11 @@ private fun PickupsTile(insights: Insights, today: LocalDate) {
     val average = insights.pickupsAverage
     val todayPickups = insights.today?.pickups
     val main = average?.roundToLong() ?: todayPickups?.toLong()
-    Tile(Modifier.fillMaxWidth(), merged = false) {
+    Tile(Modifier.fillMaxWidth(), merged = false, info = Hints.pickups()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
-                Modifier.semantics(mergeDescendants = true) {},
+                // Leaves the corner to the info icon.
+                Modifier.padding(end = 28.dp).semantics(mergeDescendants = true) {},
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -257,7 +262,7 @@ private fun QuickChecksTile(insights: Insights, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val average = insights.quickChecksAverage ?: insights.today?.quickChecks?.toDouble()
     val ofTen = insights.quickCheckShare?.let { (it * 10).roundHalfUp().toInt().coerceIn(0, 10) }
-    Tile(modifier) {
+    Tile(modifier, info = Hints.quickChecks()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Badge(AppIcons.Bolt, Tint(colors.tertiary, colors.onTertiary))
             BigNumber(average?.roundToLong()?.toString() ?: "–")
@@ -287,7 +292,7 @@ private fun QuickChecksTile(insights: Insights, modifier: Modifier) {
 @Composable
 private fun LongestTile(longest: InsightDay, today: LocalDate, modifier: Modifier) {
     val ms = longest.insight!!.longestSessionMs
-    Tile(modifier) {
+    Tile(modifier, info = Hints.longest()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Badge(AppIcons.Hourglass, Green)
             BigNumber(formatDuration(ms), spoken = spokenDuration(ms))
@@ -313,7 +318,7 @@ internal fun lateShare(first: LocalTime, last: LocalTime): Float {
 private fun PhoneDayTile(first: LocalTime?, last: LocalTime?) {
     val colors = MaterialTheme.colorScheme
     val late = if (first != null && last != null) lateShare(first, last) else 0f
-    Tile(Modifier.fillMaxWidth()) {
+    Tile(Modifier.fillMaxWidth(), info = Hints.phoneDay()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(tr("Your phone's day", "Tvoj deň s telefónom"), style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -343,8 +348,9 @@ private fun LateNightTile(insights: Insights, today: LocalDate) {
     val average = insights.lateNightAverageMs
     val ms = average?.roundToLong() ?: insights.today?.lateNightMs
     val night = nightColor()
-    Tile(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Tile(Modifier.fillMaxWidth(), info = Hints.lateNight()) {
+        // The end leaves the corner to the info icon.
+        Row(Modifier.padding(start = 18.dp, top = 18.dp, bottom = 18.dp, end = 44.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Badge(AppIcons.MoonStar, Purple)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 NumberAndLabel(ms?.let(::formatDuration) ?: "–", tr("late night", "neskorá noc"), spoken = ms?.let(::spokenDuration))
@@ -390,7 +396,7 @@ internal fun opensADay(launches: Int, days: Int): String {
 @Composable
 private fun OpenedTile(insights: Insights, onOpenApp: (String) -> Unit) {
     val apps = insights.mostOpened.take(OPENED_APPS)
-    Tile(Modifier.fillMaxWidth(), merged = false) {
+    Tile(Modifier.fillMaxWidth(), merged = false, info = Hints.opened()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(tr("Opened most, per day", "Najčastejšie otvárané, za deň"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

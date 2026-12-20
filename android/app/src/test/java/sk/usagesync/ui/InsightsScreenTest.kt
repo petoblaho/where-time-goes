@@ -103,6 +103,14 @@ class InsightsScreenTest {
     }
 
     @Test
+    fun `each tile explains its number in a popup`() {
+        show(Insights(days = (6 downTo 0).map { day(it.toLong(), pickups = 60, quick = 40) }))
+
+        compose.onNodeWithContentDescription("About Pickups").performClick()
+        compose.onNodeWithText("How many times a day you unlock the phone", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun `one-time changes come from the week, open the system page and can be marked done`() {
         val insights = Insights(
             days = (6 downTo 1).map { day(it.toLong(), pickups = 60, quick = 40) },
