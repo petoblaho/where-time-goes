@@ -645,6 +645,34 @@ class UsageSyncAppTest {
     }
 
     @Test
+    fun `trends day view steps back to earlier days and not past today`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        openTab("Trends")
+        compose.onNodeWithText("Day").performClick()
+        compose.waitForIdle()
+        assertEquals(today to 1, loader.trendCalls.last())
+        compose.onNodeWithContentDescription("Next day").assertIsNotEnabled()
+
+        compose.onNodeWithContentDescription("Previous day").performClick()
+        compose.onNodeWithContentDescription("Previous day").performClick()
+        compose.waitForIdle()
+        assertEquals(today.minusDays(2) to 1, loader.trendCalls.last())
+        compose.onNodeWithText("Screen time").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Next day").performClick()
+        compose.waitForIdle()
+        assertEquals(today.minusDays(1) to 1, loader.trendCalls.last())
+        compose.onNodeWithText("Yesterday").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Top apps yesterday"))
+
+        // 7 and 30 days always end today.
+        compose.onNodeWithText("7 days").performClick()
+        compose.waitForIdle()
+        assertEquals(today to 7, loader.trendCalls.last())
+    }
+
+    @Test
     fun `trends keep the chosen period across a detail`() {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
