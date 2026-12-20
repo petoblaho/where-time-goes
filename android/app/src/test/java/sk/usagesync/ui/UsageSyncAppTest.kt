@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -14,6 +15,9 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import kotlinx.coroutines.awaitCancellation
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -42,7 +46,7 @@ class UsageSyncAppTest {
     private val min = 60_000L
 
     /** Records every day load; answers with [answer] (an exception is thrown). */
-    private inner class FakeLoader(var answer: (LocalDate, Boolean) -> DayUsage) : UsageSource {
+    private inner class FakeLoader(var answer: suspend (LocalDate, Boolean) -> DayUsage) : UsageSource {
         val calls = mutableListOf<Pair<LocalDate, Boolean>>()
         val trendCalls = mutableListOf<Pair<LocalDate, Int>>()
         val appCalls = mutableListOf<String>()
@@ -136,11 +140,28 @@ class UsageSyncAppTest {
     fun `today shows the total and each app`() {
         setApp(access = true)
 
-        compose.onNodeWithText("1 h 40 min").assertIsDisplayed()
+        compose.onNodeWithText("1h 40m").assertIsDisplayed()
         compose.onNodeWithText("12 launches", substring = true).assertIsDisplayed()
         compose.onNodeWithText("YouTube").assertIsDisplayed()
-        compose.onNodeWithText("1 h 15 min").assertIsDisplayed()
+        compose.onNodeWithText("1h 15m").assertIsDisplayed()
         compose.onNodeWithText("8 launches · 25 %").assertIsDisplayed()
+    }
+
+    @Test
+    fun `today is compared with yesterday and split by hour`() {
+        setApp(access = true, loader = FakeLoader { _, _ -> sampleDay.copy(previousMs = 138 * min, hours = mapOf(9 to 60 * min, 20 to 40 * min)) })
+
+        compose.onNodeWithText("38m less than all of yesterday").assertIsDisplayed()
+        compose.onNodeWithText("By hour").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Most between 9:00 and 10:00", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `without a day before or stored hours their parts are left out`() {
+        setApp(access = true)
+
+        compose.onNodeWithText("yesterday", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("By hour").assertDoesNotExist()
     }
 
     @Test
@@ -155,7 +176,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = FakeLoader { _, _ -> emptyDay.copy(hasData = false) })
 
         compose.onNodeWithText("No data stored for this day.").assertIsDisplayed()
-        compose.onNodeWithText("0 min").assertDoesNotExist()
+        compose.onNodeWithText("0m").assertDoesNotExist()
     }
 
     @Test
@@ -181,7 +202,7 @@ class UsageSyncAppTest {
         compose.waitForIdle()
 
         now = today.plusDays(1)
-        compose.onNodeWithText("Collect now").performClick() // any recomposition picks up the date
+        compose.onNodeWithContentDescription("Collect now").performClick() // any recomposition picks up the date
         compose.waitForIdle()
 
         assertEquals(today.plusDays(1), loader.calls.last().first)
@@ -194,7 +215,7 @@ class UsageSyncAppTest {
         setApp(access = true, collect = { ++runs })
         compose.onNodeWithText("YouTube").assertIsDisplayed()
 
-        compose.onNodeWithText("Collect now").performClick()
+        compose.onNodeWithContentDescription("Collect now").performClick()
 
         compose.onNodeWithText("YouTube").assertIsDisplayed()
     }
@@ -246,7 +267,7 @@ class UsageSyncAppTest {
         compose.waitForIdle()
         val loadsAfterStart = loader.calls.size
 
-        compose.onNodeWithText("Collect now").performClick()
+        compose.onNodeWithContentDescription("Collect now").performClick()
         compose.waitForIdle()
 
         assertEquals(2, runs) // once on resume, once on the button
@@ -291,6 +312,40 @@ class UsageSyncAppTest {
     }
 
     @Test
+    fun `back from a detail returns to the same place in the list`() {
+        val many = (1..30).map { RankedApp(it, "app$it", "App number $it", (31 - it) * min, 1, 0.03) }
+        setApp(access = true, loader = FakeLoader { _, _ -> delay(50); DayUsage(TopApps(465 * min, 30, many), updatedAt = 1L) })
+        fun awaitDay() = compose.waitUntil { compose.onAllNodesWithText("updated", substring = true).fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithText("App number", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        awaitDay()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("App number 20"))
+
+        compose.onNodeWithText("App number 20").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        awaitDay()
+
+        compose.onNodeWithText("App number 20").assertIsDisplayed()
+    }
+
+    @Test
+    fun `part of a past day isn't compared with a whole day`() {
+        setApp(access = true, loader = FakeLoader { _, _ -> sampleDay.copy(previousMs = 138 * min, partial = true) })
+        compose.onNodeWithText("38m less than all of yesterday").assertIsDisplayed() // today is always partial
+
+        compose.onNodeWithContentDescription("Previous day").performClick()
+
+        compose.onNodeWithText("Only part of this day was collected.").assertIsDisplayed()
+        compose.onNodeWithText("less than", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 1.5f)
+    fun `with a large font on a narrow screen collecting keeps its button`() {
+        setApp(access = true)
+
+        compose.onNodeWithContentDescription("Collect now").assertWidthIsAtLeast(40.dp)
+    }
+
+    @Test
     fun `a detail has a back button instead of the navigation`() {
         setApp(access = true)
 
@@ -317,7 +372,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
         openTab("Trends")
 
-        compose.onNodeWithText("1 h 40 min a day").assertIsDisplayed()
+        compose.onNodeWithText("1h 40m a day").assertIsDisplayed()
         compose.onNodeWithText("30 days").performClick()
         compose.waitForIdle()
 
@@ -330,7 +385,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
 
         compose.onNodeWithText("YouTube").performClick()
-        compose.onNodeWithText(": 1 h, 7 launches", substring = true).assertIsDisplayed()
+        compose.onNodeWithText(": 1h, 7 launches", substring = true).assertIsDisplayed()
         assertEquals("com.google.android.youtube", loader.appCalls.last())
 
         compose.onNodeWithContentDescription("Back").performClick()

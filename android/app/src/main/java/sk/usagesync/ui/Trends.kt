@@ -30,6 +30,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import sk.usagesync.core.data.DatabaseKeyException
@@ -109,10 +111,15 @@ fun TrendsScreen(
                     Text(
                         if (avg == null) "No data yet" else "${formatDuration(avg.toLong())} a day",
                         style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.padding(top = 12.dp),
+                        modifier = Modifier.padding(top = 12.dp).semantics {
+                            if (avg != null) contentDescription = "${spokenDuration(avg.toLong())} a day"
+                        },
                     )
                     Text(
                         "Average over the days with data · ${formatDuration(trend.top.totalMs)} in total",
+                        Modifier.semantics {
+                            contentDescription = "Average over the days with data, ${spokenDuration(trend.top.totalMs)} in total"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -174,9 +181,12 @@ fun AppDetailScreen(
             ) {
                 item {
                     Text(h.label, style = MaterialTheme.typography.headlineMedium)
+                    fun summary(format: (Long) -> String) =
+                        "${dayTitle(h.days.first(), today())} to ${dayTitle(h.days.last(), today()).replaceFirstChar { it.lowercase() }}: ${format(h.totalMs)}, ${h.totalLaunches} launches" +
+                            (h.averageMs?.let { " · ${format(it.toLong())} a day" } ?: "")
                     Text(
-                        "${dayTitle(h.days.first(), today())} to ${dayTitle(h.days.last(), today()).replaceFirstChar { it.lowercase() }}: ${formatDuration(h.totalMs)}, ${h.totalLaunches} launches" +
-                            (h.averageMs?.let { " · ${formatDuration(it.toLong())} a day" } ?: ""),
+                        summary(::formatDuration),
+                        Modifier.semantics { contentDescription = summary(::spokenDuration) },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

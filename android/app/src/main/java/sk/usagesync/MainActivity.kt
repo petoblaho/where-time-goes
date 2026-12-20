@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sk.usagesync.core.data.HistoryPreferences
@@ -18,6 +19,8 @@ import sk.usagesync.core.data.UsageStore
 import sk.usagesync.core.tools.ToolResult
 import sk.usagesync.core.tools.UsageTools
 import sk.usagesync.ui.DayUsage
+import sk.usagesync.ui.LauncherIcons
+import sk.usagesync.ui.LocalAppIconLoader
 import sk.usagesync.ui.DeviceInfo
 import sk.usagesync.ui.SettingsInfo
 import sk.usagesync.ui.Trend
@@ -36,16 +39,20 @@ class MainActivity : ComponentActivity() {
         CollectWorker.schedule(this)
         setContent {
             UsageSyncTheme {
-                UsageSyncApp(
-                    hasUsageAccess = { UsageCollector.hasUsageAccess(this) },
-                    openUsageAccessSettings = ::openUsageAccessSettings,
-                    collectNow = { CollectWorker.collectNow(applicationContext) },
-                    source = Source(),
-                    openBatterySettings = ::openBatterySettings,
-                )
+                CompositionLocalProvider(LocalAppIconLoader provides icons) {
+                    UsageSyncApp(
+                        hasUsageAccess = { UsageCollector.hasUsageAccess(this) },
+                        openUsageAccessSettings = ::openUsageAccessSettings,
+                        collectNow = { CollectWorker.collectNow(applicationContext) },
+                        source = Source(),
+                        openBatterySettings = ::openBatterySettings,
+                    )
+                }
             }
         }
     }
+
+    private val icons by lazy { LauncherIcons(applicationContext) }
 
     // Not cached on failure, so a passing problem (disk, Keystore busy) clears on the next load.
     // A lost key (DatabaseKeyException) stays lost; the Today screen says so without a retry.
@@ -54,10 +61,17 @@ class MainActivity : ComponentActivity() {
     /** The screens' queries; opening the database touches the Keystore and disk, so all run on IO. */
     private inner class Source : UsageSource {
         override suspend fun day(day: LocalDate, includeSystem: Boolean) = io {
+            val store = UsageStore.get(applicationContext)
+            val before = day.minusDays(1)
+            val complete = store.collectedDays(day, day)[day]
             DayUsage(
                 tools.allApps(day, day, excludeSystem = !includeSystem).get(),
                 tools.dataThrough(),
-                hasData = UsageStore.get(applicationContext).collectedDays(day, day).isNotEmpty(),
+                hasData = complete != null,
+                partial = complete == false,
+                hours = store.hourTotals(day, includeSystem),
+                previousMs = tools.dailyTotals(before, before, excludeSystem = !includeSystem).get()
+                    .days.single().takeUnless { it.partial }?.foregroundMs,
             )
         }
 

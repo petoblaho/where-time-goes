@@ -10,7 +10,17 @@ import java.time.LocalDate
  * What the Today screen shows for one day. [updatedAt] is the last collection (epoch ms).
  * [hasData] is false for a day that isn't stored, which is different from a day without use.
  */
-data class DayUsage(val apps: TopApps, val updatedAt: Long?, val hasData: Boolean = true)
+data class DayUsage(
+    val apps: TopApps,
+    val updatedAt: Long?,
+    val hasData: Boolean = true,
+    /** Only part of the day was collected: today so far, or a day Android had already cut short. */
+    val partial: Boolean = false,
+    /** Time per local clock hour (0 to 23); empty when hours aren't stored for the day. */
+    val hours: Map<Int, Long> = emptyMap(),
+    /** The day before's total; null when it has no data or only part of the day. */
+    val previousMs: Long? = null,
+)
 
 /** The Trends screen: every day of the period, and the apps ranked over it. */
 data class Trend(val days: List<LocalDate>, val totals: DailyTotals, val top: TopApps)

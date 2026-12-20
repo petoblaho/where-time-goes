@@ -61,7 +61,7 @@ class HistoryTest {
     @Test
     fun `the chart description names the average and the busiest day`() {
         assertEquals(
-            "Daily time from Tue 1 Dec to Today. Average 2 min. Most on Today: 3 min.",
+            "Daily time from Tue 1 Dec to Today. Average 2 minutes. Most on Today: 3 minutes.",
             chartDescription(listOf(d1, d2, d3), listOf(null, 60_000L, 180_000L), 120_000.0, today = d3),
         )
     }

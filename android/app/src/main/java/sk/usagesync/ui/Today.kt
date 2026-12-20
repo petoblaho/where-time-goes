@@ -1,8 +1,7 @@
 package sk.usagesync.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,30 +9,50 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.tools.RankedApp
@@ -43,6 +62,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import java.time.temporal.ChronoUnit
 
 private sealed interface DayState {
     data object Loading : DayState
@@ -87,124 +107,240 @@ fun TodayScreen(
         }
     }
 
-    Column(modifier.padding(horizontal = 16.dp)) {
-        DayPicker(day, currentDay, onDay = { pinnedDay = it.takeIf { d -> d != currentDay } })
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilterChip(
-                selected = includeSystem,
-                onClick = { includeSystem = !includeSystem },
-                label = { Text("Include system apps") },
-            )
-            TextButton(onClick = onCollect) { Text("Collect now") }
+    // The restored position is cut to the short list shown while loading, so it is set again
+    // once the day's rows are there.
+    val list = rememberLazyListState()
+    val restored = remember { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
+    val loaded = state is DayState.Loaded
+    var atRestored by remember { mutableStateOf(restored == 0 to 0) }
+    LaunchedEffect(loaded) {
+        if (loaded && !atRestored) {
+            list.requestScrollToItem(restored.first, restored.second)
+            atRestored = true
         }
-        if (collectStatus != null) {
-            Text(collectStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    LazyColumn(
+        modifier.padding(horizontal = 20.dp),
+        state = list,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(top = 16.dp, bottom = LocalBottomSpace.current),
+    ) {
+        item(key = "header") {
+            Header(
+                day, currentDay,
+                onDay = { pinnedDay = it.takeIf { d -> d != currentDay } },
+                includeSystem, onIncludeSystem = { includeSystem = it },
+                onCollect, collectStatus,
+            )
         }
         when (val s = state) {
-            DayState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+            DayState.Loading -> item(key = "loading") {
+                Box(Modifier.fillMaxWidth().padding(vertical = 96.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
             }
-            is DayState.Failed -> Message(
-                s.message,
-                action = { if (s.canRetry) OutlinedButton(onClick = { retry++ }) { Text("Try again") } },
-            )
-            is DayState.Loaded -> DayContent(s.usage, currentDay, onOpenApp = { onOpenApp(it, s.day) })
+            is DayState.Failed -> item(key = "failed") {
+                MessageBody(
+                    s.message,
+                    action = { if (s.canRetry) OutlinedButton(onClick = { retry++ }) { Text("Try again") } },
+                )
+            }
+            is DayState.Loaded -> dayContent(s.usage, s.day, currentDay, onOpenApp = { onOpenApp(it, s.day) })
         }
     }
 }
 
+/** The day with its date, and under it what the mockup leaves out: other days, the filter, collecting. */
 @Composable
-private fun DayPicker(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { onDay(day.minusDays(1)) }, modifier = Modifier.semantics { contentDescription = "Previous day" }) {
-            Text("◀")
+private fun Header(
+    day: LocalDate,
+    today: LocalDate,
+    onDay: (LocalDate) -> Unit,
+    includeSystem: Boolean,
+    onIncludeSystem: (Boolean) -> Unit,
+    onCollect: () -> Unit,
+    collectStatus: String?,
+) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(dayTitle(day, today), style = MaterialTheme.typography.headlineLarge)
+                Text(daySubtitle(day, today), style = MaterialTheme.typography.bodyMedium, color = muted)
+            }
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, contentColor = muted) {
+                Row(
+                    Modifier.heightIn(min = 32.dp).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(AppIcons.Phone, contentDescription = null, Modifier.size(16.dp))
+                    Text("Phone only", style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
-        Text(
-            dayTitle(day, today),
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-        )
-        TextButton(
-            onClick = { onDay(day.plusDays(1)) },
-            enabled = day < today,
-            modifier = Modifier.semantics { contentDescription = "Next day" },
-        ) { Text("▶") }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // The arrow itself, not its touch area, lines up with the title.
+            IconButton(onClick = { onDay(day.minusDays(1)) }, Modifier.offset(x = (-12).dp)) { Icon(AppIcons.Previous, contentDescription = "Previous day") }
+            IconButton(onClick = { onDay(day.plusDays(1)) }, Modifier.offset(x = (-12).dp), enabled = day < today) {
+                Icon(AppIcons.Next, contentDescription = "Next day")
+            }
+            // The chip gets what is left, so the buttons keep their size with a large font.
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                FilterChip(
+                    selected = includeSystem,
+                    onClick = { onIncludeSystem(!includeSystem) },
+                    label = { Text("Include system apps", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                )
+            }
+            IconButton(onClick = onCollect, Modifier.offset(x = 12.dp)) { Icon(AppIcons.Refresh, contentDescription = "Collect now") }
+        }
+        if (collectStatus != null) {
+            Text(collectStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
     }
 }
 
-@Composable
-private fun DayContent(usage: DayUsage, today: LocalDate, onOpenApp: (String) -> Unit) {
+private fun LazyListScope.dayContent(usage: DayUsage, day: LocalDate, today: LocalDate, onOpenApp: (String) -> Unit) {
     val apps = usage.apps
-    if (!usage.hasData && usage.updatedAt != null) {
-        Message("No data stored for this day.")
+    if (usage.updatedAt == null && apps.apps.isEmpty()) {
+        item(key = "message") {
+            MessageBody("Nothing collected yet. Usage is collected when you open the app and about every 6 hours.")
+        }
         return
     }
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-        Text(
-            formatDuration(apps.totalMs),
-            style = MaterialTheme.typography.displaySmall,
-        )
-        Text(
-            "${apps.totalLaunches} launches" + (usage.updatedAt?.let { " · updated ${formatUpdated(it, today)}" } ?: ""),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    if (!usage.hasData) {
+        item(key = "message") { MessageBody("No data stored for this day.") }
+        return
     }
+    item(key = "total") { TotalCard(usage, day, today) }
     if (apps.apps.isEmpty()) {
-        Message(
-            if (usage.updatedAt == null) {
-                "Nothing collected yet. Usage is collected when you open the app and about every 6 hours."
-            } else {
-                "No app use recorded for this day."
-            },
-        )
+        item(key = "message") { MessageBody("No app use recorded for this day.") }
         return
     }
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(bottom = LocalBottomSpace.current),
-    ) {
-        items(apps.apps, key = { it.pkg }) { AppRow(it, top = apps.apps.first().foregroundMs, onClick = { onOpenApp(it.pkg) }) }
+    if (usage.hours.isNotEmpty()) item(key = "hours") { HourCard(usage.hours) }
+    item(key = "apps") { Text("Top apps", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp)) }
+    items(apps.apps, key = { "app:" + it.pkg }) {
+        AppRow(it, top = apps.apps.first().foregroundMs, onClick = { onOpenApp(it.pkg) })
+    }
+}
+
+/** The day's total, as a wave against the day before. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TotalCard(usage: DayUsage, day: LocalDate, today: LocalDate) {
+    val colors = MaterialTheme.colorScheme
+    val total = usage.apps.totalMs
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(40.dp), color = colors.primary, contentColor = colors.onPrimary) {
+        Box {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 34.dp, y = (-34).dp)
+                    .size(150.dp)
+                    .background(colors.onPrimary.copy(alpha = 0.14f), MaterialShapes.Cookie9Sided.toShape()),
+            )
+            Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Screen time", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    formatDuration(total),
+                    modifier = Modifier.semantics { contentDescription = spokenDuration(total) },
+                    style = MaterialTheme.typography.displayLarge,
+                    // Long times, narrow screens and large font sizes still get one line.
+                    autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = 68.sp),
+                    maxLines = 1,
+                )
+                val isToday = day == today
+                // Part of a past day against a whole one would look like less use.
+                val before = usage.previousMs.takeIf { isToday || !usage.partial }
+                if (before != null) {
+                    if (before > 0) {
+                        LinearWavyProgressIndicator(
+                            progress = { (total.toFloat() / before).coerceAtMost(1f) },
+                            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { }, // said by the text below
+                            color = colors.onPrimary,
+                            trackColor = colors.onPrimary.copy(alpha = 0.25f),
+                            waveSpeed = 0.dp, // a still wave doesn't redraw the screen all the time
+                        )
+                    }
+                    Surface(shape = CircleShape, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                        Text(
+                            comparison(total, before, isToday),
+                            Modifier
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                .semantics { contentDescription = comparison(total, before, isToday, ::spokenDuration) },
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+                Text(
+                    "${usage.apps.totalLaunches} launches" + (usage.updatedAt?.let { " · updated ${formatUpdated(it, today)}" } ?: ""),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (usage.partial && !isToday) {
+                    Text("Only part of this day was collected.", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
     }
 }
 
 @Composable
 internal fun AppRow(app: RankedApp, top: Long, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open ${app.label}", onClick = onClick)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClickLabel = "Open ${app.label}", onClick = onClick)
+            .heightIn(min = 54.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(app.pkg, app.label, 44.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    app.label,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    formatDuration(app.foregroundMs),
+                    Modifier.semantics { contentDescription = spokenDuration(app.foregroundMs) },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            // Bar length relative to the day's top app, so the list reads like a chart.
+            Box(Modifier.fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)) {
+                val part = if (top > 0) (app.foregroundMs.toFloat() / top).coerceIn(0f, 1f) else 0f
+                Box(Modifier.fillMaxWidth(part).widthIn(min = 8.dp).height(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+            }
             Text(
-                app.label,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                "${app.launches} launches · ${(app.share * 100).roundHalfUp()} %",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(formatDuration(app.foregroundMs), style = MaterialTheme.typography.bodyLarge)
         }
-        // Bar length relative to the day's top app, so the list reads like a chart.
-        LinearProgressIndicator(
-            progress = { if (top > 0) app.foregroundMs.toFloat() / top else 0f },
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            drawStopIndicator = {},
-        )
-        Text(
-            "${app.launches} launches · ${(app.share * 100).roundHalfUp()} %",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
+/** A message in place of a whole screen; scrolls when the screen is too low for it. */
 @Composable
 internal fun Message(text: String, action: @Composable () -> Unit = {}) {
+    Box(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalBottomSpace.current),
+        contentAlignment = Alignment.Center,
+    ) { MessageBody(text, action) }
+}
+
+@Composable
+private fun MessageBody(text: String, action: @Composable () -> Unit = {}) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalBottomSpace.current).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
@@ -223,16 +359,51 @@ internal fun loadErrorMessage(e: Exception): String =
 
 internal fun Double.roundHalfUp(): Long = Math.floor(this + 0.5).toLong()
 
-/** Whole minutes, rounded half up as in docs/tools.md: "0 min", "42 min", "1 h 5 min". */
+/** Whole minutes, rounded half up as in docs/tools.md: "0m", "42m", "1h 05m", "2h". */
 internal fun formatDuration(ms: Long): String {
-    val minutes = (ms + 30_000) / 60_000
+    val minutes = roundedMinutes(ms)
     val h = minutes / 60
     val m = minutes % 60
     return when {
-        h == 0L -> "$m min"
-        m == 0L -> "$h h"
-        else -> "$h h $m min"
+        h == 0L -> "${m}m"
+        m == 0L -> "${h}h"
+        else -> "${h}h ${m.toString().padStart(2, '0')}m"
     }
+}
+
+/** [formatDuration] for screen readers, which may read "m" as metres: "1 hour 5 minutes". */
+internal fun spokenDuration(ms: Long): String {
+    val minutes = roundedMinutes(ms)
+    fun count(n: Long, unit: String) = "$n $unit" + if (n == 1L) "" else "s"
+    val h = minutes / 60
+    val m = minutes % 60
+    return listOfNotNull(
+        count(h, "hour").takeIf { h > 0 },
+        count(m, "minute").takeIf { m > 0 || h == 0L },
+    ).joinToString(" ")
+}
+
+private fun roundedMinutes(ms: Long) = (ms + 30_000) / 60_000
+
+/**
+ * "38m less than the day before". Today isn't over, so it is compared with "all of yesterday":
+ * less in the morning says nothing about the day yet.
+ */
+internal fun comparison(ms: Long, beforeMs: Long, isToday: Boolean, format: (Long) -> String = ::formatDuration): String {
+    // From the rounded times on screen, so the difference always matches them.
+    val minutes = roundedMinutes(ms) - roundedMinutes(beforeMs)
+    val before = if (isToday) "all of yesterday" else "the day before"
+    return when {
+        minutes == 0L -> "Same as $before"
+        minutes < 0 -> "${format(-minutes * 60_000)} less than $before"
+        else -> "${format(minutes * 60_000)} more than $before"
+    }
+}
+
+/** Under [dayTitle]: the full date, or for older days, whose title is the date, how long ago. */
+internal fun daySubtitle(day: LocalDate, today: LocalDate, locale: Locale = Locale.getDefault()): String {
+    val ago = ChronoUnit.DAYS.between(day, today)
+    return if (ago in 0..1) day.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)) else "$ago days ago"
 }
 
 internal fun dayTitle(day: LocalDate, today: LocalDate, locale: Locale = Locale.getDefault()): String = when (day) {
