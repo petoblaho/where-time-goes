@@ -74,23 +74,6 @@ class InsightsTest {
     }
 
     @Test
-    fun `experiments come from the person's own numbers`() {
-        val w = week(insight(50, quick = 30, first = LocalTime.of(6, 45), night = 40 * min)).copy(
-            mostOpened = listOf(RankedApp(1, "ig", "Instagram", 60 * min, 80, 0.5)),
-        )
-
-        assertEquals(
-            listOf(
-                "Move Instagram off your home screen for a day and see whether you still open it as often.",
-                "Before unlocking, ask yourself what you're picking the phone up for.",
-                "Charge the phone outside the bedroom for a night or two.",
-            ),
-            experiments(w),
-        )
-        assertEquals(emptyList<String>(), experiments(week(insight(3))))
-    }
-
-    @Test
     fun `stored habits become local times`() {
         val at = today.atTime(7, 15).toInstant(ZoneOffset.ofHours(1)).toEpochMilli()
         val insight = DayHabits(3, 1, 5 * min, at, null, 0).toInsight(ZoneOffset.ofHours(1))

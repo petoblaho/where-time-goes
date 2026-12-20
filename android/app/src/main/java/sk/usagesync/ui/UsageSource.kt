@@ -3,6 +3,7 @@ package sk.usagesync.ui
 import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistorySettings
+import sk.usagesync.core.data.QuietStep
 import sk.usagesync.core.tools.AppUsage
 import sk.usagesync.core.tools.DailyTotals
 import sk.usagesync.core.tools.TopApps
@@ -72,6 +73,12 @@ interface UsageSource {
 
     /** The habits of the [days] days up to [end]; see [Insights]. */
     suspend fun insights(end: LocalDate, days: Int): Insights = Insights(emptyList(), emptyList())
+
+    /** The one-time changes the person marked as done; see `QuietPhonePreferences.done`. */
+    suspend fun quietDone(): Map<QuietStep, String> = emptyMap()
+
+    /** Marks [step] as done for [pkg], or opens it again with null. Throws if it can't be saved. */
+    suspend fun markQuiet(step: QuietStep, pkg: String?) {}
     suspend fun settings(): SettingsInfo
 
     /** What history is kept; doesn't need the database. */

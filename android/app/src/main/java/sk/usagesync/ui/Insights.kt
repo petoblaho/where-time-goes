@@ -104,26 +104,6 @@ internal fun pickupsNote(today: Int?, average: Double?): String? {
 }
 
 /**
- * Small, optional things to try, picked from the person's own numbers. Phrased as experiments,
- * with no target.
- */
-internal fun experiments(insights: Insights): List<String> = buildList {
-    insights.mostOpened.firstOrNull()?.let {
-        add("Move ${it.label} off your home screen for a day and see whether you still open it as often.")
-    }
-    if ((insights.quickCheckShare ?: 0.0) >= 0.25) {
-        add("Before unlocking, ask yourself what you're picking the phone up for.")
-    }
-    if ((insights.lateNightAverageMs ?: 0.0) >= 10 * 60_000.0) {
-        add("Charge the phone outside the bedroom for a night or two.")
-    }
-    val first = insights.usualFirstUse
-    if (first != null && size < 3) {
-        add("Try the first ${if (first.hour < 9) "half hour after waking" else "hour of the morning"} without the phone.")
-    }
-}.take(3)
-
-/**
  * [time] turns epoch ms into local time. A last use at the next midnight (an app still open
  * then) becomes the end of the day, not 0:00, which would sort as the earliest time.
  */

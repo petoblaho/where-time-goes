@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
@@ -50,7 +49,8 @@ private const val INSIGHT_DAYS = 7
 /**
  * Patterns behind the screen time over the last week: pickups, quick checks, when the phone's
  * day starts and ends, late-night use and the apps opened most. Meant to help notice a habit,
- * so it compares with the person's own usual day and never with a target.
+ * so it compares with the person's own usual day and never with a target. It ends with a few
+ * one-time changes to the phone, picked from the same numbers; see [QuietPhoneCard].
  */
 @Composable
 fun InsightsScreen(
@@ -62,6 +62,7 @@ fun InsightsScreen(
 ) {
     val end = today()
     val (load, retry) = rememberLoad(end, dataVersion) { source.insights(end, INSIGHT_DAYS) }
+    val quiet = rememberQuietPhone(source)
 
     LazyColumn(
         modifier.padding(horizontal = 20.dp),
@@ -111,8 +112,7 @@ fun InsightsScreen(
                             OpenedRow(app, days = insights.daysWithData, onClick = { onOpenApp(app.pkg) })
                         }
                     }
-                    val ideas = experiments(insights)
-                    if (ideas.isNotEmpty()) item(key = "ideas") { ExperimentsCard(ideas) }
+                    item(key = "quiet") { QuietPhoneCard(insights, quiet) }
                 }
             }
         }
@@ -306,22 +306,6 @@ private fun OpenedRow(app: RankedApp, days: Int, onClick: () -> Unit) {
             )
         }
         Text("${app.launches} opens", style = MaterialTheme.typography.titleSmall)
-    }
-}
-
-@Composable
-private fun ExperimentsCard(ideas: List<String>) {
-    val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Small things to try, if you like", style = MaterialTheme.typography.titleMedium)
-            ideas.forEach { idea ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.padding(top = 8.dp).size(6.dp).background(colors.primary, CircleShape))
-                    Text(idea, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
     }
 }
 
