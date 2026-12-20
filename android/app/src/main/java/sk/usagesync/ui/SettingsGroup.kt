@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,8 @@ internal fun GroupTitle(text: String) = Text(
     color = MaterialTheme.colorScheme.primary,
 )
 
+private const val LARGE_FONT = 1.3f
+
 /** Round outside, 8 dp between the rows of a group. */
 internal fun groupShape(index: Int, count: Int): Shape {
     val top = if (index == 0) 28.dp else 8.dp
@@ -40,7 +43,9 @@ internal fun groupShape(index: Int, count: Int): Shape {
 
 /**
  * One row of a settings group. [control] makes the whole row a control (click, choice or
- * switch); it is applied inside the row's shape, so the touch ripple follows it.
+ * switch); it is applied inside the row's shape, so the touch ripple follows it. [value] is a
+ * text at the end of the row; with a large font it moves under the title, which would
+ * otherwise get only a few letters per line.
  */
 @Composable
 internal fun GroupRow(
@@ -51,9 +56,11 @@ internal fun GroupRow(
     icon: ImageVector? = null,
     highlighted: Boolean = false,
     control: Modifier = Modifier,
+    value: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
+    val valueBelow = LocalDensity.current.fontScale >= LARGE_FONT
     val content = if (highlighted) colors.onPrimaryContainer else colors.onSurface
     Row(
         modifier
@@ -69,6 +76,7 @@ internal fun GroupRow(
         if (icon != null) Icon(icon, contentDescription = null, tint = content)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = content)
+            if (valueBelow) value?.invoke()
             if (detail != null) {
                 Text(
                     detail,
@@ -77,6 +85,7 @@ internal fun GroupRow(
                 )
             }
         }
+        if (!valueBelow) value?.invoke()
         trailing()
     }
 }

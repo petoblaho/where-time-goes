@@ -479,6 +479,17 @@ class UsageSyncAppTest {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS-w360dp-h2400dp", fontScale = 2f)
+    fun `with a large font a settings value goes under its title`() {
+        setApp(access = true)
+        openTab("Settings")
+
+        val title = compose.onNodeWithText("Battery", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val value = compose.onNodeWithText("Optimised", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("value at ${value.top}, title ends at ${title.bottom}", value.top >= title.bottom)
+    }
+
+    @Test
     fun `places that don't exist yet can't be chosen`() {
         setApp(access = true)
         openTab("Settings")

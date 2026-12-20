@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.LocalDate
@@ -83,8 +84,9 @@ fun SettingsScreen(
         GroupTitle("This phone")
         GroupRow(
             "Usage access", groupShape(0, 4), icon = AppIcons.Eye,
-            control = Modifier.clickable(onClickLabel = "Open the system settings", onClick = onOpenUsageAccess),
-        ) { RowValue("Granted", good = true) } // without it the app shows the onboarding instead
+            control = Modifier.clickable(onClickLabel = "Open the system settings", role = Role.Button, onClick = onOpenUsageAccess),
+            value = { RowValue("Granted", good = true) }, // without it the app shows the onboarding instead
+        )
         GroupRow(
             "Battery", groupShape(1, 4), icon = AppIcons.Battery,
             detail = if (device.batteryUnrestricted) {
@@ -93,14 +95,15 @@ fun SettingsScreen(
                 "Android may delay background collection. Set Battery to Unrestricted; on " +
                     "Samsung also add WhereTimeGoes to \"Never sleeping apps\"."
             },
-            control = Modifier.clickable(onClickLabel = "Open the system settings", onClick = onOpenBatterySettings),
-        ) { RowValue(if (device.batteryUnrestricted) "Unrestricted" else "Optimised", good = device.batteryUnrestricted) }
+            control = Modifier.clickable(onClickLabel = "Open the system settings", role = Role.Button, onClick = onOpenBatterySettings),
+            value = { RowValue(if (device.batteryUnrestricted) "Unrestricted" else "Optimised", good = device.batteryUnrestricted) },
+        )
         GroupRow(
             "Source code", groupShape(2, 4), icon = AppIcons.Code,
             detail = "Open source, Apache-2.0. Opens in the browser.",
-            control = Modifier.clickable(onClickLabel = "Open in the browser", onClick = onOpenSourceCode),
+            control = Modifier.clickable(onClickLabel = "Open in the browser", role = Role.Button, onClick = onOpenSourceCode),
         ) { Icon(AppIcons.Next, contentDescription = null, Modifier.size(20.dp)) }
-        GroupRow("Version", groupShape(3, 4), detail = "Local only, no internet permission") { RowValue(device.version) }
+        GroupRow("Version", groupShape(3, 4), detail = "Local only, no internet permission", value = { RowValue(device.version) })
     }
 }
 
@@ -114,11 +117,13 @@ private fun StorageModes() {
     GroupRow(
         "Phone + relay connector", groupShape(1, 3), icon = AppIcons.Relay,
         detail = "History stays here. The phone answers Claude or ChatGPT live.",
-    ) { RowValue("Planned") }
+        value = { RowValue("Planned") },
+    )
     GroupRow(
         "Sync to cloud", groupShape(2, 3), icon = AppIcons.Cloud,
         detail = "A copy of daily totals, so AI can answer when the phone is offline.",
-    ) { RowValue("Planned") }
+        value = { RowValue("Planned") },
+    )
 }
 
 @Composable
@@ -137,7 +142,7 @@ private fun StoredHistory(load: Load<SettingsInfo>, retry: () -> Unit, today: Lo
                 "Last collection" to (info.lastCollectedAt?.let { formatUpdated(it, today) } ?: "Never"),
                 "Database size" to formatBytes(info.databaseBytes),
             )
-            rows.forEachIndexed { i, (title, value) -> GroupRow(title, groupShape(i, rows.size)) { RowValue(value) } }
+            rows.forEachIndexed { i, (title, value) -> GroupRow(title, groupShape(i, rows.size), value = { RowValue(value) }) }
         }
     }
 }
