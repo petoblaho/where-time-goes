@@ -115,4 +115,19 @@ class PauseTest {
         assertEquals(setOf("yt"), preferences.rules().keys)
         assertTrue(runCatching { PauseRule("ig", limitMinutes = 0) }.isFailure)
     }
+
+    @Test
+    fun `the day a pause began is kept until the pause is switched off`() {
+        val preferences = PausePreferences(context)
+        val day = LocalDate.of(2026, 12, 20)
+
+        preferences.save(PauseRule("ig"), today = day)
+        preferences.save(PauseRule("ig", PauseMode.EVERY_TIME), today = day.plusDays(3)) // only when the card comes changed
+        preferences.save(PauseRule("yt"), today = day.plusDays(1))
+        assertEquals(mapOf("ig" to day, "yt" to day.plusDays(1)), PausePreferences(context).since())
+
+        preferences.remove("ig")
+        preferences.save(PauseRule("ig"), today = day.plusDays(9))
+        assertEquals(day.plusDays(9), preferences.since()["ig"])
+    }
 }

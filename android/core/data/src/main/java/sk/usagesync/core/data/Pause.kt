@@ -115,19 +115,34 @@ class PausePreferences(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences("pause", Context.MODE_PRIVATE)
 
+    // Apart from the rules, so every entry there stays a rule.
+    private val started = context.applicationContext.getSharedPreferences("pause_since", Context.MODE_PRIVATE)
+
     /** Every app with a rule, by package. A rule that can't be read counts as none. */
     fun rules(): Map<String, PauseRule> = buildMap {
         prefs.all.forEach { (pkg, value) -> parse(pkg, value as? String)?.let { put(pkg, it) } }
     }
 
-    /** Saves [rule] in place of the app's old one. Throws if it can't be written. */
-    fun save(rule: PauseRule) {
+    /**
+     * Saves [rule] in place of the app's old one, and for a newly paused app remembers [today]
+     * as the day its pause began. Throws if it can't be written.
+     */
+    fun save(rule: PauseRule, today: LocalDate = LocalDate.now()) {
         check(prefs.edit().putString(rule.pkg, "${rule.mode.name}:${rule.limitMinutes}").commit()) { "Couldn't save the pause" }
+        // Best effort: a missing day only means there is no before and after to compare later.
+        if (!started.contains(rule.pkg)) started.edit().putLong(rule.pkg, today.toEpochDay()).apply()
     }
 
     /** The app is no longer paused. Throws if it can't be written. */
     fun remove(pkg: String) {
         check(prefs.edit().remove(pkg).commit()) { "Couldn't save the pause" }
+        started.edit().remove(pkg).apply()
+    }
+
+    /** For every paused app, the day its pause was switched on; changing when the card comes keeps it. */
+    fun since(): Map<String, LocalDate> = buildMap {
+        val paused = rules().keys
+        started.all.forEach { (pkg, day) -> if (pkg in paused && day is Long) put(pkg, LocalDate.ofEpochDay(day)) }
     }
 
     private fun parse(pkg: String, value: String?): PauseRule? {
