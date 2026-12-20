@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
                         collectNow = { CollectWorker.collectNow(applicationContext) },
                         source = Source(),
                         openBatterySettings = ::openBatterySettings,
+                        openSourceCode = ::openSourceCode,
                     )
                 }
             }
@@ -142,6 +143,15 @@ class MainActivity : ComponentActivity() {
             } catch (_: ActivityNotFoundException) {
                 // Neither page exists (some managed profiles); nothing else to open.
             }
+        }
+    }
+
+    /** In the browser: this app itself has no internet permission. */
+    private fun openSourceCode() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/petoblaho/where-time-goes")))
+        } catch (_: ActivityNotFoundException) {
+            // No browser installed; nothing to open.
         }
     }
 

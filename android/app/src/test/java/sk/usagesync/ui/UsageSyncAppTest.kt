@@ -1,5 +1,7 @@
 package sk.usagesync.ui
 
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -96,6 +98,7 @@ class UsageSyncAppTest {
         access: Boolean,
         onOpen: () -> Unit = {},
         onBattery: () -> Unit = {},
+        onCode: () -> Unit = {},
         collect: suspend () -> Int = { awaitCancellation() },
         loader: UsageSource = FakeLoader { _, _ -> sampleDay },
     ) {
@@ -108,9 +111,20 @@ class UsageSyncAppTest {
                     source = loader,
                     today = { now },
                     openBatterySettings = onBattery,
+                    openSourceCode = onCode,
                 )
             }
         }
+    }
+
+    /** Scrolling stops when the row is just visible, which can be behind the navigation, so go on a bit. */
+    private fun clickSetting(title: String) {
+        compose.onNodeWithText(title).performScrollTo()
+        val nav = compose.onNodeWithContentDescription("Trends").getUnclippedBoundsInRoot()
+        if (compose.onNodeWithText(title).getUnclippedBoundsInRoot().bottom > nav.top) {
+            compose.onNode(hasScrollAction()).performTouchInput { swipeUp(startY = centerY, endY = centerY - 150f) }
+        }
+        compose.onNodeWithText(title).performClick()
     }
 
     /** Tabs that aren't current show only their icon. */
@@ -282,7 +296,7 @@ class UsageSyncAppTest {
         compose.onNodeWithText("7 days").assertIsDisplayed()
 
         openTab("Settings")
-        compose.onNodeWithText("Database size").assertIsDisplayed()
+        compose.onNodeWithText("Database size").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -443,7 +457,8 @@ class UsageSyncAppTest {
     fun `settings show the stored history and open the system settings`() {
         var usage = 0
         var battery = 0
-        setApp(access = true, onOpen = { usage++ }, onBattery = { battery++ })
+        var code = 0
+        setApp(access = true, onOpen = { usage++ }, onBattery = { battery++ }, onCode = { code++ })
         openTab("Settings")
 
         compose.onNodeWithText("Sat 31 Oct").assertExists()
@@ -454,11 +469,24 @@ class UsageSyncAppTest {
         compose.onNodeWithText("0.4-local").assertExists()
 
         // To the end, where everything is clear of the floating navigation.
-        compose.onNode(hasScrollAction()).performTouchInput { repeat(3) { swipeUp() } }
-        compose.onNodeWithText("Usage access settings").performClick()
-        compose.onNodeWithText("App battery settings").performClick()
+        compose.onNode(hasScrollAction()).performTouchInput { repeat(5) { swipeUp() } }
+        compose.onNodeWithText("Usage access").performClick()
+        compose.onNodeWithText("Battery").performClick()
+        compose.onNodeWithText("Source code").performClick()
         assertEquals(1, usage)
         assertEquals(1, battery)
+        assertEquals(1, code)
+    }
+
+    @Test
+    fun `places that don't exist yet can't be chosen`() {
+        setApp(access = true)
+        openTab("Settings")
+
+        compose.onNodeWithText("Phone only").assertExists()
+        compose.onAllNodesWithText("Planned").assertCountEquals(2)
+        compose.onNodeWithText("Sync to cloud").assertHasNoClickAction()
+        compose.onNodeWithText("Phone + relay connector").assertHasNoClickAction()
     }
 
     @Test
@@ -469,7 +497,7 @@ class UsageSyncAppTest {
         openTab("Settings")
 
         compose.onNodeWithText("key of the usage database is no longer available", substring = true).assertExists()
-        compose.onNodeWithText("App battery settings").assertExists()
+        compose.onNodeWithText("Battery").assertExists()
         compose.onNodeWithText("0.4-local").assertExists()
     }
 
@@ -480,13 +508,13 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
         openTab("Settings")
 
-        compose.onNodeWithText("30 days").performScrollTo().performClick()
+        clickSetting("30 days")
         compose.onNodeWithText("This deletes 12 stored days older than 30 days. They can't be brought back.").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
         assertEquals(HistorySettings(), loader.history)
 
-        compose.onNodeWithText("30 days").performScrollTo().performClick()
+        clickSetting("30 days")
         compose.onNodeWithText("Delete").performClick()
         compose.waitForIdle()
         assertEquals(HistorySettings(keepDays = 30), loader.history)
@@ -498,7 +526,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
         openTab("Settings")
 
-        compose.onNodeWithText("365 days").performScrollTo().performClick()
+        clickSetting("365 days")
         compose.waitForIdle()
 
         assertEquals(HistorySettings(keepDays = 365), loader.history)
@@ -511,14 +539,14 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
         openTab("Settings")
 
-        compose.onNodeWithText("Store time per hour").performScrollTo().performClick()
+        clickSetting("Store time per hour")
         compose.waitForIdle()
         assertEquals(true, loader.history.keepHours)
         compose.onNodeWithText("Delete").performClick()
         compose.waitForIdle()
         assertEquals(false, loader.history.keepHours)
 
-        compose.onNodeWithText("Store time per hour").performScrollTo().performClick()
+        clickSetting("Store time per hour")
         compose.waitForIdle()
         assertEquals(true, loader.history.keepHours)
     }

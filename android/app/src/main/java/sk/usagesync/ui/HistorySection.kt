@@ -1,9 +1,7 @@
 package sk.usagesync.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -21,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -77,47 +74,47 @@ internal fun HistorySection(source: UsageSource, onChanged: () -> Unit) {
 
     val shown = current
     if (shown != null) {
-        Text("Keep history for", style = MaterialTheme.typography.bodyLarge)
-        Column(Modifier.selectableGroup()) {
-            KEEP_CHOICES.forEach { (days, label) ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .selectable(selected = shown.keepDays == days, enabled = !busy, role = Role.RadioButton) {
-                            val next = shown.copy(keepDays = days)
-                            if (next != shown) run {
-                                val lost = source.daysToDelete(next)
-                                if (lost == 0) save(next) else pending = PendingChange(
-                                    next,
-                                    "This deletes ${if (lost == 1) "1 stored day" else "$lost stored days"} " +
-                                        "older than $days days. They can't be brought back.",
-                                )
-                            }
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = shown.keepDays == days, onClick = null, enabled = !busy)
-                    Text(label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
-                }
+        val rows = KEEP_CHOICES.size + 1
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            KEEP_CHOICES.forEachIndexed { i, (days, label) ->
+                val selected = shown.keepDays == days
+                GroupRow(
+                    label,
+                    groupShape(i, rows),
+                    detail = if (days == null) "Keep everything. About 5 MB a year." else "Delete older days",
+                    highlighted = selected,
+                    control = Modifier.selectable(selected = selected, enabled = !busy, role = Role.RadioButton) {
+                        val next = shown.copy(keepDays = days)
+                        if (next != shown) run {
+                            val lost = source.daysToDelete(next)
+                            if (lost == 0) save(next) else pending = PendingChange(
+                                next,
+                                "This deletes ${if (lost == 1) "1 stored day" else "$lost stored days"} " +
+                                    "older than $days days. They can't be brought back.",
+                            )
+                        }
+                    },
+                ) { RadioButton(selected = selected, onClick = null, enabled = !busy) }
             }
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(value = shown.keepHours, enabled = !busy, role = Role.Switch) { on ->
-                    val next = shown.copy(keepHours = on)
-                    if (on) run { save(next) } else pending = PendingChange(
-                        next,
-                        "This deletes the stored time per hour. Daily totals stay. The hours can't be brought back.",
-                    )
-                },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Store time per hour", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(checked = shown.keepHours, onCheckedChange = null, enabled = !busy)
-        }
+        GroupRow(
+            "Store time per hour",
+            groupShape(rows - 1, rows),
+            detail = "For the chart of the day. Daily totals are always stored.",
+            control = Modifier.toggleable(value = shown.keepHours, enabled = !busy, role = Role.Switch) { on ->
+                val next = shown.copy(keepHours = on)
+                if (on) run { save(next) } else pending = PendingChange(
+                    next,
+                    "This deletes the stored time per hour. Daily totals stay. The hours can't be brought back.",
+                )
+            },
+        ) { Switch(checked = shown.keepHours, onCheckedChange = null, enabled = !busy) }
+        Text(
+            "Android itself keeps detailed usage for about a week only, so history deleted here can't be collected again.",
+            Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
 
