@@ -34,7 +34,7 @@ internal val LocalBottomSpace = compositionLocalOf { 0.dp }
 internal val NAV_HEIGHT = 64.dp
 internal val NAV_MARGIN = 16.dp
 
-/** A pill with the three screens. The current one shows icon and label, the others an icon. */
+/** A pill with the top-level screens. The current one shows icon and label, the others an icon. */
 @Composable
 internal fun FloatingNav(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
     Surface(

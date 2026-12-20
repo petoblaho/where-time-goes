@@ -18,17 +18,22 @@ import sk.usagesync.core.data.HistoryPreferences
 import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.data.UsageCollector
 import sk.usagesync.core.data.UsageStore
+import sk.usagesync.core.tools.RankedApp
 import sk.usagesync.core.tools.ToolResult
 import sk.usagesync.core.tools.UsageTools
 import sk.usagesync.ui.DayUsage
 import sk.usagesync.ui.LauncherIcons
 import sk.usagesync.ui.LocalAppIconLoader
 import sk.usagesync.ui.DeviceInfo
+import sk.usagesync.ui.InsightDay
+import sk.usagesync.ui.Insights
+import sk.usagesync.ui.toInsight
 import sk.usagesync.ui.SettingsInfo
 import sk.usagesync.ui.Trend
 import sk.usagesync.ui.UsageSource
 import sk.usagesync.ui.appHistory
 import java.time.LocalDate
+import java.time.ZoneId
 import sk.usagesync.ui.UsageSyncApp
 import sk.usagesync.ui.theme.UsageSyncTheme
 
@@ -110,6 +115,25 @@ class MainActivity : ComponentActivity() {
         override suspend fun createCategory(name: String) = io { categories.create(name) }
         override suspend fun renameCategory(id: String, name: String) = io { categories.rename(id, name) }
         override suspend fun deleteCategory(id: String) = io { categories.delete(id) }
+
+        override suspend fun insights(end: LocalDate, days: Int) = io {
+            val store = UsageStore.get(applicationContext)
+            val start = end.minusDays(days - 1L)
+            val habits = store.habits(start, end)
+            val collected = store.collectedDays(start, end)
+            val zone = ZoneId.systemDefault()
+            Insights(
+                days = (0 until days).map { start.plusDays(it.toLong()) }.map { day ->
+                    InsightDay(day, habits[day]?.toInsight(zone), partial = collected[day] == false)
+                },
+                mostOpened = tools.allApps(start, end).get().apps
+                    .filter { it.launches > 0 }
+                    .sortedWith(compareByDescending<RankedApp> { it.launches }.thenBy { it.pkg })
+                    .take(5),
+            )
+        }
+
+        override suspend fun chooseCategory(pkg: String, category: AppCategory?) = io { categories.choose(pkg, category) }
 
         override suspend fun settings() = io {
             val stats = UsageStore.get(applicationContext).stats()

@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -276,20 +278,23 @@ private fun LazyListScope.dayContent(
     }
 }
 
-/** "Top apps" or "Categories", with the switch between the two. */
+/**
+ * "Top apps" or "Categories", with the switch between the two. The switch moves under the
+ * heading when both don't fit on one line (large font, narrow screen), so neither is cut off.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ListHeader(byCategory: Boolean, onByCategory: (Boolean) -> Unit) {
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth().padding(top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             if (byCategory) "Categories" else "Top apps",
-            Modifier.weight(1f),
+            Modifier.padding(end = 12.dp),
             style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
         SingleChoiceSegmentedButtonRow {
             listOf(false to "Apps", true to "Categories").forEachIndexed { i, (value, label) ->
