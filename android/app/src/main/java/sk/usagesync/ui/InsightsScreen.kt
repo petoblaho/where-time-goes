@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,7 +74,10 @@ fun InsightsScreen(
     // Where the one-time changes go: under the headline while any is still to be made, last once
     // all are. Decided once per visit, so the card doesn't move away when the last one is marked.
     val shown = (load as? Load.Loaded)?.value
-    val quietFirst = remember(quiet.loaded, shown != null) { if (quiet.loaded && shown != null) quiet.hasOpen(shown) else null }
+    var quietFirst by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(quiet.loaded, shown != null) {
+        if (quietFirst == null && quiet.loaded && shown != null) quietFirst = quiet.hasOpen(shown)
+    }
 
     LazyColumn(
         modifier.padding(horizontal = 20.dp),
@@ -132,7 +136,8 @@ fun InsightsScreen(
                             }
                         }
                     }
-                    if (quietFirst == false) item(key = "quiet") { QuietPhoneCard(insights, quiet) }
+                    // Also when the marks couldn't be read: the card then shows every change as open.
+                    if (quietFirst == false || (quietFirst == null && quiet.failed)) item(key = "quiet") { QuietPhoneCard(insights, quiet) }
                 }
             }
         }

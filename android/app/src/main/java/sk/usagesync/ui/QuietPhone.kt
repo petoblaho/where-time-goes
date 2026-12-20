@@ -106,6 +106,8 @@ internal class QuietPhoneState(
     val mark: (QuietItem, Boolean) -> Unit,
     /** False until the marks are read, so a card isn't placed by marks that aren't known yet. */
     val loaded: Boolean = true,
+    /** The marks couldn't be read; everything then counts as not done. */
+    val failed: Boolean = false,
 ) {
     /** Whether a change offered for [insights] is still to be made. */
     fun hasOpen(insights: Insights): Boolean = loaded && quietItems(insights, done) { it.toString() }.any { !it.done }
@@ -122,6 +124,7 @@ internal fun rememberQuietPhone(source: UsageSource): QuietPhoneState {
         done = (load as? Load.Loaded<Map<QuietStep, String>>)?.value.orEmpty(),
         error = error,
         loaded = load is Load.Loaded,
+        failed = load is Load.Failed,
         mark = { item, done ->
             scope.launch {
                 error = try {
