@@ -36,9 +36,6 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -313,17 +310,12 @@ private fun ListHeader(byCategory: Boolean, onByCategory: (Boolean) -> Unit) {
             Modifier.padding(end = 12.dp),
             style = MaterialTheme.typography.titleMedium,
         )
-        SingleChoiceSegmentedButtonRow {
-            listOf(false to "Apps", true to "Categories").forEachIndexed { i, (value, label) ->
-                SegmentedButton(
-                    selected = byCategory == value,
-                    onClick = { onByCategory(value) },
-                    shape = SegmentedButtonDefaults.itemShape(i, 2),
-                    icon = {},
-                    label = { Text(label, maxLines = 1) },
-                )
-            }
-        }
+        ChoicePills(
+            options = listOf(false to "Apps", true to "Categories"),
+            selected = byCategory,
+            onSelect = onByCategory,
+            fill = false,
+        )
     }
 }
 
