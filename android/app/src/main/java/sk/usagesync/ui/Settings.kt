@@ -76,7 +76,7 @@ fun SettingsScreen(
         StorageModes()
 
         GroupTitle("History")
-        HistorySection(source, onChanged = { changes++ })
+        HistorySection(source, today, onChanged = { changes++ })
 
         GroupTitle("Categories")
         CategoriesSection(source)

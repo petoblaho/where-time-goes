@@ -1,29 +1,33 @@
 package sk.usagesync.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
-import kotlinx.coroutines.awaitCancellation
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,7 +45,6 @@ import sk.usagesync.core.tools.DayTotal
 import sk.usagesync.core.tools.RankedApp
 import sk.usagesync.core.tools.TopApps
 import sk.usagesync.ui.theme.UsageSyncTheme
-import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 // English formats ("Sat 31 Oct", "1.5 MB") on any build machine, and the size of a real phone.
@@ -83,6 +86,9 @@ class UsageSyncAppTest {
         override suspend fun history() = history
         override suspend fun daysToDelete(settings: HistorySettings) = daysToDelete
         override suspend fun changeHistory(settings: HistorySettings) { history = settings }
+        val deletedBefore = mutableListOf<LocalDate>()
+        override suspend fun daysBefore(day: LocalDate) = daysToDelete
+        override suspend fun deleteBefore(day: LocalDate) { deletedBefore += day }
         val chosenCategories = mutableListOf<Pair<String, Category?>>()
         override suspend fun chooseCategory(pkg: String, category: Category?) { chosenCategories += pkg to category }
         val own = mutableListOf<Category>()
@@ -648,6 +654,60 @@ class UsageSyncAppTest {
         compose.onNodeWithText("Delete").performClick()
         compose.waitForIdle()
         assertEquals(HistorySettings(keepDays = 30), loader.history)
+    }
+
+    @Test
+    fun `days before a picked day are deleted only after a confirmation`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        loader.settingsAnswer = { SettingsInfo(1_000, today.minusDays(40), 41, null) }
+        loader.daysToDelete = 31
+        setApp(access = true, loader = loader)
+        openTab("Settings")
+
+        clickSetting("Delete before a date")
+        // Nothing is picked at first; November 30 is the last day that can be.
+        compose.onNodeWithText("Next").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("next month", substring = true).performClick()
+        compose.onNodeWithText("Tuesday, December 1, 2026", substring = true).assertIsNotEnabled()
+        compose.onNodeWithContentDescription("previous month", substring = true).performClick()
+        compose.onNodeWithText("Monday, November 30, 2026", substring = true).performClick()
+        compose.onNodeWithText("Next").performClick()
+        compose.onNodeWithText("This deletes 31 stored days before November 30, 2026. They can't be brought back.").assertIsDisplayed()
+        assertEquals(emptyList<LocalDate>(), loader.deletedBefore)
+
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(LocalDate.of(2026, 11, 30)), loader.deletedBefore)
+        assertEquals(HistorySettings(), loader.history)
+    }
+
+    @Test
+    fun `rotating keeps the date picker open, and a new one starts empty`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { UsageSyncTheme(false) { Column { HistorySection(loader, { today }) {} } } }
+        compose.onNodeWithText("Delete before a date").performClick()
+        compose.onNodeWithText("Monday, November 30, 2026", substring = true).performClick()
+
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Next").assertIsEnabled()
+        compose.onNodeWithText("Cancel").performClick()
+
+        compose.onNodeWithText("Delete before a date").performClick()
+        compose.onNodeWithText("Next").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `without old days there is no day to pick`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        loader.settingsAnswer = { SettingsInfo(1_000, today.minusDays(10), 11, null) }
+        setApp(access = true, loader = loader)
+        openTab("Settings")
+
+        clickSetting("Delete before a date")
+
+        compose.onNodeWithText("Nothing is old enough to delete yet.").assertExists()
+        compose.onNodeWithText("Next").assertDoesNotExist()
     }
 
     @Test

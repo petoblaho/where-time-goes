@@ -77,6 +77,12 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
         if (!settings.keepHours) dao.deleteAllHours()
     }
 
+    /** How many stored days are older than [day]. */
+    suspend fun daysBefore(day: LocalDate): Int = dao.daysBefore(day.toString())
+
+    /** Deletes everything stored for the days before [day]. */
+    suspend fun deleteBefore(day: LocalDate) = dao.deleteBefore(day.toString())
+
     suspend fun appsForDay(day: LocalDate): List<AppDay> =
         dao.appsForDay(day.toString()).map { AppDay(day, it.pkg, it.label, it.foregroundMs, it.launches, it.isSystem, it.pipMs) }
 

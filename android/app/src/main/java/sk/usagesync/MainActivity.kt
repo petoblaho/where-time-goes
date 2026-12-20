@@ -182,6 +182,10 @@ class MainActivity : ComponentActivity() {
         override suspend fun changeHistory(settings: HistorySettings) =
             CollectWorker.changeHistory(applicationContext, settings)
 
+        override suspend fun daysBefore(day: LocalDate) = io { UsageStore.get(applicationContext).daysBefore(day) }
+
+        override suspend fun deleteBefore(day: LocalDate) = CollectWorker.deleteBefore(applicationContext, day)
+
         override fun device() = DeviceInfo(
             version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?",
             batteryUnrestricted = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),

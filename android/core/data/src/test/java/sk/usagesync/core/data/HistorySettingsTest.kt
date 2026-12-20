@@ -49,6 +49,14 @@ class HistorySettingsTest {
     }
 
     @Test
+    fun `deleted days stay out of the collector's reach when the date steps back`() {
+        val lastDeleted = HistorySettings.latestCutoff(today).minusDays(1)
+        val oldestCollected = today.minusDays(1).minusDays(HistorySettings.COLLECT_BACK_DAYS)
+        assertTrue(lastDeleted < oldestCollected)
+        assertEquals(HistorySettings.latestCutoff(today), today.minusDays(HistorySettings.ALWAYS_KEPT_DAYS - 1))
+    }
+
+    @Test
     fun `pruning follows the settings`() = runTest {
         val db = Room.inMemoryDatabaseBuilder(context, UsageDatabase::class.java).setDriver(AndroidSQLiteDriver()).build()
         try {
@@ -56,6 +64,10 @@ class HistorySettingsTest {
             for (day in listOf(today.minusDays(30), today.minusDays(29), today)) {
                 store.saveDay(day, listOf(AppDay(day, "a", "A", 1_000, 1, false, hours = listOf(HourUse(9, 1_000)))), true, 1)
             }
+
+            assertEquals(0, store.daysBefore(today.minusDays(30))) // the picked day itself stays
+            assertEquals(1, store.daysBefore(today.minusDays(29)))
+            store.deleteBefore(today.minusDays(30))
 
             store.prune(HistorySettings(), today)
             assertEquals(3, store.stats().storedDays)

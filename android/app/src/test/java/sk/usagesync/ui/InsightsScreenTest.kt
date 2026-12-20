@@ -54,6 +54,8 @@ class InsightsScreenTest {
         override suspend fun history() = HistorySettings()
         override suspend fun daysToDelete(settings: HistorySettings) = 0
         override suspend fun changeHistory(settings: HistorySettings) {}
+        override suspend fun daysBefore(day: LocalDate) = 0
+        override suspend fun deleteBefore(day: LocalDate) {}
         override fun device() = DeviceInfo("test", batteryUnrestricted = true)
     }
 

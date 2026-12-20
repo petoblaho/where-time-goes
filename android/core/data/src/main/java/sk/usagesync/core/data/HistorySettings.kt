@@ -15,6 +15,18 @@ data class HistorySettings(val keepDays: Int? = null, val keepHours: Boolean = t
 
     companion object {
         const val MIN_KEEP_DAYS = 30
+
+        /** How many days before today the collector looks for days that are missing or incomplete. */
+        const val COLLECT_BACK_DAYS = 9L
+
+        /** The newest days that can't be deleted by hand, today included; see [latestCutoff]. */
+        const val ALWAYS_KEPT_DAYS = COLLECT_BACK_DAYS + 2
+
+        /**
+         * The last day to delete up to (it stays): the collector would bring back later ones. One
+         * day more than it looks back, since the local date can step back (a flight west).
+         */
+        fun latestCutoff(today: LocalDate): LocalDate = today.minusDays(ALWAYS_KEPT_DAYS - 1)
     }
 }
 

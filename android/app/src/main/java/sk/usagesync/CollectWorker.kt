@@ -51,9 +51,6 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         private const val TAG = "UsageSync"
         private const val PERIODIC_NAME = "usage-collect"
 
-        /** How far back to look for days that are missing or incomplete. */
-        private const val BACKFILL_DAYS = 9L
-
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<CollectWorker>(6, TimeUnit.HOURS, 1, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
@@ -64,7 +61,7 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         }
 
         /**
-         * Collects every day of the last [BACKFILL_DAYS] that isn't stored as complete yet:
+         * Collects every day of the last [HistorySettings.COLLECT_BACK_DAYS] that isn't stored as complete yet:
          * on first run that backfills what Android still has, later it's usually just today
          * and yesterday. Runs one collection at a time, on the IO dispatcher (binder calls,
          * Keystore, disk). Returns the days written.
@@ -83,7 +80,7 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             if (!UsageCollector.hasUsageAccess(context)) return 0
             val store = UsageStore.get(context)
             val done = store.completeDays()
-            val days = (0..BACKFILL_DAYS).map { today.minusDays(it) }.filter { it !in done }
+            val days = (0..HistorySettings.COLLECT_BACK_DAYS).map { today.minusDays(it) }.filter { it !in done }
 
             val now = System.currentTimeMillis()
             var written = 0
@@ -112,6 +109,18 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     preferences.save(settings)
                     preferences.startPruning(today)
                     UsageStore.get(context).prune(settings, today)
+                }
+            }
+
+        /**
+         * Deletes the stored days before [day], once; the history settings stay. Like
+         * [changeHistory], it waits for a running collection and isn't cancelled halfway.
+         */
+        suspend fun deleteBefore(context: Context, day: LocalDate): Unit =
+            withContext(NonCancellable + Dispatchers.IO) {
+                lock.withLock {
+                    require(day <= HistorySettings.latestCutoff(LocalDate.now())) { "$day would be collected again" }
+                    UsageStore.get(context).deleteBefore(day)
                 }
             }
 
