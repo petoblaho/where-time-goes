@@ -27,12 +27,12 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.UsageSync">
 
-        <!-- Short name under the launcher icon, where the full name would be cut off.
-             Everywhere else (system settings, usage access list, notifications) shows the app label. -->
+        <!-- Name under the launcher icon, with spaces so a launcher that cuts it keeps whole words.
+             System settings and the usage access list show the app label. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="WTG">
+            android:label="Where Time Goes">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
