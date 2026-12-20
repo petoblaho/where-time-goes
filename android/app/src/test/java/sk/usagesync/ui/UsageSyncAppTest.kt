@@ -457,6 +457,17 @@ class UsageSyncAppTest {
     }
 
     @Test
+    fun `the name dialog passes on what was typed`() {
+        var named: String? = null
+        compose.setContent {
+            UsageSyncTheme { CategoryNameDialog("New category", "Create", onDismiss = {}, onConfirm = { named = it }) }
+        }
+        compose.onNode(hasSetTextAction()).performTextInput("Evening")
+        compose.onNodeWithText("Create").performClick()
+        assertEquals("Evening", named)
+    }
+
+    @Test
     fun `a new category can be made from the detail and holds the app`() {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
@@ -464,6 +475,7 @@ class UsageSyncAppTest {
         compose.onNodeWithText("YouTube").performClick()
         compose.onNodeWithContentDescription("Category: Other. Change category").performClick()
         compose.onNodeWithText("New category…").performClick()
+        compose.onNodeWithText("New category").assertExists()
         compose.onNode(hasSetTextAction()).performTextInput("Evening")
         compose.onNodeWithText("Create").performClick()
         compose.waitForIdle()
@@ -480,6 +492,7 @@ class UsageSyncAppTest {
         openTab("Settings")
 
         compose.onNodeWithText("Add category").performScrollTo().performClick()
+        compose.onNodeWithText("New category").assertExists()
         compose.onNode(hasSetTextAction()).performTextInput("Work")
         compose.onNodeWithText("Create").performClick()
         compose.waitForIdle()
