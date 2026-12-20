@@ -15,6 +15,12 @@ internal object AppIcons {
     val Settings by lazy {
         icon("Settings", "M4,7h10M18,7h2M4,17h2M10,17h10M14,7a2,2 0 1,0 4,0a2,2 0 1,0 -4,0M6,17a2,2 0 1,0 4,0a2,2 0 1,0 -4,0")
     }
+    val Previous by lazy { icon("Previous", "M15,6l-6,6 6,6", mirrored = true) }
+    val Next by lazy { icon("Next", "M9,6l6,6 -6,6", mirrored = true) }
+    val Refresh by lazy { icon("Refresh", "M20,12a8,8 0 1,1 -2.3,-5.7L20,8.5M20,4v4.5h-4.5") }
+    val Phone by lazy {
+        icon("Phone", "M9.5,3h5a2.5,2.5 0 0,1 2.5,2.5v13a2.5,2.5 0 0,1 -2.5,2.5h-5a2.5,2.5 0 0,1 -2.5,-2.5v-13a2.5,2.5 0 0,1 2.5,-2.5M11,18h2")
+    }
     val Back by lazy { icon("Back", "M19,12H5M11,6l-6,6 6,6", mirrored = true) }
 
     private fun icon(name: String, path: String, mirrored: Boolean = false): ImageVector =

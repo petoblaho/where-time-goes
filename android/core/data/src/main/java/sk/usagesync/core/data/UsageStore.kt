@@ -74,6 +74,13 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
     override suspend fun collectedDays(from: LocalDate, to: LocalDate): Map<LocalDate, Boolean> =
         dao.collectedDaysBetween(from.toString(), to.toString()).associate { LocalDate.parse(it.day) to it.complete }
 
+    /**
+     * A day's time in front per local clock hour, for hours with use. Adds up to the day's total;
+     * empty when hours weren't stored (older days, or turned off in the history settings).
+     */
+    suspend fun hourTotals(day: LocalDate, includeSystem: Boolean): Map<Int, Long> =
+        dao.hourTotals(day.toString(), includeSystem).associate { it.hour to it.foregroundMs }
+
     override suspend fun lastCollectedAtOrNull(): Long? = dao.lastCollectedAt()
 
     /** Per-day totals for [from]..[to], leaving out [excluded] packages (e.g. the launcher). */

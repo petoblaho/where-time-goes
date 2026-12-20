@@ -136,11 +136,28 @@ class UsageSyncAppTest {
     fun `today shows the total and each app`() {
         setApp(access = true)
 
-        compose.onNodeWithText("1 h 40 min").assertIsDisplayed()
+        compose.onNodeWithText("1h 40m").assertIsDisplayed()
         compose.onNodeWithText("12 launches", substring = true).assertIsDisplayed()
         compose.onNodeWithText("YouTube").assertIsDisplayed()
-        compose.onNodeWithText("1 h 15 min").assertIsDisplayed()
+        compose.onNodeWithText("1h 15m").assertIsDisplayed()
         compose.onNodeWithText("8 launches · 25 %").assertIsDisplayed()
+    }
+
+    @Test
+    fun `today is compared with yesterday and split by hour`() {
+        setApp(access = true, loader = FakeLoader { _, _ -> sampleDay.copy(previousMs = 138 * min, hours = mapOf(9 to 60 * min, 20 to 40 * min)) })
+
+        compose.onNodeWithText("38m less than all of yesterday").assertIsDisplayed()
+        compose.onNodeWithText("By hour").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Most between 9:00 and 10:00", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `without a day before or stored hours their parts are left out`() {
+        setApp(access = true)
+
+        compose.onNodeWithText("yesterday", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("By hour").assertDoesNotExist()
     }
 
     @Test
@@ -155,7 +172,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = FakeLoader { _, _ -> emptyDay.copy(hasData = false) })
 
         compose.onNodeWithText("No data stored for this day.").assertIsDisplayed()
-        compose.onNodeWithText("0 min").assertDoesNotExist()
+        compose.onNodeWithText("0m").assertDoesNotExist()
     }
 
     @Test
@@ -181,7 +198,7 @@ class UsageSyncAppTest {
         compose.waitForIdle()
 
         now = today.plusDays(1)
-        compose.onNodeWithText("Collect now").performClick() // any recomposition picks up the date
+        compose.onNodeWithContentDescription("Collect now").performClick() // any recomposition picks up the date
         compose.waitForIdle()
 
         assertEquals(today.plusDays(1), loader.calls.last().first)
@@ -194,7 +211,7 @@ class UsageSyncAppTest {
         setApp(access = true, collect = { ++runs })
         compose.onNodeWithText("YouTube").assertIsDisplayed()
 
-        compose.onNodeWithText("Collect now").performClick()
+        compose.onNodeWithContentDescription("Collect now").performClick()
 
         compose.onNodeWithText("YouTube").assertIsDisplayed()
     }
@@ -246,7 +263,7 @@ class UsageSyncAppTest {
         compose.waitForIdle()
         val loadsAfterStart = loader.calls.size
 
-        compose.onNodeWithText("Collect now").performClick()
+        compose.onNodeWithContentDescription("Collect now").performClick()
         compose.waitForIdle()
 
         assertEquals(2, runs) // once on resume, once on the button
@@ -317,7 +334,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
         openTab("Trends")
 
-        compose.onNodeWithText("1 h 40 min a day").assertIsDisplayed()
+        compose.onNodeWithText("1h 40m a day").assertIsDisplayed()
         compose.onNodeWithText("30 days").performClick()
         compose.waitForIdle()
 
@@ -330,7 +347,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
 
         compose.onNodeWithText("YouTube").performClick()
-        compose.onNodeWithText(": 1 h, 7 launches", substring = true).assertIsDisplayed()
+        compose.onNodeWithText(": 1h, 7 launches", substring = true).assertIsDisplayed()
         assertEquals("com.google.android.youtube", loader.appCalls.last())
 
         compose.onNodeWithContentDescription("Back").performClick()

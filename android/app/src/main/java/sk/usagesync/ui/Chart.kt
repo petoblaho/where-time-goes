@@ -88,7 +88,7 @@ internal fun chartDescription(days: List<LocalDate>, values: List<Long?>, averag
     val busiest = values.withIndex().filter { it.value != null }.maxByOrNull { it.value!! }
     return buildString {
         append("Daily time from ${dayTitle(days.first(), today)} to ${dayTitle(days.last(), today)}.")
-        if (averageMs != null) append(" Average ${formatDuration(averageMs.toLong())}.")
-        if (busiest != null) append(" Most on ${dayTitle(days[busiest.index], today)}: ${formatDuration(busiest.value!!)}.")
+        if (averageMs != null) append(" Average ${spokenDuration(averageMs.toLong())}.")
+        if (busiest != null) append(" Most on ${dayTitle(days[busiest.index], today)}: ${spokenDuration(busiest.value!!)}.")
     }
 }

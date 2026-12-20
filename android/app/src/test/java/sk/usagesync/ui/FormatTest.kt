@@ -10,12 +10,12 @@ class FormatTest {
 
     @Test
     fun `durations round to whole minutes half up`() {
-        assertEquals("0 min", formatDuration(29_999))
-        assertEquals("1 min", formatDuration(30_000))
-        assertEquals("59 min", formatDuration(59 * 60_000L))
-        assertEquals("1 h", formatDuration(60 * 60_000L))
-        assertEquals("1 h 5 min", formatDuration(65 * 60_000L))
-        assertEquals("2 h", formatDuration(119 * 60_000L + 30_000))
+        assertEquals("0m", formatDuration(29_999))
+        assertEquals("1m", formatDuration(30_000))
+        assertEquals("59m", formatDuration(59 * 60_000L))
+        assertEquals("1h", formatDuration(60 * 60_000L))
+        assertEquals("1h 05m", formatDuration(65 * 60_000L))
+        assertEquals("2h", formatDuration(119 * 60_000L + 30_000))
     }
 
     @Test
@@ -46,5 +46,28 @@ class FormatTest {
         assertEquals("2.0 GB", formatBytes(2L * 1024 * 1024 * 1024, Locale.UK))
         assertEquals("1.0 MB", formatBytes(1_048_575, Locale.UK))
         assertEquals("10 KB", formatBytes(10_230, Locale.UK))
+    }
+
+    @Test
+    fun `spoken durations use words`() {
+        assertEquals("0 minutes", spokenDuration(0))
+        assertEquals("1 hour", spokenDuration(60 * 60_000L))
+        assertEquals("2 hours 1 minute", spokenDuration(121 * 60_000L))
+    }
+
+    @Test
+    fun `a day is compared by the minutes shown`() {
+        val min = 60_000L
+        assertEquals("38m less than all of yesterday", comparison(252 * min, 290 * min, isToday = true))
+        assertEquals("1h 05m more than the day before", comparison(165 * min, 100 * min, isToday = false))
+        assertEquals("Same as the day before", comparison(100 * min + 10_000, 100 * min, isToday = false))
+    }
+
+    @Test
+    fun `the busiest hour is spoken`() {
+        assertEquals(
+            "Time per hour. Most between 20:00 and 21:00: 34 minutes.",
+            hoursDescription(mapOf(7 to 60_000L, 20 to 34 * 60_000L)),
+        )
     }
 }
