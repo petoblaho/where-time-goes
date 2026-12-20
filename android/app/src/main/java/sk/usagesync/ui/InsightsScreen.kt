@@ -98,8 +98,10 @@ fun InsightsScreen(
                 } else {
                     item(key = "pickups") { PickupsCard(insights, end) }
                     item(key = "quick") { QuickChecksCard(insights) }
-                    item(key = "day") { DayEdgesRow(insights) }
-                    item(key = "night") { LateNightCard(insights, end) }
+                    if (insights.hasTimesOfDay) {
+                        item(key = "day") { DayEdgesRow(insights) }
+                        item(key = "night") { LateNightCard(insights, end) }
+                    }
                     insights.longestSession?.let { longest -> item(key = "longest") { LongestCard(longest, end) } }
                     if (insights.mostOpened.isNotEmpty()) {
                         item(key = "opened-title") {

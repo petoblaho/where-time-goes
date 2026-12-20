@@ -5,14 +5,17 @@ import sk.usagesync.core.tools.RankedApp
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** One day's habits as the Insights screen shows them; see [DayHabits]. Times are local. */
+/**
+ * One day's habits as the Insights screen shows them; see [DayHabits]. Times are local; they
+ * and [lateNightMs] are null when the history settings keep no hours.
+ */
 data class DayInsight(
     val pickups: Int,
     val quickChecks: Int,
     val longestSessionMs: Long,
     val firstUse: LocalTime?,
     val lastUse: LocalTime?,
-    val lateNightMs: Long,
+    val lateNightMs: Long?,
 )
 
 /**
@@ -37,7 +40,10 @@ data class Insights(val days: List<InsightDay>, val mostOpened: List<RankedApp>)
 
     val pickupsAverage: Double? get() = whole.averageOrNull { it.pickups.toDouble() }
     val quickChecksAverage: Double? get() = whole.averageOrNull { it.quickChecks.toDouble() }
-    val lateNightAverageMs: Double? get() = whole.averageOrNull { it.lateNightMs.toDouble() }
+    val lateNightAverageMs: Double? get() = whole.mapNotNull { it.lateNightMs }.averageOrNull { it.toDouble() }
+
+    /** False when no day has a late-night time: hours are turned off. */
+    val hasTimesOfDay: Boolean get() = days.any { it.insight?.lateNightMs != null }
 
     /** Of all pickups on the days with habits, today's included; null without any pickup. */
     val quickCheckShare: Double?

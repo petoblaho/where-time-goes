@@ -98,4 +98,15 @@ class InsightsTest {
         assertEquals(LocalTime.of(7, 15), insight.firstUse)
         assertNull(insight.lastUse)
     }
+
+    @Test
+    fun `with hours turned off there are no times of day`() {
+        val off = DayInsight(10, 2, 5 * min, null, null, null)
+        val w = week(off, off)
+
+        assertTrue(!w.hasTimesOfDay)
+        assertNull(w.lateNightAverageMs)
+        assertNull(w.usualFirstUse)
+        assertEquals(10.0, w.pickupsAverage!!, 0.0)
+    }
 }
