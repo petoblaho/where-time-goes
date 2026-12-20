@@ -45,9 +45,19 @@ internal data class Bar(
     val dashed: Boolean = false,
 )
 
-/** Bars side by side; with [showValues], each has its time above and its label below. */
+/**
+ * Bars side by side; with [showValues], each has its value above and its label below.
+ * [valueLabel] writes the value: a time by default, a count where [Bar.ms] holds one.
+ */
 @Composable
-internal fun Bars(bars: List<Bar>, barHeight: Dp, showValues: Boolean, description: String, modifier: Modifier = Modifier) {
+internal fun Bars(
+    bars: List<Bar>,
+    barHeight: Dp,
+    showValues: Boolean,
+    description: String,
+    modifier: Modifier = Modifier,
+    valueLabel: (Long) -> String = ::formatClock,
+) {
     val max = (bars.maxOfOrNull { it.ms ?: 0L } ?: 0L).coerceAtLeast(1L)
     val colors = MaterialTheme.colorScheme
     Row(
@@ -61,7 +71,7 @@ internal fun Bars(bars: List<Bar>, barHeight: Dp, showValues: Boolean, descripti
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (showValues) SmallLabel(bar.ms?.let(::formatClock) ?: "", colors.onSurfaceVariant)
+                if (showValues) SmallLabel(bar.ms?.let(valueLabel) ?: "", colors.onSurfaceVariant)
                 if (bar.ms == null) {
                     Box(Modifier.size(4.dp).background(colors.outline, CircleShape))
                 } else {
