@@ -11,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import sk.usagesync.core.data.HistoryPreferences
+import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.data.UsageCollector
 import sk.usagesync.core.data.UsageStore
 import sk.usagesync.core.tools.ToolResult
@@ -78,6 +80,15 @@ class MainActivity : ComponentActivity() {
                 lastCollectedAt = stats.lastCollectedAt,
             )
         }
+
+        override suspend fun history() = io { HistoryPreferences(applicationContext).load() }
+
+        override suspend fun daysToDelete(settings: HistorySettings) = io {
+            UsageStore.get(applicationContext).daysToDelete(settings, LocalDate.now())
+        }
+
+        override suspend fun changeHistory(settings: HistorySettings) =
+            CollectWorker.changeHistory(applicationContext, settings)
 
         override fun device() = DeviceInfo(
             version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?",

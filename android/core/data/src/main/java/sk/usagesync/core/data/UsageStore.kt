@@ -49,6 +49,16 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
     /** Removes zero days from before the first use; see `UsageDao.deleteLeadingEmptyDays`. */
     suspend fun deleteFalseZeroDays() = dao.deleteLeadingEmptyDays()
 
+    /** How many stored days [settings] would delete on [today]. */
+    suspend fun daysToDelete(settings: HistorySettings, today: LocalDate): Int =
+        settings.oldestKept(today)?.let { dao.daysBefore(it.toString()) } ?: 0
+
+    /** Deletes what [settings] says not to keep. */
+    suspend fun prune(settings: HistorySettings, today: LocalDate) {
+        settings.oldestKept(today)?.let { dao.deleteBefore(it.toString()) }
+        if (!settings.keepHours) dao.deleteAllHours()
+    }
+
     suspend fun appsForDay(day: LocalDate): List<AppDay> =
         dao.appsForDay(day.toString()).map { AppDay(day, it.pkg, it.label, it.foregroundMs, it.launches, it.isSystem, it.pipMs) }
 

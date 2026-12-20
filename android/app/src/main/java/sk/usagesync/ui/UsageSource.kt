@@ -1,5 +1,6 @@
 package sk.usagesync.ui
 
+import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.tools.AppUsage
 import sk.usagesync.core.tools.DailyTotals
 import sk.usagesync.core.tools.TopApps
@@ -29,6 +30,15 @@ interface UsageSource {
     suspend fun trend(end: LocalDate, days: Int): Trend
     suspend fun appHistory(pkg: String, end: LocalDate, days: Int): AppHistory
     suspend fun settings(): SettingsInfo
+
+    /** What history is kept; doesn't need the database. */
+    suspend fun history(): HistorySettings
+
+    /** How many stored days [settings] would delete. */
+    suspend fun daysToDelete(settings: HistorySettings): Int
+
+    /** Saves [settings] and deletes what they don't keep. */
+    suspend fun changeHistory(settings: HistorySettings)
 
     /** Cheap and never fails: no database involved. */
     fun device(): DeviceInfo

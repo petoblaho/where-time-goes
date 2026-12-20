@@ -14,6 +14,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import sk.usagesync.core.data.DatabaseKeyException
+import sk.usagesync.core.data.HistoryPreferences
+import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.data.UsageCollector
 import sk.usagesync.core.data.UsageStore
 import java.time.LocalDate
@@ -73,6 +75,7 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             val store = UsageStore.get(context)
             val zone = ZoneId.systemDefault()
             val today = LocalDate.now(zone)
+            val history = HistoryPreferences(context).load()
             val done = store.completeDays()
             val days = (0..BACKFILL_DAYS).map { today.minusDays(it) }.filter { it !in done }
 
@@ -81,10 +84,24 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             UsageCollector.collect(context, days).forEach { (day, collected) ->
                 val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                 val complete = now >= dayEnd && !collected.cut
-                if (store.saveDay(day, collected.apps, complete, collectedAt = now)) written++
+                val apps = if (history.keepHours) collected.apps else collected.apps.map { it.copy(hours = emptyList()) }
+                if (store.saveDay(day, apps, complete, collectedAt = now)) written++
             }
             store.deleteFalseZeroDays()
+            store.prune(history, today)
             written
+        }
+
+        /**
+         * Saves what history to keep and deletes the rest. Waits for a running collection, so
+         * that one can't store anything by the old settings afterwards. The settings are saved
+         * first: if deleting fails, the next collection does it.
+         */
+        suspend fun changeHistory(context: Context, settings: HistorySettings): Unit = withContext(Dispatchers.IO) {
+            lock.withLock {
+                HistoryPreferences(context).save(settings)
+                UsageStore.get(context).prune(settings, LocalDate.now())
+            }
         }
 
         private val lock = Mutex()

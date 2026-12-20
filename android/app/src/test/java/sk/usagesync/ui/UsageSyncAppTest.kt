@@ -20,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import sk.usagesync.core.data.DatabaseKeyException
+import sk.usagesync.core.data.HistorySettings
 import sk.usagesync.core.tools.DailyTotals
 import sk.usagesync.core.tools.DayTotal
 import sk.usagesync.core.tools.RankedApp
@@ -62,6 +63,11 @@ class UsageSyncAppTest {
         }
         var settingsAnswer: () -> SettingsInfo = { SettingsInfo(3 * 1024 * 1024 / 2, today.minusDays(40), 41, null) }
         override suspend fun settings() = settingsAnswer()
+        var history = HistorySettings()
+        var daysToDelete = 0
+        override suspend fun history() = history
+        override suspend fun daysToDelete(settings: HistorySettings) = daysToDelete
+        override suspend fun changeHistory(settings: HistorySettings) { history = settings }
         override fun device() = DeviceInfo("0.4-local", batteryUnrestricted = false)
     }
 
@@ -359,5 +365,55 @@ class UsageSyncAppTest {
         compose.onNodeWithText("key of the usage database is no longer available", substring = true).assertExists()
         compose.onNodeWithText("App battery settings").assertExists()
         compose.onNodeWithText("0.4-local").assertExists()
+    }
+
+    @Test
+    fun `shortening the history deletes days only after a confirmation`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        loader.daysToDelete = 12
+        setApp(access = true, loader = loader)
+        compose.onNodeWithText("Settings").performClick()
+
+        compose.onNodeWithText("30 days").performScrollTo().performClick()
+        compose.onNodeWithText("This deletes 12 stored days older than 30 days. They can't be brought back.").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertEquals(HistorySettings(), loader.history)
+
+        compose.onNodeWithText("30 days").performScrollTo().performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitForIdle()
+        assertEquals(HistorySettings(keepDays = 30), loader.history)
+    }
+
+    @Test
+    fun `a limit that deletes nothing is saved right away`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        compose.onNodeWithText("Settings").performClick()
+
+        compose.onNodeWithText("365 days").performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertEquals(HistorySettings(keepDays = 365), loader.history)
+        compose.onNodeWithText("Delete history?").assertDoesNotExist()
+    }
+
+    @Test
+    fun `turning hours off asks first, turning them on doesn't`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        compose.onNodeWithText("Settings").performClick()
+
+        compose.onNodeWithText("Store time per hour").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(true, loader.history.keepHours)
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitForIdle()
+        assertEquals(false, loader.history.keepHours)
+
+        compose.onNodeWithText("Store time per hour").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(true, loader.history.keepHours)
     }
 }
