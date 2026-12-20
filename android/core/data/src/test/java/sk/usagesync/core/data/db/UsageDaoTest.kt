@@ -280,17 +280,17 @@ class UsageDaoTest {
     }
 
     @Test
-    fun `zero days before the first use are removed, later ones stay`() = runTest {
+    fun `confirmed zero days before the first use stay`() = runTest {
         dao.saveDay("2026-12-10", emptyList(), emptyList(), true, 1)
-        dao.deleteLeadingEmptyDays()
-        assertEquals(0L, dao.storedTotal("2026-12-10")) // nothing to compare with yet
-
         dao.saveDay("2026-12-11", listOf(usage("2026-12-11", "a", 5_000)), listOf(app("a")), true, 1)
-        dao.saveDay("2026-12-12", emptyList(), emptyList(), true, 1)
-        dao.deleteLeadingEmptyDays()
 
+        dao.deleteLeadingEmptyDays()
+        assertEquals(0L, dao.storedTotal("2026-12-10"))
+
+        // As if a version without the check had stored them.
+        dao.deleteLeadingEmptyDays(checked = CALC_VERSION + 1)
         assertNull(dao.storedTotal("2026-12-10"))
-        assertEquals(0L, dao.storedTotal("2026-12-12"))
+        assertEquals(5_000L, dao.storedTotal("2026-12-11"))
     }
 
     @Test

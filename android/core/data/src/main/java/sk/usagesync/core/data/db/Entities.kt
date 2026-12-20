@@ -22,14 +22,15 @@ data class AppEntity(
  * Version of the usage calculation. Raise it when the numbers change: days stored by an older
  * version are then collected again while Android still has their events.
  * 2: picture-in-picture time. 3: time per hour.
+ * 4: days Android has dropped, or dropped the start of, are told apart from whole ones.
  */
-const val CALC_VERSION = 3
+const val CALC_VERSION = 4
 
 /** The last [CALC_VERSION] that changed a day's times; later ones only added detail to them. */
 const val TIMES_VERSION = 2
 
-/** Since this [CALC_VERSION], a day Android had already dropped the start of isn't complete. */
-const val CUT_DAYS_VERSION = 3
+/** Since this [CALC_VERSION], `complete` and zero days can be trusted; see [UsageDao.saveDay]. */
+const val CUT_DAYS_VERSION = 4
 
 /**
  * One row per collected day, including days with no use, so "no use" (0) and "no data"
