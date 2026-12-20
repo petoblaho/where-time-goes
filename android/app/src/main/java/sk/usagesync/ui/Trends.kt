@@ -38,7 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import sk.usagesync.core.data.DatabaseKeyException
+import sk.usagesync.core.tools.DailyTotals
 import java.time.LocalDate
+import kotlin.math.abs
 
 /** Loading state shared by Trends and App detail: keeps old data on screen while reloading. */
 internal sealed interface Load<out T> {
@@ -180,9 +182,11 @@ private fun TrendCard(trend: Trend, today: LocalDate) {
                 autoSize = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 52.sp),
                 maxLines = 1,
             )
+            // The comparison when there is one: it says more than the period's total.
             fun summary(format: (Long) -> String) =
                 if (oneDay) daySubtitle(today, today)
-                else "${format(trend.top.totalMs)} in total, ${dayTitle(trend.days.first(), today)} to today"
+                else trendTakeaway(trend.totals, trend.previousAverageMs, format)
+                    ?: "${format(trend.top.totalMs)} in total, ${dayTitle(trend.days.first(), today)} to today"
             Text(
                 summary(::formatDuration),
                 Modifier.semantics { contentDescription = summary(::spokenDuration) },
@@ -197,9 +201,52 @@ private fun TrendCard(trend: Trend, today: LocalDate) {
                     today = today,
                     modifier = Modifier.padding(top = 12.dp),
                 )
+                if (lightAndHeavy(trend.totals, today) != null) {
+                    Text(
+                        lightAndHeavy(trend.totals, today, ::formatDuration).orEmpty(),
+                        Modifier.padding(top = 8.dp).semantics {
+                            contentDescription = lightAndHeavy(trend.totals, today, ::spokenDuration).orEmpty()
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             } else if (trend.hours.isNotEmpty()) {
                 HourBars(trend.hours, Modifier.padding(top = 12.dp))
             }
         }
     }
+}
+
+/** Differences under this many minutes a day read as the same. */
+private const val SAME_MINUTES = 5
+
+/**
+ * "22m a day less than the 7 days before": the period's daily average against the average of
+ * the days just before. Null when either has too few whole days to say.
+ */
+internal fun trendTakeaway(totals: DailyTotals, previousAverageMs: Double?, format: (Long) -> String = ::formatDuration): String? {
+    val average = totals.steadyAverageMs() ?: return null
+    if (previousAverageMs == null) return null
+    val minutes = (average / 60_000).roundHalfUp() - (previousAverageMs / 60_000).roundHalfUp()
+    val before = "the ${totals.days.size} days before"
+    return when {
+        abs(minutes) < SAME_MINUTES -> "About the same as $before"
+        minutes < 0 -> "${format(-minutes * 60_000)} a day less than $before"
+        else -> "${format(minutes * 60_000)} a day more than $before"
+    }
+}
+
+/**
+ * "Lightest day: Tue 8 Dec, 1h 20m. Heaviest: Sat 5 Dec, 5h 02m." Whole days only, so a day
+ * that isn't over can't be the lightest. Null when there are too few of them or all are equal.
+ */
+internal fun lightAndHeavy(totals: DailyTotals, today: LocalDate, format: (Long) -> String = ::formatDuration): String? {
+    val whole = totals.days.filter { !it.partial && it.foregroundMs != null }
+    if (whole.size < MIN_DAYS_FOR_USUAL) return null
+    val light = whole.minBy { it.foregroundMs!! }
+    val heavy = whole.maxBy { it.foregroundMs!! }
+    if (light.foregroundMs == heavy.foregroundMs) return null
+    return "Lightest day: ${dayTitle(light.day, today)}, ${format(light.foregroundMs!!)}. " +
+        "Heaviest: ${dayTitle(heavy.day, today)}, ${format(heavy.foregroundMs!!)}."
 }

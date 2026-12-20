@@ -2,7 +2,6 @@ package sk.usagesync.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -443,6 +442,9 @@ class UsageSyncAppTest {
 
         compose.onNodeWithText("YouTube").performClick()
         compose.onNodeWithText("7-day total").assertIsDisplayed()
+        // Shown instead of the package name.
+        compose.onNodeWithText("About 7 opens a day · under a minute each").assertIsDisplayed()
+        compose.onNodeWithText("com.google.android.youtube").assertDoesNotExist()
         assertEquals("com.google.android.youtube", loader.appCalls.last())
 
         compose.onNodeWithContentDescription("Back").performClick()
@@ -620,9 +622,9 @@ class UsageSyncAppTest {
         openTab("Settings")
 
         compose.onNodeWithText("Phone only").assertExists()
-        compose.onAllNodesWithText("Planned").assertCountEquals(2)
-        compose.onNodeWithText("Sync to cloud").assertHasNoClickAction()
-        compose.onNodeWithText("Phone + relay connector").assertHasNoClickAction()
+        compose.onNodeWithText("Planned for later", substring = true).assertHasNoClickAction()
+        compose.onNodeWithText("Sync to cloud").assertDoesNotExist()
+        compose.onNodeWithText("Phone + relay connector").assertDoesNotExist()
     }
 
     @Test
