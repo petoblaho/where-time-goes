@@ -34,6 +34,9 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
@@ -47,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,8 +60,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.DatabaseKeyException
+import sk.usagesync.core.tools.CategoryTotal
 import sk.usagesync.core.tools.RankedApp
+import sk.usagesync.core.tools.byCategory
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -90,6 +98,9 @@ fun TodayScreen(
     val currentDay = today()
     val day = pinnedDay ?: currentDay
     var includeSystem by rememberSaveable { mutableStateOf(false) }
+    var byCategory by rememberSaveable { mutableStateOf(false) }
+    // Category names, a list so it survives the App detail and a rotation.
+    var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var retry by remember { mutableStateOf(0) }
     var state by remember { mutableStateOf<DayState>(DayState.Loading) }
 
@@ -133,7 +144,14 @@ fun TodayScreen(
                     action = { if (s.canRetry) OutlinedButton(onClick = { retry++ }) { Text("Try again") } },
                 )
             }
-            is DayState.Loaded -> dayContent(s.usage, s.day, currentDay, onOpenApp = { onOpenApp(it, s.day) })
+            is DayState.Loaded -> dayContent(
+                s.usage, s.day, currentDay,
+                onOpenApp = { onOpenApp(it, s.day) },
+                byCategory = byCategory,
+                onByCategory = { byCategory = it },
+                expanded = expanded,
+                onToggle = { name -> expanded = if (name in expanded) expanded - name else expanded + name },
+            )
         }
     }
 }
@@ -207,7 +225,16 @@ private fun Header(
     }
 }
 
-private fun LazyListScope.dayContent(usage: DayUsage, day: LocalDate, today: LocalDate, onOpenApp: (String) -> Unit) {
+private fun LazyListScope.dayContent(
+    usage: DayUsage,
+    day: LocalDate,
+    today: LocalDate,
+    onOpenApp: (String) -> Unit,
+    byCategory: Boolean,
+    onByCategory: (Boolean) -> Unit,
+    expanded: List<String>,
+    onToggle: (String) -> Unit,
+) {
     val apps = usage.apps
     if (usage.updatedAt == null && apps.apps.isEmpty()) {
         item(key = "message") {
@@ -225,9 +252,118 @@ private fun LazyListScope.dayContent(usage: DayUsage, day: LocalDate, today: Loc
         return
     }
     if (usage.hours.isNotEmpty()) item(key = "hours") { HourCard(usage.hours) }
-    item(key = "apps") { Text("Top apps", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp)) }
-    items(apps.apps, key = { "app:" + it.pkg }) {
-        AppRow(it, top = apps.apps.first().foregroundMs, onClick = { onOpenApp(it.pkg) })
+    item(key = "apps") { ListHeader(byCategory, onByCategory) }
+    val top = apps.apps.first().foregroundMs
+    if (!byCategory) {
+        items(apps.apps, key = { "app:" + it.pkg }) {
+            AppRow(it, top = top, onClick = { onOpenApp(it.pkg) })
+        }
+        return
+    }
+    val categories = apps.byCategory { usage.categories[it] ?: AppCategory.OTHER }
+    val topCategory = categories.maxOf { it.foregroundMs }
+    for (category in categories) {
+        val open = category.category.name in expanded
+        item(key = "category:" + category.category.name) {
+            CategoryRow(category, topCategory, open, onClick = { onToggle(category.category.name) })
+        }
+        if (open) {
+            items(category.apps, key = { "category:" + category.category.name + ":" + it.pkg }) {
+                AppRow(it, top = top, onClick = { onOpenApp(it.pkg) }, modifier = Modifier.padding(start = 24.dp))
+            }
+        }
+    }
+}
+
+/** "Top apps" or "Categories", with the switch between the two. */
+@Composable
+private fun ListHeader(byCategory: Boolean, onByCategory: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (byCategory) "Categories" else "Top apps",
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        SingleChoiceSegmentedButtonRow {
+            listOf(false to "Apps", true to "Categories").forEachIndexed { i, (value, label) ->
+                SegmentedButton(
+                    selected = byCategory == value,
+                    onClick = { onByCategory(value) },
+                    shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    icon = {},
+                    label = { Text(label, maxLines = 1) },
+                )
+            }
+        }
+    }
+}
+
+/** A category with its time, like an app row; opens to list its apps below it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CategoryRow(category: CategoryTotal, top: Long, open: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content) = categoryColors(category.category)
+    val label = category.category.label
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClickLabel = if (open) "Hide apps in $label" else "Show apps in $label", onClick = onClick)
+            .heightIn(min = 54.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(44.dp).background(container, MaterialShapes.Cookie4Sided.toShape()),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(AppIcons.category(category.category), contentDescription = null, Modifier.size(22.dp), tint = content)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    formatDuration(category.foregroundMs),
+                    Modifier.semantics { contentDescription = spokenDuration(category.foregroundMs) },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            Box(Modifier.fillMaxWidth().height(8.dp).background(colors.surfaceContainerHighest, CircleShape)) {
+                val part = if (top > 0) (category.foregroundMs.toFloat() / top).coerceIn(0f, 1f) else 0f
+                Box(Modifier.fillMaxWidth(part).widthIn(min = 8.dp).height(8.dp).background(colors.tertiary, CircleShape))
+            }
+            val count = category.apps.size
+            Text(
+                "$count ${if (count == 1) "app" else "apps"} · ${category.launches} launches · ${(category.share * 100).roundHalfUp()} %",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        Icon(
+            AppIcons.Expand,
+            contentDescription = null, // the click label says it
+            Modifier.size(20.dp).rotate(if (open) 180f else 0f),
+            tint = colors.onSurfaceVariant,
+        )
+    }
+}
+
+/** A category's container and icon colours: the theme's three tonal pairs in turn, Other neutral. */
+@Composable
+internal fun categoryColors(category: AppCategory): Pair<Color, Color> {
+    val c = MaterialTheme.colorScheme
+    if (category == AppCategory.OTHER) return c.surfaceContainerHighest to c.onSurfaceVariant
+    return when (category.ordinal % 3) {
+        0 -> c.primaryContainer to c.onPrimaryContainer
+        1 -> c.secondaryContainer to c.onSecondaryContainer
+        else -> c.tertiaryContainer to c.onTertiaryContainer
     }
 }
 
@@ -292,9 +428,9 @@ private fun TotalCard(usage: DayUsage, day: LocalDate, today: LocalDate) {
 }
 
 @Composable
-internal fun AppRow(app: RankedApp, top: Long, onClick: () -> Unit) {
+internal fun AppRow(app: RankedApp, top: Long, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .clickable(onClickLabel = "Open ${app.label}", onClick = onClick)

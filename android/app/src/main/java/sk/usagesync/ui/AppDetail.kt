@@ -1,6 +1,8 @@
 package sk.usagesync.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,13 +13,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,6 +43,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import sk.usagesync.core.data.AppCategory
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.IsoFields
@@ -79,6 +99,7 @@ fun AppDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 AppHeader(history)
+                CategoryChip(history, onChoose = { source.chooseCategory(pkg, it) })
                 DayTiles(history.days.last(), today())
                 WeekStats(history)
                 WeeksCard(history, today())
@@ -95,6 +116,75 @@ private fun AppHeader(history: AppHistory) {
             Text(history.label, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(history.pkg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** A category the user picked here; its own object, so a late failure undoes only itself. */
+private class Choice(val category: AppCategory?)
+
+/**
+ * The app's category, and a menu to choose another or go back to what the app says. Shows the
+ * choice at once, also over a reload that was read before it was saved; if saving fails, the
+ * choice is taken back unless a newer one replaced it.
+ */
+@Composable
+private fun CategoryChip(history: AppHistory, onChoose: suspend (AppCategory?) -> Unit) {
+    var choice by remember(history.pkg) { mutableStateOf<Choice?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // Saves run one after another, so the last choice is also the one stored.
+    val saving = remember { Mutex() }
+    val current = choice
+    val chosen = if (current != null) current.category else history.chosenCategory
+    val shown = chosen ?: history.automaticCategory
+    fun choose(category: AppCategory?) {
+        menu = false
+        val mine = Choice(category)
+        val before = choice
+        choice = mine
+        scope.launch {
+            try {
+                saving.withLock { onChoose(category) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (choice === mine) choice = before
+            }
+        }
+    }
+    Box {
+        AssistChip(
+            onClick = { menu = true },
+            label = { Text(shown.label + if (chosen == null) "" else " · your choice") },
+            leadingIcon = { Icon(AppIcons.category(shown), contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
+            trailingIcon = { Icon(AppIcons.Expand, contentDescription = null, Modifier.size(AssistChipDefaults.IconSize)) },
+            modifier = Modifier.semantics { contentDescription = "Category: ${shown.label}. Change category" },
+        )
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text("Automatic (${history.automaticCategory.label})") },
+                onClick = { choose(null) },
+                trailingIcon = { if (chosen == null) Icon(AppIcons.Check, contentDescription = "Selected") },
+            )
+            HorizontalDivider()
+            AppCategory.entries.forEach { category ->
+                DropdownMenuItem(
+                    text = { Text(category.label) },
+                    onClick = { choose(category) },
+                    leadingIcon = { CategoryBadge(category) },
+                    trailingIcon = { if (chosen == category) Icon(AppIcons.Check, contentDescription = "Selected") },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CategoryBadge(category: AppCategory) {
+    val (container, content) = categoryColors(category)
+    Box(Modifier.size(32.dp).background(container, MaterialShapes.Cookie4Sided.toShape()), contentAlignment = Alignment.Center) {
+        Icon(AppIcons.category(category), contentDescription = null, Modifier.size(18.dp), tint = content)
     }
 }
 
