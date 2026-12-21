@@ -147,4 +147,18 @@ class PauseTest {
         context.getSharedPreferences("pause_card", Context.MODE_PRIVATE).edit().putInt("wait_seconds", 99).commit()
         assertEquals(3, preferences.waitSeconds())
     }
+
+    @Test
+    fun `a card that needs no numbers is known from the clock alone`() {
+        val noon = LocalTime.of(12, 0)
+        val night = LocalTime.of(23, 30)
+        assertEquals(PauseReason.EVERY_TIME, PauseRule("ig", PauseMode.EVERY_TIME).certainAt(noon))
+        assertEquals(PauseReason.LATE_NIGHT, PauseRule("ig").certainAt(night))
+        assertEquals(PauseReason.LATE_NIGHT, PauseRule("ig").certainAt(LocalTime.of(2, 0)))
+        assertNull(PauseRule("ig").certainAt(noon)) // by day only the numbers can tell
+        assertNull(PauseRule("ig", PauseMode.AFTER_LIMIT, 30).certainAt(night))
+        // Where it is certain, the numbers give the same reason.
+        val usual = PauseUsual(null, null, null)
+        assertEquals(PauseReason.LATE_NIGHT, PauseRule("ig").reasonAt(PauseMoment(night, 1, 0L, usual)))
+    }
 }
