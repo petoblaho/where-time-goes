@@ -172,7 +172,7 @@ class PauseService : Service() {
                     else if (front.pkg != opened) opened = null
                 }
                 if (front.pkg != frontBefore) limit = null
-                if (covered && front.pkg == lastCardPkg && PauseActivity.answeredId != lastCardId) lastCard?.let(::startActivity)
+                if (covered && front.pkg == lastCardPkg && PauseActivity.answeredId != lastCardId) lastCard?.let { startActivity(it) }
                 if (opened != null) answered = null
                 val rule = front.pkg?.let(rules::get)
                 if (rule != null && opened == rule.pkg) {
