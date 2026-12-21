@@ -35,6 +35,7 @@ import sk.usagesync.core.data.PauseRule
 import sk.usagesync.core.data.PauseUsual
 import sk.usagesync.core.data.UsageCollector
 import sk.usagesync.core.data.UsageStore
+import sk.usagesync.core.data.certainAt
 import sk.usagesync.core.data.pauseUsual
 import sk.usagesync.core.data.reasonAt
 import sk.usagesync.ui.formatDuration
@@ -44,19 +45,34 @@ import sk.usagesync.ui.plural
 import sk.usagesync.ui.tr
 import sk.usagesync.ui.spokenDuration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
  * Shows the pause card when an app the person chose comes to the front. Runs only while at
  * least one app has a pause, "Appear on top" is granted and usage access is there; see [sync].
  *
- * Battery: it reads the new usage events about once a second while the screen is on, and
- * sleeps while it is off. The heavier work (today's numbers for one app) happens only when a
- * chosen app is opened. No wakelock: with the screen off the phone may sleep.
+ * Speed: the app must not be seen before the card. The usage log is the only way to learn of
+ * an open without an accessibility service, and it tells only after the fact, so the new
+ * events are read about four times a second, and where the card is certain without the app's
+ * numbers ([certainAt], or a daily limit already reached today) the screen is shown first
+ * and its sentence filled in after ([PauseCardText]).
+ *
+ * Battery: that read is a small one, only while the screen is on; it sleeps while it is off.
+ * The heavier work (today's numbers for one app) happens only when a chosen app is opened.
+ * No wakelock: with the screen off the phone may sleep.
  */
 class PauseService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    // Only the watching coroutine touches these.
+    private val labels = HashMap<String, String>()
+
+    /** The card last put up, to put it up again if the app it covers comes over it; see [watch]. */
+    private var lastCard: Intent? = null
+    private var lastCardPkg: String? = null
+    private var lastCardId = 0L
     private var watching: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -121,6 +137,9 @@ class PauseService : Service() {
         var limit: Pair<String, Long>? = null
         // The app in front whose card was already shown since it was opened.
         var answered: String? = null
+        // Apps whose daily limit was reached, with the rule and day that holds for: until the
+        // day or the rule changes, every open of them gets the card, with no numbers needed.
+        val overLimit = HashMap<String, Pair<PauseRule, LocalDate>>()
         while (true) {
             if (!power.isInteractive) {
                 delay(SCREEN_OFF_POLL_MS)
@@ -135,6 +154,7 @@ class PauseService : Service() {
                 val now = System.currentTimeMillis()
                 val frontBefore = front.pkg
                 var opened: String? = null
+                var covered = false
                 val events = usage.queryEvents(from, now)
                 while (events.hasNextEvent()) {
                     events.getNextEvent(event)
@@ -144,21 +164,44 @@ class PauseService : Service() {
                     val pkg = event.packageName ?: continue
                     // Our own card over an app: that app is still the one in front.
                     if (event.className == PAUSE_CARD_CLASS) continue
+                    // An app that starts through a splash screen brings its next screen up over
+                    // a card that came quickly. While that card has no answer it goes on top again.
+                    if (pkg == lastCardPkg && event.timeStamp > lastCardId && event.timeStamp - lastCardId <= COVER_AGAIN_MS) covered = true
                     if (front.resumed(pkg, event.timeStamp)) opened = pkg
                     // A return to another app than the one opened in this same second.
                     else if (front.pkg != opened) opened = null
                 }
                 if (front.pkg != frontBefore) limit = null
+                if (covered && front.pkg == lastCardPkg && PauseActivity.answeredId != lastCardId) lastCard?.let { startActivity(it) }
                 if (opened != null) answered = null
                 val rule = front.pkg?.let(rules::get)
                 if (rule != null && opened == rule.pkg) {
+                    val time = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+                    // Known without the numbers: the screen first, so the app isn't seen, then the sentence.
+                    val sure = rule.certainAt(time.toLocalTime())
+                        ?: PauseReason.OVER_LIMIT.takeIf { overLimit[rule.pkg] == rule to time.toLocalDate() }
+                    if (sure != null) {
+                        answered = rule.pkg
+                        show(rule, sure, null, id = now)
+                    }
                     val moment = moment(rule.pkg, now)
                     val reason = rule.reasonAt(moment)
-                    if (reason != null) {
-                        answered = rule.pkg
-                        show(rule, reason, moment)
-                    } else {
-                        limit = limitDueAt(rule, moment.usedTodayMs, now)?.let { rule.pkg to it }
+                    if (reason == PauseReason.OVER_LIMIT) overLimit[rule.pkg] = rule to time.toLocalDate()
+                    when {
+                        // The card is up; with a reason its sentence gets its number.
+                        sure != null -> if (reason != null) {
+                            PauseCardText.latest.value = text(rule, reason, moment, id = now)
+                        } else {
+                            // Remembered as over its limit, but today's numbers no longer say so.
+                            overLimit.remove(rule.pkg)
+                            PauseCardText.latest.value = text(rule, sure, null, id = now)
+                            limit = limitDueAt(rule, moment.usedTodayMs, now)?.let { rule.pkg to it }
+                        }
+                        reason != null -> {
+                            answered = rule.pkg
+                            show(rule, reason, moment, id = now)
+                        }
+                        else -> limit = limitDueAt(rule, moment.usedTodayMs, now)?.let { rule.pkg to it }
                     }
                 } else if (rule != null && front.pkg != frontBefore && answered != rule.pkg && rule.mode == PauseMode.AFTER_LIMIT) {
                     // Back from a short trip elsewhere: no card for the return, but the limit still counts.
@@ -172,7 +215,10 @@ class PauseService : Service() {
                     if (reason != null) {
                         limit = null
                         answered = rule.pkg
-                        show(rule, reason, moment)
+                        if (reason == PauseReason.OVER_LIMIT) {
+                            overLimit[rule.pkg] = rule to Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
+                        }
+                        show(rule, reason, moment, id = now)
                     } else {
                         limit = limitDueAt(rule, moment.usedTodayMs, now)?.let { rule.pkg to it }
                     }
@@ -204,30 +250,61 @@ class PauseService : Service() {
         return PauseMoment(time.toLocalTime(), (row?.launches ?: 0).coerceAtLeast(1), row?.foregroundMs ?: 0L, usual)
     }
 
-    private fun show(rule: PauseRule, reason: PauseReason, moment: PauseMoment) {
-        val label = try {
-            packageManager.getApplicationInfo(rule.pkg, 0).loadLabel(packageManager).toString()
+    private fun label(pkg: String): String = labels.getOrPut(pkg) {
+        try {
+            packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
         } catch (_: PackageManager.NameNotFoundException) {
-            rule.pkg
+            pkg
         }
-        startActivity(
+    }
+
+    /**
+     * The card's words for [reason]. Without a [moment] (the numbers aren't read yet) a plain
+     * question, which [PauseCardText] replaces once they are.
+     */
+    private fun text(rule: PauseRule, reason: PauseReason, moment: PauseMoment?, id: Long): PauseCardText {
+        val label = label(rule.pkg)
+        if (moment == null) {
+            val plain = tr("Open $label now?", "Otvoriť $label teraz?")
+            return PauseCardText(id, plain, plain, null)
+        }
+        return PauseCardText(
+            id,
+            headline = pauseHeadline(label, reason, rule, moment, ::formatDuration),
+            spoken = pauseHeadline(label, reason, rule, moment, ::spokenDuration),
+            forecastMs = pauseForecastMs(reason, moment.usual),
+        )
+    }
+
+    /** Puts the card up. [id] names this card, so words that come later reach it and no other. */
+    private fun show(rule: PauseRule, reason: PauseReason, moment: PauseMoment?, id: Long) {
+        val text = text(rule, reason, moment, id)
+        val card =
             PauseActivity.intent(
                 this,
                 pkg = rule.pkg,
-                label = label,
-                headline = pauseHeadline(label, reason, rule, moment, ::formatDuration),
-                spoken = pauseHeadline(label, reason, rule, moment, ::spokenDuration),
-                forecastMs = pauseForecastMs(reason, moment.usual),
+                label = label(rule.pkg),
+                headline = text.headline,
+                spoken = text.spoken,
+                forecastMs = text.forecastMs,
                 waitSeconds = PausePreferences(this).waitSeconds(),
-            ),
-        )
+                id = id,
+                early = moment == null,
+            )
+        lastCard = card
+        lastCardPkg = rule.pkg
+        lastCardId = id
+        startActivity(card)
     }
 
     companion object {
         private const val TAG = "UsageSync"
         private const val CHANNEL = "pause"
         private const val NOTIFICATION_ID = 1
-        private const val POLL_MS = 1_000L
+        private const val POLL_MS = 250L
+
+        /** For this long after a card went up, the app it covers coming to the front means it went over the card. */
+        private const val COVER_AGAIN_MS = 5_000L
         private const val SCREEN_OFF_POLL_MS = 3_000L
 
         /** Whether there is anything to watch for, and the card could be shown. */

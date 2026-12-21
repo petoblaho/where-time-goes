@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +25,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import sk.usagesync.core.data.TimeBack
 import sk.usagesync.core.data.TimeBackPreferences
 import sk.usagesync.ui.LauncherIcons
@@ -31,6 +40,20 @@ import sk.usagesync.ui.LocalAppIconLoader
 import sk.usagesync.ui.PauseCard
 import sk.usagesync.ui.keptLine
 import sk.usagesync.ui.theme.UsageSyncTheme
+
+/**
+ * The words of the card named [id], for a card that was put up before its numbers were read:
+ * the service sets [latest] (also when there turned out to be no number), the screen showing
+ * that card takes them over. In memory only.
+ */
+internal data class PauseCardText(val id: Long, val headline: String, val spoken: String, val forecastMs: Long?) {
+    companion object {
+        val latest = MutableStateFlow<PauseCardText?>(null)
+
+        /** Outlives the card's screen, for what still has to happen after it closed. */
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
+}
 
 /**
  * The pause card, over the app that was just opened. A full, opaque screen of our own rather
@@ -59,11 +82,16 @@ class PauseActivity : ComponentActivity() {
             val card = shown ?: return@setContent
             val pkg = card.getStringExtra(PKG) ?: return@setContent
             val label = card.getStringExtra(LABEL) ?: pkg
-            val headline = card.getStringExtra(HEADLINE).orEmpty()
             val wait = card.getIntExtra(WAIT_SECONDS, 0)
-            val forecast = card.getLongExtra(FORECAST_MS, -1L).takeIf { it >= 0 }
-            // A new card (another app opened meanwhile) waits again.
-            var waiting by remember(card) { mutableStateOf(wait > 0) }
+            val id = card.getLongExtra(ID, 0L)
+            // A card shown before its numbers were read gets its words when they are.
+            val later = PauseCardText.latest.collectAsState().value?.takeIf { it.id == id }
+            val headline = later?.headline ?: card.getStringExtra(HEADLINE).orEmpty()
+            val spoken = later?.spoken ?: card.getStringExtra(SPOKEN) ?: headline
+            val forecast = if (later != null) later.forecastMs else card.getLongExtra(FORECAST_MS, -1L).takeIf { it >= 0 }
+            // A new card (another app opened meanwhile) waits again; the same card put on top
+            // again, after the app it covers came over it, goes on counting.
+            var waiting by remember(id) { mutableStateOf(wait > 0) }
             BackHandler(enabled = waiting) {}
             UsageSyncTheme {
                 CompositionLocalProvider(LocalAppIconLoader provides icons) {
@@ -76,12 +104,13 @@ class PauseActivity : ComponentActivity() {
                         contentAlignment = Alignment.Center,
                     ) {
                         PauseCard(
-                            pkg, label, headline, card.getStringExtra(SPOKEN) ?: headline,
-                            onNotNow = { notNow(forecast) },
+                            pkg, label, headline, spoken,
+                            // Tapped before the numbers of an early card were read: the time kept is added when they are.
+                            onNotNow = { notNow(id, forecast, known = later != null || !card.getBooleanExtra(EARLY, false)) },
                             onOpen = ::finish,
                             waitSeconds = wait,
                             onWaited = { waiting = false },
-                            waitKey = card,
+                            waitKey = id,
                             modifier = Modifier.widthIn(max = 420.dp),
                         )
                     }
@@ -97,14 +126,22 @@ class PauseActivity : ComponentActivity() {
         shown = intent
     }
 
-    private fun notNow(forecastMs: Long?) {
-        val total = try {
-            TimeBackPreferences(this).add(forecastMs ?: 0L)
-        } catch (e: IllegalStateException) {
-            Log.w("UsageSync", "Time kept not saved", e)
-            TimeBack()
+    /** Any way the card closes is an answer: the service then leaves the app alone. */
+    override fun finish() {
+        shown?.getLongExtra(ID, 0L)?.let { answeredId = it }
+        super.finish()
+    }
+
+    private fun notNow(id: Long, forecastMs: Long?, known: Boolean) {
+        val app = applicationContext
+        if (known) {
+            keep(app, forecastMs)
+        } else {
+            PauseCardText.scope.launch {
+                val text = withTimeoutOrNull(FORECAST_WAIT_MS) { PauseCardText.latest.first { it?.id == id } }
+                withContext(Dispatchers.Main) { keep(app, text?.forecastMs) }
+            }
         }
-        Toast.makeText(this, keptLine(forecastMs, total), Toast.LENGTH_SHORT).show()
         try {
             startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
@@ -114,12 +151,33 @@ class PauseActivity : ComponentActivity() {
     }
 
     companion object {
+        /** The id of the card answered last, by a button or by closing it. */
+        @Volatile
+        var answeredId = 0L
+            private set
+
+        /** How long "Not now" on an early card waits for the app's usual time before counting none. */
+        private const val FORECAST_WAIT_MS = 5_000L
+
+        /** Adds [forecastMs] to the time kept and says so. */
+        private fun keep(context: Context, forecastMs: Long?) {
+            val total = try {
+                TimeBackPreferences(context).add(forecastMs ?: 0L)
+            } catch (e: IllegalStateException) {
+                Log.w("UsageSync", "Time kept not saved", e)
+                TimeBack()
+            }
+            Toast.makeText(context, keptLine(forecastMs, total), Toast.LENGTH_SHORT).show()
+        }
+
         private const val PKG = "pkg"
         private const val LABEL = "label"
         private const val HEADLINE = "headline"
         private const val SPOKEN = "spoken"
         private const val FORECAST_MS = "forecast_ms"
         private const val WAIT_SECONDS = "wait_seconds"
+        private const val ID = "id"
+        private const val EARLY = "early"
 
         fun intent(
             context: Context,
@@ -129,6 +187,8 @@ class PauseActivity : ComponentActivity() {
             spoken: String,
             forecastMs: Long?,
             waitSeconds: Int = 0,
+            id: Long = 0L,
+            early: Boolean = false,
         ): Intent =
             Intent(context, PauseActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
@@ -138,5 +198,7 @@ class PauseActivity : ComponentActivity() {
                 .putExtra(SPOKEN, spoken)
                 .putExtra(FORECAST_MS, forecastMs ?: -1L)
                 .putExtra(WAIT_SECONDS, waitSeconds)
+                .putExtra(ID, id)
+                .putExtra(EARLY, early)
     }
 }

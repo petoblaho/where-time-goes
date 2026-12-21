@@ -57,6 +57,18 @@ fun PauseRule.reasonAt(moment: PauseMoment): PauseReason? = when (mode) {
 }
 
 /**
+ * The reason an open at [time] is paused that needs none of the app's numbers, or null when
+ * only they can tell: every time, and late at night for [PauseMode.WHEN_IT_MATTERS]. Where
+ * this isn't null, [reasonAt] gives the same reason whatever the numbers are, so the card can
+ * be shown at once and its sentence filled in after.
+ */
+fun PauseRule.certainAt(time: LocalTime): PauseReason? = when (mode) {
+    PauseMode.EVERY_TIME -> PauseReason.EVERY_TIME
+    PauseMode.WHEN_IT_MATTERS -> PauseReason.LATE_NIGHT.takeIf { time >= DayHabits.NIGHT_STARTS || time < DayHabits.NIGHT_ENDS }
+    PauseMode.AFTER_LIMIT -> null
+}
+
+/**
  * True for the first open past the usual number, and then for every [PAST_USUAL_STEP]th after
  * it: on a heavy day the card comes back now and then, not at every open.
  */
