@@ -68,7 +68,11 @@ class PauseService : Service() {
 
     // Only the watching coroutine touches these.
     private val labels = HashMap<String, String>()
-    private val usuals = HashMap<Triple<String, Int, LocalDate>, PauseUsual>()
+
+    /** The card last put up, to put it up again if the app it covers comes over it; see [watch]. */
+    private var lastCard: Intent? = null
+    private var lastCardPkg: String? = null
+    private var lastCardId = 0L
     private var watching: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -150,6 +154,7 @@ class PauseService : Service() {
                 val now = System.currentTimeMillis()
                 val frontBefore = front.pkg
                 var opened: String? = null
+                var covered = false
                 val events = usage.queryEvents(from, now)
                 while (events.hasNextEvent()) {
                     events.getNextEvent(event)
@@ -159,11 +164,15 @@ class PauseService : Service() {
                     val pkg = event.packageName ?: continue
                     // Our own card over an app: that app is still the one in front.
                     if (event.className == PAUSE_CARD_CLASS) continue
+                    // An app that starts through a splash screen brings its next screen up over
+                    // a card that came quickly. While that card has no answer it goes on top again.
+                    if (pkg == lastCardPkg && event.timeStamp > lastCardId && event.timeStamp - lastCardId <= COVER_AGAIN_MS) covered = true
                     if (front.resumed(pkg, event.timeStamp)) opened = pkg
                     // A return to another app than the one opened in this same second.
                     else if (front.pkg != opened) opened = null
                 }
                 if (front.pkg != frontBefore) limit = null
+                if (covered && front.pkg == lastCardPkg && PauseActivity.answeredId != lastCardId) lastCard?.let(::startActivity)
                 if (opened != null) answered = null
                 val rule = front.pkg?.let(rules::get)
                 if (rule != null && opened == rule.pkg) {
@@ -179,9 +188,15 @@ class PauseService : Service() {
                     val reason = rule.reasonAt(moment)
                     if (reason == PauseReason.OVER_LIMIT) overLimit[rule.pkg] = rule to time.toLocalDate()
                     when {
-                        // The card is up; with a reason its sentence gets its number, without one
-                        // (the limit was raised meanwhile) it stays a plain question.
-                        sure != null -> if (reason != null) PauseCardText.latest.value = text(rule, reason, moment, id = now)
+                        // The card is up; with a reason its sentence gets its number.
+                        sure != null -> if (reason != null) {
+                            PauseCardText.latest.value = text(rule, reason, moment, id = now)
+                        } else {
+                            // Remembered as over its limit, but today's numbers no longer say so.
+                            overLimit.remove(rule.pkg)
+                            PauseCardText.latest.value = text(rule, sure, null, id = now)
+                            limit = limitDueAt(rule, moment.usedTodayMs, now)?.let { rule.pkg to it }
+                        }
                         reason != null -> {
                             answered = rule.pkg
                             show(rule, reason, moment, id = now)
@@ -223,13 +238,8 @@ class PauseService : Service() {
         val time = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
         val today = time.toLocalDate()
         val row = UsageCollector.collect(this, listOf(today))[today]?.apps?.find { it.pkg == pkg }
-        // The stored days don't change within the hour, so the database is asked once for it.
-        val key = Triple(pkg, time.hour, today)
-        val usual = usuals[key] ?: try {
-            UsageStore.get(applicationContext).pauseUsual(pkg, time.hour, today).also {
-                usuals.keys.removeAll { old -> old.second != time.hour || old.third != today }
-                usuals[key] = it
-            }
+        val usual = try {
+            UsageStore.get(applicationContext).pauseUsual(pkg, time.hour, today)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -269,7 +279,7 @@ class PauseService : Service() {
     /** Puts the card up. [id] names this card, so words that come later reach it and no other. */
     private fun show(rule: PauseRule, reason: PauseReason, moment: PauseMoment?, id: Long) {
         val text = text(rule, reason, moment, id)
-        startActivity(
+        val card =
             PauseActivity.intent(
                 this,
                 pkg = rule.pkg,
@@ -279,8 +289,12 @@ class PauseService : Service() {
                 forecastMs = text.forecastMs,
                 waitSeconds = PausePreferences(this).waitSeconds(),
                 id = id,
-            ),
-        )
+                early = moment == null,
+            )
+        lastCard = card
+        lastCardPkg = rule.pkg
+        lastCardId = id
+        startActivity(card)
     }
 
     companion object {
@@ -288,6 +302,9 @@ class PauseService : Service() {
         private const val CHANNEL = "pause"
         private const val NOTIFICATION_ID = 1
         private const val POLL_MS = 250L
+
+        /** For this long after a card went up, the app it covers coming to the front means it went over the card. */
+        private const val COVER_AGAIN_MS = 5_000L
         private const val SCREEN_OFF_POLL_MS = 3_000L
 
         /** Whether there is anything to watch for, and the card could be shown. */
