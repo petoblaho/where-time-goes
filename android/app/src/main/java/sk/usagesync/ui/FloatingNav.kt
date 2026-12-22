@@ -19,14 +19,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
@@ -49,8 +52,14 @@ private val NAV_SIDE = 16.dp
 /** Keeps it a pill in landscape and on tablets. */
 private val NAV_MAX_WIDTH = 480.dp
 
-/** The current tab's share of the width against 1 for each other tab: room for icon and label. */
-private const val CURRENT_SHARE = 2f
+/**
+ * The current tab's share of the width against 1 for each other tab, at the normal font size; it
+ * grows with the font. Room for the icon and the longest label ("Nastavenia") on a 360 dp screen.
+ */
+private const val CURRENT_SHARE = 2.2f
+
+/** The label follows the phone's font size up to here; larger would leave the other tabs too narrow. */
+private const val MAX_LABEL_SCALE = 1.3f
 
 /** How far the navigation's lower edge is from the screen's, above a system bar of [systemBottom]. */
 internal fun navBottom(systemBottom: Dp): Dp = (systemBottom + NAV_GAP).coerceAtLeast(NAV_MIN_BOTTOM)
@@ -61,6 +70,8 @@ internal fun navBottom(systemBottom: Dp): Dp = (systemBottom + NAV_GAP).coerceAt
  */
 @Composable
 internal fun FloatingNav(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val labelScale = density.fontScale.coerceIn(1f, MAX_LABEL_SCALE)
     Surface(
         modifier = modifier.padding(horizontal = NAV_SIDE).widthIn(max = NAV_MAX_WIDTH).fillMaxWidth(),
         shape = CircleShape,
@@ -73,8 +84,10 @@ internal fun FloatingNav(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifi
         ) {
             Tab.entries.forEach { tab ->
                 val selected = tab == current
-                val share by animateFloatAsState(if (selected) CURRENT_SHARE else 1f, label = "tab width")
-                NavItem(tab, selected, onClick = { onSelect(tab) }, Modifier.weight(share).fillMaxHeight())
+                val share by animateFloatAsState(if (selected) CURRENT_SHARE * labelScale else 1f, label = "tab width")
+                CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(MAX_LABEL_SCALE))) {
+                    NavItem(tab, selected, onClick = { onSelect(tab) }, Modifier.weight(share).fillMaxHeight())
+                }
             }
         }
     }
