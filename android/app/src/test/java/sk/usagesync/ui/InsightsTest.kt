@@ -5,6 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sk.usagesync.core.data.DayHabits
+import sk.usagesync.core.data.LongSession
 import sk.usagesync.core.tools.RankedApp
 import java.time.LocalDate
 import java.time.LocalTime
@@ -151,5 +152,40 @@ class InsightsTest {
         // A last app at 0:40 is after midnight.
         assertEquals(17 * 60 + 40, dayLengthMinutes(LocalTime.of(7, 0), LocalTime.of(0, 40)))
         assertEquals(0, dayLengthMinutes(LocalTime.of(7, 0), LocalTime.of(7, 0)))
+    }
+
+    @Test
+    fun `a session is watching when video apps had more than half of it, and is named after its biggest app of that kind`() {
+        val isVideo = { pkg: String -> pkg == "yt" || pkg == "nf" }
+        val label = { pkg: String -> pkg.uppercase() }
+
+        assertEquals(SessionInsight(50 * min, watching = true, app = "YT"), LongSession(mapOf("yt" to 40 * min, "chat" to 10 * min)).toInsight(isVideo, label))
+        // Two video apps together are more than half, though the chat is the biggest single app.
+        assertEquals(SessionInsight(50 * min, watching = true, app = "YT"), LongSession(mapOf("yt" to 15 * min, "nf" to 14 * min, "chat" to 21 * min)).toInsight(isVideo, label))
+        // Exactly half is not mostly watching.
+        assertEquals(SessionInsight(40 * min, watching = false, app = "CHAT"), LongSession(mapOf("yt" to 20 * min, "chat" to 20 * min)).toInsight(isVideo, label))
+    }
+
+    @Test
+    fun `the longest watching and the longest of everything else are found over the week`() {
+        val today = LocalDate.of(2026, 12, 20)
+        fun day(back: Long, sessions: List<SessionInsight>?) =
+            InsightDay(today.minusDays(back), DayInsight(10, 2, 60 * min, null, null, null), sessions = sessions)
+        val film = SessionInsight(95 * min, watching = true, app = "Netflix")
+        val scroll = SessionInsight(35 * min, watching = false, app = "Instagram")
+        val week = Insights(
+            days = listOf(
+                day(3, null),
+                day(2, listOf(film, SessionInsight(20 * min, watching = false, app = "Chrome"))),
+                day(1, listOf(SessionInsight(30 * min, watching = true, app = "YouTube"), scroll)),
+            ),
+            mostOpened = emptyList(),
+        )
+
+        assertTrue(week.hasLongSessions)
+        assertEquals(today.minusDays(2) to film, week.longestWatching?.let { it.first.day to it.second })
+        assertEquals(today.minusDays(1) to scroll, week.longestOther?.let { it.first.day to it.second })
+        assertNull(Insights(listOf(day(1, listOf(scroll))), emptyList()).longestWatching)
+        assertTrue(!Insights(listOf(day(1, null)), emptyList()).hasLongSessions)
     }
 }

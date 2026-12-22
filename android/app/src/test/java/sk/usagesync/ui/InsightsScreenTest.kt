@@ -219,6 +219,21 @@ class InsightsScreenTest {
     }
 
     @Test
+    fun `the longest session is split into watching and everything else once sessions are kept`() {
+        val days = (6 downTo 1).map { day(it.toLong(), pickups = 60, quick = 40) }.toMutableList()
+        days[4] = days[4].copy(sessions = listOf(SessionInsight(95 * min, watching = true, app = "Netflix")))
+        days[5] = days[5].copy(sessions = listOf(SessionInsight(35 * min, watching = false, app = "Instagram")))
+        show(Insights(days = days, mostOpened = emptyList()))
+
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("Your longest watching ran 1h 35m, the longest of everything else 35m.", substring = true))
+        list.performScrollToNode(hasContentDescription("Your longest watching ran 1 hour 35 minutes, the longest of everything else 35 minutes."))
+        list.performScrollToNode(hasText("Watching: Netflix, ", substring = true))
+        list.performScrollToNode(hasText("Everything else: Instagram, Yesterday", substring = true))
+        compose.onNodeWithText("Your longest session ran", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `without habits it explains why instead of showing zeros`() {
         show(Insights(days = (6 downTo 0).map { InsightDay(today.minusDays(it.toLong()), null) }, mostOpened = emptyList()))
 

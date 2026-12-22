@@ -26,8 +26,9 @@ data class AppEntity(
  * 5: habits per day (`day_habits`).
  * 6: picture-in-picture over the home screen counts in the day's total, and a window that comes
  * back with the screen counts too, as in Digital Wellbeing.
+ * 7: the long sessions of a day, with the apps in them (`day_sessions`).
  */
-const val CALC_VERSION = 6
+const val CALC_VERSION = 7
 
 /** The last [CALC_VERSION] that changed a day's times; later ones only added detail to them. */
 const val TIMES_VERSION = 6
@@ -94,4 +95,17 @@ data class DayHabitsEntity(
     @ColumnInfo(name = "first_use_at") val firstUseAt: Long?,
     @ColumnInfo(name = "last_use_at") val lastUseAt: Long?,
     @ColumnInfo(name = "late_night_ms") val lateNightMs: Long?,
+)
+
+/**
+ * The apps of a day's long sessions (see `LongSession`): `n` numbers the day's sessions, longest
+ * first, and `ms` is the time the app was in front during that one. Written and deleted with
+ * the day's habits. No time of day. Stays on the phone: not part of the server's tables.
+ */
+@Entity(tableName = "day_sessions", primaryKeys = ["day", "n", "package"])
+data class DaySessionEntity(
+    val day: String,
+    val n: Int,
+    @ColumnInfo(name = "package") val pkg: String,
+    val ms: Long,
 )

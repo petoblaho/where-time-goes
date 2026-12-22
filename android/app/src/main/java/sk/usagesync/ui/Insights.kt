@@ -1,6 +1,7 @@
 package sk.usagesync.ui
 
 import sk.usagesync.core.data.DayHabits
+import sk.usagesync.core.data.LongSession
 import sk.usagesync.core.tools.RankedApp
 import java.time.LocalDate
 import java.time.LocalTime
@@ -22,7 +23,32 @@ data class DayInsight(
  * One day of the period. [insight] is null for a day without habits (collected before they were
  * counted, or not at all). [partial]: today so far, or a day Android had already cut short.
  */
-data class InsightDay(val day: LocalDate, val insight: DayInsight?, val partial: Boolean = false)
+data class InsightDay(
+    val day: LocalDate,
+    val insight: DayInsight?,
+    val partial: Boolean = false,
+    /** The day's long sessions, or null for a day stored before they were kept. */
+    val sessions: List<SessionInsight>? = null,
+)
+
+/**
+ * One long unlocked session as Insights shows it: the time in apps during it, whether it was
+ * mostly [watching] (video apps), and the name of the app that had most of it.
+ */
+data class SessionInsight(val ms: Long, val watching: Boolean, val app: String)
+
+/**
+ * [isVideo] says which apps are video apps today, by package; [label] names one. A session is
+ * watching when video apps had more than half of its time.
+ */
+internal fun LongSession.toInsight(isVideo: (String) -> Boolean, label: (String) -> String): SessionInsight {
+    val video = apps.filterKeys(isVideo).values.sum()
+    val watching = video * 2 > ms
+    // The app the session is named after is the biggest of its own kind.
+    val main = apps.filterKeys { isVideo(it) == watching }.maxWithOrNull(compareBy<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
+        ?: apps.maxWithOrNull(compareBy<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
+    return SessionInsight(ms, watching, main?.key?.let(label).orEmpty())
+}
 
 /**
  * The Insights screen: every day of the period, oldest first, and the apps opened most often
@@ -72,6 +98,18 @@ data class Insights(
     /** The day with the longest unlocked session, today's included. */
     val longestSession: InsightDay?
         get() = days.filter { (it.insight?.longestSessionMs ?: 0L) > 0L }.maxByOrNull { it.insight!!.longestSessionMs }
+
+    /** Whether any day has its long sessions kept; before that only [longestSession] is known. */
+    val hasLongSessions: Boolean get() = days.any { it.sessions != null }
+
+    /** The longest session spent mostly in video apps, with its day; today's included. */
+    val longestWatching: Pair<InsightDay, SessionInsight>? get() = longestOf(watching = true)
+
+    /** The longest session of every other kind, with its day. */
+    val longestOther: Pair<InsightDay, SessionInsight>? get() = longestOf(watching = false)
+
+    private fun longestOf(watching: Boolean): Pair<InsightDay, SessionInsight>? =
+        days.flatMap { day -> day.sessions.orEmpty().filter { it.watching == watching }.map { day to it } }.maxByOrNull { it.second.ms }
 
     /** The whole day with the most pickups. */
     val busiestDay: InsightDay?

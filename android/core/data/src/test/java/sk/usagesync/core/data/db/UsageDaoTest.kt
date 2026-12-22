@@ -392,6 +392,26 @@ class UsageDaoTest {
     }
 
     @Test
+    fun `a day's long sessions are replaced and deleted with its habits`() = runTest {
+        fun session(n: Int, pkg: String, ms: Long) = DaySessionEntity("2026-12-08", n, pkg, ms)
+        val first = listOf(session(0, "yt", 3_600_000), session(1, "chat", 900_000), session(1, "news", 700_000))
+        assertTrue(dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 10_000)), listOf(app("a")), false, 1, habits = habits("2026-12-08", 5), sessions = first))
+        assertEquals(first, dao.sessionsBetween("2026-12-08", "2026-12-08"))
+
+        // A collection that loses keeps the stored sessions, as it keeps the habits.
+        assertFalse(dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 4_000)), listOf(app("a")), false, 2, habits = habits("2026-12-08", 2), sessions = emptyList()))
+        assertEquals(first, dao.sessionsBetween("2026-12-08", "2026-12-08"))
+
+        // The grown day replaces them all.
+        val second = listOf(session(0, "yt", 4_000_000))
+        assertTrue(dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 20_000)), listOf(app("a")), true, 3, habits = habits("2026-12-08", 9), sessions = second))
+        assertEquals(second, dao.sessionsBetween("2026-12-01", "2026-12-31"))
+
+        dao.deleteBefore("2026-12-09")
+        assertEquals(emptyList<DaySessionEntity>(), dao.sessionsBetween("2026-12-01", "2026-12-31"))
+    }
+
+    @Test
     fun `deleting old days deletes their habits`() = runTest {
         dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 10_000)), listOf(app("a")), true, 1, habits = habits("2026-12-08", 5))
         dao.saveDay("2026-12-09", listOf(usage("2026-12-09", "a", 10_000)), listOf(app("a")), true, 1, habits = habits("2026-12-09", 6))

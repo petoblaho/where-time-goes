@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sk.usagesync.core.data.AppCategories
+import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistoryPreferences
 import sk.usagesync.core.data.HistorySettings
@@ -171,12 +172,24 @@ class MainActivity : ComponentActivity() {
             val start = end.minusDays(days - 1L)
             val habits = store.habits(start, end)
             val collected = store.collectedDays(start, end)
+            val sessions = store.longSessions(start, end)
             val zone = ZoneId.systemDefault()
+            val apps = tools.allApps(start, end).get().apps
+            val labels = apps.associate { it.pkg to it.label }
+            val video = HashMap<String, Boolean>()
+            val isVideo = { pkg: String -> video.getOrPut(pkg) { categories.categoryOf(pkg).builtIn == AppCategory.VIDEO } }
             Insights(
                 days = (0 until days).map { start.plusDays(it.toLong()) }.map { day ->
-                    InsightDay(day, habits[day]?.toInsight(zone), partial = collected[day] == false)
+                    InsightDay(
+                        day,
+                        habits[day]?.toInsight(zone),
+                        partial = collected[day] == false,
+                        // A day with habits from before long sessions were kept has none stored; it
+                        // can't be told from a day without a long one, so only a stored one counts.
+                        sessions = sessions[day]?.map { it.toInsight(isVideo) { pkg -> labels[pkg] ?: pkg } },
+                    )
                 },
-                mostOpened = tools.allApps(start, end).get().apps
+                mostOpened = apps
                     .filter { it.launches > 0 }
                     .sortedWith(compareByDescending<RankedApp> { it.launches }.thenBy { it.pkg })
                     .take(5),
