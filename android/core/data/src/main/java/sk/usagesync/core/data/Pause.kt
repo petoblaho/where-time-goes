@@ -78,6 +78,30 @@ private fun pastUsual(opensToday: Int, usual: Double?): Boolean {
 }
 
 /**
+ * Seconds the card waits before its buttons at this open, for a wait that grows with the
+ * day's opens: [base] up to the app's usual number of opens, then one of [WAIT_STEPS] longer
+ * for every further half of a usual day ([WAIT_STEP_OPENS] opens at least), and never above
+ * the last step. [base] itself with no wait chosen, and without a usual day to go by (also
+ * an app opened on fewer than half the days: every open of it would be "more"). Counted from
+ * today's opens alone, so every day starts at [base] again.
+ */
+fun grownWait(base: Int, opensToday: Int, usualOpens: Double?): Int {
+    if (base <= 0) return base
+    val usual = Math.floor(usualOpens ?: return base).toInt()
+    if (usual < 1 || opensToday <= usual) return base
+    val perStep = maxOf(WAIT_STEP_OPENS, (usual + 1) / 2)
+    val steps = (opensToday - usual + perStep - 1) / perStep
+    val start = WAIT_STEPS.indexOfFirst { it >= base }.takeIf { it >= 0 } ?: return base
+    return WAIT_STEPS[minOf(start + steps, WAIT_STEPS.lastIndex)]
+}
+
+/** The waits a growing wait goes through, in seconds. */
+val WAIT_STEPS = listOf(3, 5, 8, 10)
+
+/** Past the usual number of opens, the wait grows a step at most every this many opens. */
+const val WAIT_STEP_OPENS = 2
+
+/**
  * The class of the screen that shows the pause card (in `:app`). The collector leaves its
  * events out, so a card doesn't count as use of this app or as a second open of the app under it.
  */
@@ -170,6 +194,14 @@ class PausePreferences(context: Context) {
         check(card.edit().putInt(WAIT, seconds).commit()) { "Couldn't save the pause" }
     }
 
+    /** Whether the wait grows with the day's opens of an app, see [grownWait]. Off unless switched on. */
+    fun waitGrows(): Boolean = card.getBoolean(WAIT_GROWS, false)
+
+    /** Throws if it can't be written. */
+    fun saveWaitGrows(grows: Boolean) {
+        check(card.edit().putBoolean(WAIT_GROWS, grows).commit()) { "Couldn't save the pause" }
+    }
+
     private fun parse(pkg: String, value: String?): PauseRule? {
         val parts = value?.split(':') ?: return null
         val mode = PauseMode.entries.find { it.name == parts.getOrNull(0) } ?: return null
@@ -179,6 +211,7 @@ class PausePreferences(context: Context) {
 
     companion object {
         private const val WAIT = "wait_seconds"
+        private const val WAIT_GROWS = "wait_grows"
 
         /** The waits to choose from, in seconds; 0 is none. */
         val WAIT_CHOICES = listOf(0, 3, 5, 10)
