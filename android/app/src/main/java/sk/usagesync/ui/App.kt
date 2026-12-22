@@ -23,10 +23,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+
+/** Free space between the end of a scrolled list and what is below it. */
+private val END_SPACE = 16.dp
 
 /** The top-level screens. */
 enum class Tab(private val en: String, private val sk: String, val icon: ImageVector) {
@@ -111,7 +115,7 @@ fun MainShell(
             val modifier = Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .fillMaxSize()
-            val bottomSpace = systemBottom + if (detail == null) NAV_HEIGHT + NAV_MARGIN * 2 else NAV_MARGIN
+            val bottomSpace = if (detail == null) navBottom(systemBottom) + NAV_HEIGHT + END_SPACE else systemBottom + END_SPACE
             CompositionLocalProvider(LocalBottomSpace provides bottomSpace) {
                 if (detail != null) {
                     AppDetailScreen(detail, openEnd ?: today(), source, dataVersion, onBack = { openApp = null }, today, modifier)
@@ -126,7 +130,14 @@ fun MainShell(
             }
             // Not on the detail screen, which has a back button instead.
             if (detail == null) {
-                FloatingNav(tab, onSelect = { tab = it }, Modifier.align(Alignment.BottomCenter).padding(bottom = systemBottom + NAV_MARGIN))
+                FloatingNav(
+                    tab,
+                    onSelect = { tab = it },
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(bottom = navBottom(systemBottom)),
+                )
             }
         }
     }
