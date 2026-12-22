@@ -1,5 +1,6 @@
 package sk.usagesync.ui
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -149,21 +151,23 @@ class PauseCardTest {
                     onNotNow = {}, onOpen = {},
                     waitSeconds = wait, onWaited = { waited++ }, waitKey = 1L, waitWhy = why,
                 )
+                // The numbers come while the card already counts.
+                LaunchedEffect(Unit) {
+                    delay(1_500)
+                    wait = 8
+                    why = "Open number 9 today, a usual day has 6. So the wait is a little longer."
+                }
             }
         }
         compose.mainClock.advanceTimeBy(1_100)
         compose.onNodeWithContentDescription("The buttons appear in 2 seconds").assertIsDisplayed()
 
         // With the reason the card is taller than the small test screen, so from here on: exists.
-        compose.runOnUiThread {
-            wait = 8
-            why = "Open number 9 today, a usual day has 6. So the wait is a little longer."
-        }
-        compose.mainClock.advanceTimeBy(50)
+        compose.mainClock.advanceTimeBy(600)
         compose.onNodeWithContentDescription("The buttons appear in 7 seconds").assertExists()
         compose.onNodeWithText("Open number 9 today, a usual day has 6. So the wait is a little longer.").assertExists()
 
-        compose.mainClock.advanceTimeBy(6_500)
+        compose.mainClock.advanceTimeBy(6_000)
         compose.onNodeWithText("Not now").assertDoesNotExist()
         assertEquals(0, waited)
         compose.mainClock.advanceTimeBy(1_000)
