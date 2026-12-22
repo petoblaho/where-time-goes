@@ -83,11 +83,12 @@ internal fun FloatingNav(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifi
     val density = LocalDensity.current
     val share = CURRENT_SHARE * density.fontScale.coerceIn(1f, MAX_LABEL_SCALE)
     val highlight = MaterialTheme.colorScheme.primary
-    // How far each tab is open, 0 to 1. They all move on the same spring, so they always add up to
-    // 1 (also when another tab is tapped midway) and the pill keeps its width.
-    val opened = Tab.entries.map { tab -> animateFloatAsState(if (tab == current) 1f else 0f, NAV_MOTION, label = "tab open") }
+    val animated = Tab.entries.map { tab -> animateFloatAsState(if (tab == current) 1f else 0f, NAV_MOTION, label = "tab open") }
+    // How far each tab is open, 0 to 1. Divided by their sum: tapping another tab midway restarts
+    // only some of the springs, a frame behind the rest, and the pill must keep its width then too.
+    val open = { i: Int -> animated[i].value / animated.sumOf { it.value.toDouble() }.toFloat() }
     // Where the highlight is, counted in tabs: 0 on the first, 1.5 halfway from the second to the third.
-    val position = { opened.foldIndexed(0f) { i, sum, open -> sum + i * open.value } }
+    val position = { Tab.entries.indices.fold(0f) { sum, i -> sum + i * open(i) } }
     Surface(
         modifier = modifier.padding(horizontal = NAV_SIDE).widthIn(max = NAV_MAX_WIDTH).fillMaxWidth(),
         shape = CircleShape,
@@ -103,7 +104,7 @@ internal fun FloatingNav(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifi
                             tab,
                             selected = tab == current,
                             onClick = { onSelect(tab) },
-                            open = { opened[i].value.coerceIn(0f, 1f) },
+                            open = { open(i).coerceIn(0f, 1f) },
                             covered = { (1f - abs(position() - i)).coerceIn(0f, 1f) },
                         )
                     }
@@ -117,9 +118,9 @@ internal fun FloatingNav(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifi
                 val full = closed * share
                 // Each tab's edges are rounded, not its width, so the last one always ends at the pill's end.
                 var x = 0f
-                val edges = opened.map { open ->
+                val edges = Tab.entries.indices.map { i ->
                     val start = x
-                    val end = start + closed + (full - closed) * open.value
+                    val end = start + closed + (full - closed) * open(i)
                     x = end + gap
                     start.roundToInt() to end.roundToInt()
                 }
