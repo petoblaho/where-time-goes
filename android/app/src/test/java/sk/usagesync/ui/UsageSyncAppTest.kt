@@ -1,7 +1,10 @@
 package sk.usagesync.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -27,6 +30,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import java.time.LocalDate
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -399,6 +404,32 @@ class UsageSyncAppTest {
 
         openTab("Settings")
         compose.onNodeWithText("Database size").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `the navigation keeps its width and stays easy to tap whichever tab is current`() {
+        setApp(access = true)
+
+        for (tab in listOf("Trends", "Insights", "Settings", "Today")) {
+            openTab(tab)
+            compose.waitForIdle()
+            val tabs = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            tabs.assertCountEquals(4)
+            val bounds = (0..3).map { tabs[it].getUnclippedBoundsInRoot() }
+            // 390 dp wide: 16 dp beside the pill and 8 dp inside it, on each side.
+            assertEquals("left edge on $tab", 24f, bounds.first().left.value, 1f)
+            assertEquals("right edge on $tab", 366f, bounds.last().right.value, 1f)
+            for (b in bounds) {
+                assertEquals("height on $tab", 56f, b.height.value, 1f)
+                assertTrue("a tab is only ${b.width} wide on $tab", b.width >= 56.dp)
+            }
+        }
+    }
+
+    @Test
+    fun `the navigation sits just above the system bar, or near the edge without one`() {
+        assertEquals(28.dp, navBottom(24.dp))
+        assertEquals(12.dp, navBottom(0.dp))
     }
 
     @Test
