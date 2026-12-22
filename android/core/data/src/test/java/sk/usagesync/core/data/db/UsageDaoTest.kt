@@ -365,6 +365,10 @@ class UsageDaoTest {
         assertFalse(dao.saveDay("2026-12-08", listOf(row(338_000, 0)), listOf(app("yt")), false, 2, habits = habits("2026-12-08", 3)))
         assertEquals(emptyList<DayHabitsEntity>(), dao.habitsBetween("2026-12-08", "2026-12-08"))
 
+        // Less foreground time than stored: events are gone, or the day's midnights moved.
+        assertFalse(dao.saveDay("2026-12-08", listOf(row(300_000, 0)), listOf(app("yt")), true, 2, habits = habits("2026-12-08", 4)))
+        assertEquals(emptyList<DayHabitsEntity>(), dao.habitsBetween("2026-12-08", "2026-12-08"))
+
         // A whole one counts picture-in-picture differently and loses on the times, but its habits are whole.
         assertFalse(dao.saveDay("2026-12-08", listOf(row(338_000, 0)), listOf(app("yt")), true, 3, habits = habits("2026-12-08", 7)))
         assertEquals(listOf(habits("2026-12-08", 7)), dao.habitsBetween("2026-12-08", "2026-12-08"))
@@ -375,6 +379,16 @@ class UsageDaoTest {
         // Habits that are stored are never replaced by a collection that loses.
         assertFalse(dao.saveDay("2026-12-08", listOf(row(338_000, 0)), listOf(app("yt")), true, 4, habits = habits("2026-12-08", 9)))
         assertEquals(listOf(habits("2026-12-08", 7)), dao.habitsBetween("2026-12-08", "2026-12-08"))
+    }
+
+    @Test
+    fun `a day of the current calculation is not given habits by a collection that loses`() = runTest {
+        fun row(ms: Long, pip: Long) = AppUsageDailyEntity("2026-12-08", "yt", ms, 1, pipMs = pip)
+        dao.saveDay("2026-12-08", listOf(row(334_000, 62_000)), listOf(app("yt")), true, 1)
+
+        // Same calculation, other times: the midnights moved, so these habits are another day's.
+        assertFalse(dao.saveDay("2026-12-08", listOf(row(338_000, 0)), listOf(app("yt")), true, 2, habits = habits("2026-12-08", 7)))
+        assertEquals(emptyList<DayHabitsEntity>(), dao.habitsBetween("2026-12-08", "2026-12-08"))
     }
 
     @Test

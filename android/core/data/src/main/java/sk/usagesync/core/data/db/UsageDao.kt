@@ -258,9 +258,10 @@ abstract class UsageDao {
      * written with the same times, to add detail: other times mean its midnights moved, because
      * the phone is in another time zone now, and the same use would end up on two days. Returns true if the day was written.
      * [habits] are written with the day: a collection that loses to the stored day may have lost
-     * events, so its habits could be short too. The one exception is a day that has no habits yet
-     * and a [complete] collection, which lost none: its habits are saved although the stored times
-     * are kept. Null keeps the stored ones.
+     * events, so its habits could be short too. The one exception is a day from an older
+     * calculation that has no habits yet, and a [complete] collection with no less foreground time,
+     * which lost none: its habits are saved although the stored times are kept. Null keeps the
+     * stored ones.
      */
     @Transaction
     open suspend fun saveDay(
@@ -292,8 +293,12 @@ abstract class UsageDao {
             if (kept) {
                 // The stored times stay, but a day stored before habits were counted has none, and
                 // would never get any. A whole collection of a finished day has every event habits
-                // are counted from, so it may fill them in; it never replaces stored ones.
-                if (complete && habits != null && !hasHabits(day)) upsertHabits(habits)
+                // are counted from, so it may fill them in; it never replaces stored ones. Only
+                // where the times differ because an older version calculated them, not because
+                // events are gone or the midnights moved: the day is from an older calculation and
+                // no foreground time is missing.
+                val olderCalculation = !isFinal(day, CALC_VERSION) && newTotal >= oldTotal
+                if (complete && habits != null && olderCalculation && !hasHabits(day)) upsertHabits(habits)
                 return false
             }
         }
