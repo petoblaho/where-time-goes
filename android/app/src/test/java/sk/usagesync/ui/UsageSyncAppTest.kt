@@ -812,7 +812,7 @@ class UsageSyncAppTest {
         setApp(access = true)
         openTab("Settings")
         compose.onNodeWithText("Phone only").assertExists()
-        compose.onNodeWithText("Yesterday and the last 7 days, with app names", substring = true).assertExists()
+        compose.onNodeWithText("Yesterday and the last 7 days for an assistant", substring = true).assertExists()
 
         clickSetting("See what it says")
 

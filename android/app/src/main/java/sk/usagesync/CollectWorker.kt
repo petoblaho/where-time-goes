@@ -114,6 +114,8 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     preferences.save(settings)
                     preferences.startPruning(today)
                     UsageStore.get(context).prune(settings, today)
+                    // What was deleted here must not stay in the summary file either.
+                    SummaryWorker.enqueue(context)
                 }
             }
 

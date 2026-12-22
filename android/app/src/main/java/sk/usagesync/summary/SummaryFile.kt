@@ -51,9 +51,9 @@ class SummaryFile(context: Context) {
     )
 
     /** What would be written now. */
-    suspend fun text(): String = withContext(Dispatchers.IO) {
-        summaryText(loadSummary(UsageStore.get(context), Instant.now(), ZoneId.systemDefault()))
-    }
+    suspend fun text(): String = withContext(Dispatchers.IO) { summaryText(load()) }
+
+    private suspend fun load() = loadSummary(UsageStore.get(context), Instant.now(), ZoneId.systemDefault())
 
     /**
      * Starts keeping [picked] up to date, and writes it right away: a place that doesn't work
@@ -67,15 +67,17 @@ class SummaryFile(context: Context) {
             keepAccess(picked)
             try {
                 val text = text().toByteArray()
-                overwrite(text, 0) { mode -> resolver.openOutputStream(picked, mode) }
-                val saved = prefs.edit().clear()
-                    .putString(URI, picked.toString())
-                    .putString(NAME, nameOf(picked))
-                    .putString(PLACE, placeOf(picked))
-                    .putLong(WRITTEN_AT, System.currentTimeMillis())
-                    .putInt(SIZE, text.size)
-                    .commit()
-                check(saved) { "Couldn't save the choice" }
+                val oldSize = maxOf(sizeOf(picked), if (picked == before) prefs.getInt(SIZE, 0) else 0)
+                overwrite(text, oldSize) { mode -> resolver.openOutputStream(picked, mode) }
+                save(
+                    mapOf(
+                        URI to picked.toString(),
+                        NAME to nameOf(picked),
+                        PLACE to placeOf(picked),
+                        WRITTEN_AT to System.currentTimeMillis(),
+                        SIZE to maxOf(text.size, oldSize),
+                    ),
+                )
             } catch (e: Exception) {
                 if (picked != before) dropAccess(picked)
                 throw e
@@ -88,23 +90,52 @@ class SummaryFile(context: Context) {
     suspend fun stop(): Unit = withContext(NonCancellable + Dispatchers.IO) {
         lock.withLock {
             val before = uri
-            check(prefs.edit().clear().commit()) { "Couldn't save the choice" }
+            save(emptyMap())
             before?.let(::dropAccess)
         }
     }
 
-    /** Writes the current summary, if a file is picked. Throws when that fails; [state] says so too. */
+    /** Replaces everything stored with [values]; throws, and changes nothing, when that can't be saved. */
+    private fun save(values: Map<String, Any?>) {
+        val old = prefs.all
+        if (!put(values).commit()) {
+            put(old).apply() // commit() had already changed the values in memory
+            error("Couldn't save the choice")
+        }
+    }
+
+    private fun put(values: Map<String, Any?>) = prefs.edit().clear().apply {
+        values.forEach { (key, value) ->
+            when (value) {
+                is String -> putString(key, value)
+                is Long -> putLong(key, value)
+                is Int -> putInt(key, value)
+                is Boolean -> putBoolean(key, value)
+            }
+        }
+    }
+
+    /**
+     * Writes the current summary, if a file is picked. Throws when that fails; [state] says so too.
+     * Writing to a cloud can take a while, so if the numbers changed meanwhile it writes again.
+     */
     suspend fun update(): Unit = withContext(Dispatchers.IO) {
         lock.withLock {
             val target = uri ?: return@withLock
             try {
-                val text = text().toByteArray()
-                overwrite(text, prefs.getInt(SIZE, 0)) { mode -> context.contentResolver.openOutputStream(target, mode) }
-                prefs.edit()
-                    .putLong(WRITTEN_AT, System.currentTimeMillis())
-                    .putInt(SIZE, maxOf(text.size, prefs.getInt(SIZE, 0)))
-                    .putBoolean(FAILING, false)
-                    .apply()
+                var tries = 0
+                do {
+                    val data = load()
+                    val text = summaryText(data).toByteArray()
+                    val oldSize = maxOf(sizeOf(target), prefs.getInt(SIZE, 0))
+                    overwrite(text, oldSize) { mode -> context.contentResolver.openOutputStream(target, mode) }
+                    prefs.edit()
+                        .putLong(WRITTEN_AT, System.currentTimeMillis())
+                        .putInt(SIZE, maxOf(text.size, oldSize))
+                        .putBoolean(FAILING, false)
+                        .apply()
+                    val changed = load().copy(writtenAt = data.writtenAt) != data
+                } while (changed && ++tries < MAX_WRITES)
             } catch (e: CancellationException) {
                 throw e // stopped by Android, not by the file
             } catch (e: Exception) {
@@ -134,6 +165,12 @@ class SummaryFile(context: Context) {
         }
     }
 
+    /** The file's size as its app gives it, 0 when it doesn't. */
+    private fun sizeOf(file: Uri): Int = runCatching {
+        context.contentResolver.query(file, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0).coerceIn(0, MAX_OLD_SIZE).toInt() else 0 }
+    }.getOrNull() ?: 0
+
     // Both only for show, and answered by another app, so any failure just leaves them out.
     private fun nameOf(file: Uri): String? = runCatching {
         context.contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -155,6 +192,9 @@ class SummaryFile(context: Context) {
         private const val WRITTEN_AT = "written_at"
         private const val SIZE = "size"
         private const val FAILING = "failing"
+
+        private const val MAX_WRITES = 3
+        private const val MAX_OLD_SIZE = 1_000_000L
 
         /** One write at a time, and none while the choice changes. */
         private val lock = Mutex()

@@ -46,7 +46,8 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES)
                 .build()
-            // KEEP: one that still waits reads the numbers when it runs, so it has the new ones too.
+            // KEEP: one that still waits reads the numbers when it runs, and one that is writing
+            // looks for newer ones before it ends (SummaryFile.update).
             WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.KEEP, request)
         }
     }

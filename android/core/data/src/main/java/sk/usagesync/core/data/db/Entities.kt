@@ -83,7 +83,7 @@ data class AppUsageHourlyEntity(
  * A day's habits (see `DayHabits`): one row per collected day it was counted for. Days collected
  * before this table existed have none, unless Android still had their events. Times are epoch
  * ms; the time-of-day columns are null while the history settings keep no hours. Stays on the
- * phone: not part of the server's tables.
+ * phone: not part of the server's tables. The optional summary file has the last days' numbers.
  */
 @Entity(tableName = "day_habits")
 data class DayHabitsEntity(
