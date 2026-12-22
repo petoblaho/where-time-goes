@@ -75,6 +75,10 @@ abstract class UsageDao {
     @Query("SELECT COUNT(*) > 0 FROM collected_days WHERE day = :day AND complete = 1 AND calc_version >= :version")
     protected abstract suspend fun isFinal(day: String, version: Int): Boolean
 
+    /** Whether the stored day's times were calculated by [version] or newer, complete or not. */
+    @Query("SELECT COUNT(*) > 0 FROM collected_days WHERE day = :day AND calc_version >= :version")
+    protected abstract suspend fun hasTimesSince(day: String, version: Int): Boolean
+
     /**
      * Whether a day stored as complete really was whole: it was checked for that, or it was
      * collected before [certainBefore], when Android can't have dropped any of it yet.
@@ -274,7 +278,10 @@ abstract class UsageDao {
      * Replaces one day's rows, with their split into [hours], unless the new collection has less total time than what is
      * stored. More time is the only expected change (the day grows, or a partial day gets
      * completed); less means Android already dropped some of that day's events, and the
-     * stored day is the better record. A finished day whose times are already right is only
+     * stored day is the better record. The exception is a day whose times an older version
+     * calculated ([TIMES_VERSION]): a [complete] collection that [lookedBack], so that Android
+     * still had the hours before the day's midnight which an app open at 00:00 is counted
+     * from, lost no events, and it replaces the stored day whichever way the times differ. A finished day whose times are already right is only
      * written with the same times, to add detail: other times mean its midnights moved, because
      * the phone is in another time zone now, and the same use would end up on two days. Returns true if the day was written.
      * [habits] are written with the day: a collection that loses to the stored day may have lost
@@ -293,6 +300,7 @@ abstract class UsageDao {
         hours: List<AppUsageHourlyEntity> = emptyList(),
         habits: DayHabitsEntity? = null,
         sessions: List<DaySessionEntity> = emptyList(),
+        lookedBack: Boolean = false,
     ): Boolean {
         require(rows.all { it.day == day && it.foregroundMs >= 0 && it.pipMs >= 0 && it.launches >= 0 }) {
             "Invalid usage rows for $day"
@@ -311,8 +319,14 @@ abstract class UsageDao {
             // Picture-in-picture can turn into foreground time, so it is compared with it.
             val newPip = rows.sumOf { it.pipMs }
             val oldPip = storedPip(day)
-            val kept = newTotal < oldTotal || newTotal + newPip < oldTotal + oldPip ||
-                (isFinal(day, TIMES_VERSION) && (newTotal != oldTotal || newPip != oldPip))
+            // Less time normally means lost events. Not when an older version calculated the
+            // stored times and this collection is whole: then nothing is lost, the times are
+            // counted differently, and the recount is the better record in either direction.
+            val recount = complete && lookedBack && !hasTimesSince(day, TIMES_VERSION)
+            val kept = !recount && (
+                newTotal < oldTotal || newTotal + newPip < oldTotal + oldPip ||
+                    (isFinal(day, TIMES_VERSION) && (newTotal != oldTotal || newPip != oldPip))
+                )
             if (kept) {
                 // The stored times stay, but a day stored before habits were counted has none, and
                 // would never get any. A whole collection of a finished day has every event habits

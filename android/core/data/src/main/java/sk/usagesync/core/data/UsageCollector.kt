@@ -38,6 +38,8 @@ data class CollectedDay(
     val habits: DayHabits? = null,
     /** The day's long sessions; they belong to [habits] and are stored with them. */
     val sessions: List<LongSession> = emptyList(),
+    /** Android still had the hours before the day's midnight too, so nothing open at 00:00 is missed. */
+    val lookedBack: Boolean = false,
 )
 
 object UsageCollector {
@@ -88,7 +90,7 @@ object UsageCollector {
             }
             val counted = rows.filter { it.isSystem != true }.mapTo(HashSet()) { it.pkg }
             val dayHabits = habits.result { it in counted }
-            day to CollectedDay(rows, cut = coverage == Coverage.CUT, habits = dayHabits, sessions = habits.longSessions { it in counted })
+            day to CollectedDay(rows, cut = coverage == Coverage.CUT, habits = dayHabits, sessions = habits.longSessions { it in counted }, lookedBack = oldest <= start - LOOKBACK_MS)
         }.toMap()
     }
 
