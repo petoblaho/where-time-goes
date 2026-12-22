@@ -122,8 +122,8 @@ internal fun SummarySection(source: UsageSource, state: SummaryState, today: Loc
 internal fun summaryDetail(state: SummaryState, today: LocalDate): String {
     if (!state.on) {
         return tr(
-            "Yesterday and the last 7 days for an assistant such as Claude: screen time, app names, pickups, longest sessions, and when you first, last and late at night used the phone. Saved to Google Drive or another app you pick.",
-            "Včerajšok a posledných 7 dní pre asistenta, ako je Claude: čas s telefónom, názvy aplikácií, zdvihnutia, najdlhšie použitia a kedy telefón používaš prvý raz, naposledy a neskoro v noci. Uloží sa na Disk Google alebo do inej aplikácie, ktorú si vyberieš.",
+            "Yesterday and the last 7 days for an assistant such as Claude: screen time, app names, pickups, and when you first, last and late at night used the phone. Saved to Google Drive or another app you pick.",
+            "Včerajšok a posledných 7 dní pre asistenta, ako je Claude: čas s telefónom, názvy aplikácií, zdvihnutia a kedy telefón používaš prvý raz, naposledy a neskoro v noci. Uloží sa na Disk Google alebo do inej aplikácie, ktorú si vyberieš.",
         )
     }
     val file = listOfNotNull(state.fileName, state.place).joinToString(", ").ifEmpty { tr("The file you picked", "Vybraný súbor") }

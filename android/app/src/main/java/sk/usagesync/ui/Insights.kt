@@ -1,7 +1,5 @@
 package sk.usagesync.ui
 
-import sk.usagesync.core.data.AppCategories
-import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.DayHabits
 import sk.usagesync.core.data.LongSession
 import sk.usagesync.core.tools.RankedApp
@@ -50,20 +48,6 @@ internal fun LongSession.toInsight(isVideo: (String) -> Boolean, label: (String)
     val main = apps.filterKeys { isVideo(it) == watching }.maxWithOrNull(compareBy<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
         ?: apps.maxWithOrNull(compareBy<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
     return SessionInsight(ms, watching, main?.key?.let(label).orEmpty())
-}
-
-/**
- * Tells video apps by package, each looked up once. An app in one of the user's own categories is
- * what it would be without that choice.
- */
-internal fun AppCategories.videoApps(): (String) -> Boolean {
-    val known = HashMap<String, Boolean>()
-    return { pkg ->
-        known.getOrPut(pkg) {
-            val category = categoryOf(pkg)
-            (if (category.isCustom) automatic(pkg) else category).builtIn == AppCategory.VIDEO
-        }
-    }
 }
 
 /**

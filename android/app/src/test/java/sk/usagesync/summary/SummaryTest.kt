@@ -9,7 +9,6 @@ import sk.usagesync.core.tools.DailyTotals
 import sk.usagesync.core.tools.DayTotal
 import sk.usagesync.core.tools.RankedApp
 import sk.usagesync.ui.DayInsight
-import sk.usagesync.ui.SessionInsight
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -115,25 +114,6 @@ class SummaryTest {
 
         assertFalse(text, "First use" in text || "Late-night" in text)
         assertTrue(text, "Pickups: 64" in text)
-    }
-
-    @Test
-    fun `long sessions are split into watching and the rest, for yesterday and the week`() {
-        val yesterday = today.minusDays(1)
-        val text = summaryText(
-            data().copy(
-                sessions = mapOf(
-                    yesterday to listOf(SessionInsight(50 * min, true, "YouTube"), SessionInsight(20 * min, false, "Instagram")),
-                    today.minusDays(3) to listOf(SessionInsight(95 * min, true, "Netflix")),
-                ),
-            ),
-        )
-
-        val (day, week) = text.split("Last 7 days")
-        assertTrue(day, "- Longest session watching video: 50m, mostly YouTube\n- Longest session of anything else: 20m, mostly Instagram" in day)
-        assertFalse(day, "- Longest session: " in day)
-        assertTrue(week, "- Longest session watching video: 1h 35m, mostly Netflix, on Saturday 2026-12-19" in week)
-        assertTrue(week, "- Longest session of anything else: 20m, mostly Instagram, on Monday 2026-12-21" in week)
     }
 
     @Test

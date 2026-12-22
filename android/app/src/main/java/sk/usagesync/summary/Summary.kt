@@ -7,7 +7,6 @@ import sk.usagesync.core.tools.ToolResult
 import sk.usagesync.core.tools.UsageTools
 import sk.usagesync.ui.DayInsight
 import sk.usagesync.ui.MIN_DAYS_FOR_USUAL
-import sk.usagesync.ui.SessionInsight
 import sk.usagesync.ui.roundedMinutes
 import sk.usagesync.ui.toInsight
 import java.time.Instant
@@ -32,17 +31,13 @@ internal data class SummaryData(
     val yesterdayApps: List<RankedApp>,
     val weekApps: List<RankedApp>,
     val habits: Map<LocalDate, DayInsight>,
-    /** Each day's long sessions; a day stored before they were kept is missing. */
-    val sessions: Map<LocalDate, List<SessionInsight>> = emptyMap(),
 )
 
-internal suspend fun loadSummary(store: UsageStore, isVideo: (String) -> Boolean, now: Instant, zone: ZoneId): SummaryData {
+internal suspend fun loadSummary(store: UsageStore, now: Instant, zone: ZoneId): SummaryData {
     val tools = UsageTools(store)
     val today = now.atZone(zone).toLocalDate()
     val yesterday = today.minusDays(1)
     val weekStart = today.minusDays(WEEK)
-    val apps = tools.allApps(weekStart, yesterday).get().apps
-    val labels = apps.associate { it.pkg to it.label }
     return SummaryData(
         today = today,
         writtenAt = now,
@@ -50,11 +45,8 @@ internal suspend fun loadSummary(store: UsageStore, isVideo: (String) -> Boolean
         collectedAt = tools.dataThrough(),
         totals = tools.dailyTotals(today.minusDays(2 * WEEK), yesterday).get(),
         yesterdayApps = tools.topApps(yesterday, yesterday, TOP_APPS).get().apps,
-        weekApps = apps.take(TOP_APPS),
+        weekApps = tools.topApps(weekStart, yesterday, TOP_APPS).get().apps,
         habits = store.habits(weekStart, yesterday).mapValues { (_, habits) -> habits.toInsight(zone) },
-        sessions = store.longSessions(weekStart, yesterday).mapValues { (_, sessions) ->
-            sessions.map { it.toInsight(isVideo) { pkg -> labels[pkg] ?: pkg } }
-        },
     )
 }
 
@@ -88,7 +80,7 @@ internal fun summaryText(data: SummaryData): String = buildString {
             appendLine("- Compared with the average of the ${before.size} whole days before it: ${difference(ms, before.average())}")
         }
         if (data.yesterdayApps.isNotEmpty()) appendLine("- Most used apps: ${apps(data.yesterdayApps)}")
-        data.habits[yesterday]?.let { habits(it, data.sessions[yesterday].orEmpty()) }
+        data.habits[yesterday]?.let { habits(it) }
     }
 
     appendLine()
@@ -109,27 +101,15 @@ internal fun summaryText(data: SummaryData): String = buildString {
     val wholeDays = week.filter { !it.partial }.map { it.day }.toSet()
     val pickups = data.habits.filterKeys { it in wholeDays }.values.map { it.pickups }
     if (pickups.isNotEmpty()) appendLine("- Pickups a day on average: ${Math.round(pickups.average())}")
-    longest(data.sessions.flatMap { (day, sessions) -> sessions.map { day to it } })
 }
 
-private fun StringBuilder.habits(day: DayInsight, sessions: List<SessionInsight>) {
+private fun StringBuilder.habits(day: DayInsight) {
     appendLine("- Pickups: ${day.pickups}, of which ${day.quickChecks} under 2 minutes")
-    // Split by kind where that is known; either kind can be missing on a day.
-    if (sessions.isEmpty()) appendLine("- Longest session: ${time(day.longestSessionMs)}")
-    longest(sessions.map { null to it })
+    appendLine("- Longest session: ${time(day.longestSessionMs)}")
     val first = day.firstUse
     val last = day.lastUse
     if (first != null && last != null) appendLine("- First use ${clock(first)}, last use ${clock(last)}")
     day.lateNightMs?.let { appendLine("- Late-night use (before 5:00 and after 23:00): ${time(it)}") }
-}
-
-/** The longest session of watching (mostly video apps) and of everything else, each with its day if given. */
-private fun StringBuilder.longest(sessions: List<Pair<LocalDate?, SessionInsight>>) {
-    for ((watching, what) in listOf(true to "watching video", false to "of anything else")) {
-        val (day, session) = sessions.filter { it.second.watching == watching }.maxByOrNull { it.second.ms } ?: continue
-        val app = appName(session.app).ifEmpty { null }?.let { ", mostly $it" }.orEmpty()
-        appendLine("- Longest session $what: ${time(session.ms)}$app" + day?.let { ", on ${named(it)}" }.orEmpty())
-    }
 }
 
 private fun apps(apps: List<RankedApp>) = apps.joinToString(", ") { "${appName(it.label)} ${time(it.foregroundMs)}" }
