@@ -104,9 +104,14 @@ class UsageDaoTest {
         assertFalse(dao.saveDay("2026-12-21", listOf(row("2026-12-21", 246_000, 0)), listOf(app("yt")), false, 2))
         assertEquals(258_000L, dao.storedTotal("2026-12-20"))
 
-        // A whole one lost nothing: its times are the new calculation's.
-        assertTrue(dao.saveDay("2026-12-20", listOf(row("2026-12-20", 254_000, 0)), listOf(app("yt")), true, 3, habits = habits("2026-12-20", 41)))
-        assertTrue(dao.saveDay("2026-12-21", listOf(row("2026-12-21", 246_000, 0)), listOf(app("yt")), true, 3))
+        // So it is when the day itself is whole but the evening before has aged out: an app open at midnight may be missing.
+        assertFalse(dao.saveDay("2026-12-20", listOf(row("2026-12-20", 254_000, 0)), listOf(app("yt")), true, 2))
+        assertEquals(258_000L, dao.storedTotal("2026-12-20"))
+        assertEquals(listOf(habits("2026-12-20", 40)), dao.habitsBetween("2026-12-20", "2026-12-20"))
+
+        // A whole one that reaches back before midnight lost nothing: its times are the new calculation's.
+        assertTrue(dao.saveDay("2026-12-20", listOf(row("2026-12-20", 254_000, 0)), listOf(app("yt")), true, 3, habits = habits("2026-12-20", 41), lookedBack = true))
+        assertTrue(dao.saveDay("2026-12-21", listOf(row("2026-12-21", 246_000, 0)), listOf(app("yt")), true, 3, lookedBack = true))
         assertEquals(254_000L, dao.storedTotal("2026-12-20"))
         assertEquals(246_000L, dao.storedTotal("2026-12-21"))
         assertEquals(0L, dao.appsForDay("2026-12-21").single().pipMs)
@@ -114,7 +119,7 @@ class UsageDaoTest {
         assertEquals(listOf("2026-12-20", "2026-12-21"), dao.completeDays().sorted())
 
         // Now it is a day of the current calculation, and never shrinks again.
-        assertFalse(dao.saveDay("2026-12-20", listOf(row("2026-12-20", 250_000, 0)), listOf(app("yt")), true, 4))
+        assertFalse(dao.saveDay("2026-12-20", listOf(row("2026-12-20", 250_000, 0)), listOf(app("yt")), true, 4, lookedBack = true))
         assertEquals(254_000L, dao.storedTotal("2026-12-20"))
     }
 

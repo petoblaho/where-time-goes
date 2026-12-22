@@ -43,6 +43,7 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
         collectedAt: Long,
         habits: DayHabits? = null,
         sessions: List<LongSession> = emptyList(),
+        lookedBack: Boolean = false,
     ): Boolean {
         val key = day.toString()
         return dao.saveDay(
@@ -58,6 +59,7 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
                 DayHabitsEntity(key, it.pickups, it.quickChecks, it.longestSessionMs, it.firstUseAt, it.lastUseAt, it.lateNightMs, sessionsCounted = true)
             },
             sessions = sessions.flatMapIndexed { n, session -> session.apps.map { (pkg, ms) -> DaySessionEntity(key, n, pkg, ms) } },
+            lookedBack = lookedBack,
         )
     }
 
