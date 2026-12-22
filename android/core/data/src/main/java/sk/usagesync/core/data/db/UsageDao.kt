@@ -179,6 +179,9 @@ abstract class UsageDao {
     @Upsert
     protected abstract suspend fun upsertHabits(habits: DayHabitsEntity)
 
+    @Query("SELECT COUNT(*) > 0 FROM day_habits WHERE day = :day")
+    protected abstract suspend fun hasHabits(day: String): Boolean
+
     @Query("SELECT * FROM day_habits WHERE day BETWEEN :from AND :to ORDER BY day")
     abstract suspend fun habitsBetween(from: String, to: String): List<DayHabitsEntity>
 
@@ -254,8 +257,11 @@ abstract class UsageDao {
      * stored day is the better record. A finished day whose times are already right is only
      * written with the same times, to add detail: other times mean its midnights moved, because
      * the phone is in another time zone now, and the same use would end up on two days. Returns true if the day was written.
-     * [habits] are written with the day, and only then: a collection that loses to the stored day
-     * has lost events, so its habits would be short too. Null keeps the stored ones.
+     * [habits] are written with the day: a collection that loses to the stored day may have lost
+     * events, so its habits could be short too. The one exception is a day from an older
+     * calculation that has no habits yet, and a [complete] collection with no less foreground time,
+     * which lost none: its habits are saved although the stored times are kept. Null keeps the
+     * stored ones.
      */
     @Transaction
     open suspend fun saveDay(
@@ -282,8 +288,19 @@ abstract class UsageDao {
             // Picture-in-picture can turn into foreground time, so it is compared with it.
             val newPip = rows.sumOf { it.pipMs }
             val oldPip = storedPip(day)
-            if (newTotal < oldTotal || newTotal + newPip < oldTotal + oldPip) return false
-            if (isFinal(day, TIMES_VERSION) && (newTotal != oldTotal || newPip != oldPip)) return false
+            val kept = newTotal < oldTotal || newTotal + newPip < oldTotal + oldPip ||
+                (isFinal(day, TIMES_VERSION) && (newTotal != oldTotal || newPip != oldPip))
+            if (kept) {
+                // The stored times stay, but a day stored before habits were counted has none, and
+                // would never get any. A whole collection of a finished day has every event habits
+                // are counted from, so it may fill them in; it never replaces stored ones. Only
+                // where the times differ because an older version calculated them, not because
+                // events are gone or the midnights moved: the day is from an older calculation and
+                // no foreground time is missing.
+                val olderCalculation = !isFinal(day, CALC_VERSION) && newTotal >= oldTotal
+                if (complete && habits != null && olderCalculation && !hasHabits(day)) upsertHabits(habits)
+                return false
+            }
         }
 
         // Android may have dropped the start of the day since it was collected as a whole.
