@@ -1,15 +1,13 @@
 package sk.usagesync.ui
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -21,18 +19,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Space a scrolling screen leaves free at its end, so its last row can be scrolled clear of the
@@ -64,53 +67,119 @@ private const val MAX_LABEL_SCALE = 1.3f
 /** How far the navigation's lower edge is from the screen's, above a system bar of [systemBottom]. */
 internal fun navBottom(systemBottom: Dp): Dp = (systemBottom + NAV_GAP).coerceAtLeast(NAV_MIN_BOTTOM)
 
+/** Settles in about a third of a second, without bouncing past the tab. */
+private val NAV_MOTION = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, visibilityThreshold = 0.001f)
+
 /**
  * A pill with the top-level screens, as wide as the screen allows whichever is current. The
- * current one shows icon and label, the others an icon.
+ * current one shows icon and label on a highlight, the others an icon.
+ *
+ * Changing tabs is one motion: the highlight glides over while the old tab narrows and the new one
+ * widens. The animated values are read only while laying out and drawing, so no frame of it
+ * recomposes anything.
  */
 @Composable
 internal fun FloatingNav(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
-    val labelScale = density.fontScale.coerceIn(1f, MAX_LABEL_SCALE)
+    val share = CURRENT_SHARE * density.fontScale.coerceIn(1f, MAX_LABEL_SCALE)
+    val highlight = MaterialTheme.colorScheme.primary
+    // How far each tab is open, 0 to 1. They all move on the same spring, so they always add up to
+    // 1 (also when another tab is tapped midway) and the pill keeps its width.
+    val opened = Tab.entries.map { tab -> animateFloatAsState(if (tab == current) 1f else 0f, NAV_MOTION, label = "tab open") }
+    // Where the highlight is, counted in tabs: 0 on the first, 1.5 halfway from the second to the third.
+    val position = { opened.foldIndexed(0f) { i, sum, open -> sum + i * open.value } }
     Surface(
         modifier = modifier.padding(horizontal = NAV_SIDE).widthIn(max = NAV_MAX_WIDTH).fillMaxWidth(),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         shadowElevation = 6.dp,
     ) {
-        Row(
-            Modifier.height(NAV_HEIGHT).padding(8.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Tab.entries.forEach { tab ->
-                val selected = tab == current
-                val share by animateFloatAsState(if (selected) CURRENT_SHARE * labelScale else 1f, label = "tab width")
-                CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(MAX_LABEL_SCALE))) {
-                    NavItem(tab, selected, onClick = { onSelect(tab) }, Modifier.weight(share).fillMaxHeight())
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(MAX_LABEL_SCALE))) {
+            Layout(
+                content = {
+                    Box(Modifier.background(highlight, CircleShape))
+                    Tab.entries.forEachIndexed { i, tab ->
+                        NavItem(
+                            tab,
+                            selected = tab == current,
+                            onClick = { onSelect(tab) },
+                            open = { opened[i].value.coerceIn(0f, 1f) },
+                            covered = { (1f - abs(position() - i)).coerceIn(0f, 1f) },
+                        )
+                    }
+                },
+                modifier = Modifier.height(NAV_HEIGHT).padding(8.dp).selectableGroup(),
+            ) { measurables, constraints ->
+                val width = constraints.maxWidth
+                val height = constraints.maxHeight
+                val gap = 4.dp.toPx()
+                val closed = (width - gap * (Tab.entries.size - 1)) / (Tab.entries.size - 1 + share)
+                val full = closed * share
+                // Each tab's edges are rounded, not its width, so the last one always ends at the pill's end.
+                var x = 0f
+                val edges = opened.map { open ->
+                    val start = x
+                    val end = start + closed + (full - closed) * open.value
+                    x = end + gap
+                    start.roundToInt() to end.roundToInt()
+                }
+                val back = measurables.first().measure(Constraints.fixed(full.roundToInt(), height))
+                val items = measurables.drop(1).mapIndexed { i, item ->
+                    item.measure(Constraints.fixed((edges[i].second - edges[i].first).coerceAtLeast(0), height))
+                }
+                layout(width, height) {
+                    back.placeRelative((position() * (closed + gap)).roundToInt(), 0)
+                    items.forEachIndexed { i, item -> item.placeRelative(edges[i].first, 0) }
                 }
             }
         }
     }
 }
 
+/**
+ * One tab. [open] is how far it has widened for its label, [covered] how much of it the highlight
+ * covers; they differ for a tab the highlight only passes on its way.
+ */
 @Composable
-private fun NavItem(tab: Tab, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun NavItem(tab: Tab, selected: Boolean, onClick: () -> Unit, open: () -> Float, covered: () -> Float) {
     val colors = MaterialTheme.colorScheme
-    val content = if (selected) colors.onPrimary else colors.onSurfaceVariant
-    Row(
-        modifier
+    val resting = colors.onSurfaceVariant
+    val onHighlight = colors.onPrimary
+    Layout(
+        content = {
+            Icon(
+                rememberVectorPainter(tab.icon),
+                tint = { lerp(resting, onHighlight, covered()) },
+                contentDescription = if (selected) null else tab.label,
+            )
+            // Always there, so nothing is added while moving; screen readers get it only on the current tab.
+            Text(
+                tab.label,
+                Modifier
+                    .graphicsLayer { alpha = open() }
+                    .then(if (selected) Modifier else Modifier.clearAndSetSemantics {}),
+                color = onHighlight,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+            )
+        },
+        modifier = Modifier
             .clip(CircleShape)
-            .background(if (selected) colors.primary else Color.Transparent)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(tab.icon, contentDescription = if (selected) null else tab.label, tint = content)
-        if (selected) {
-            Spacer(Modifier.width(8.dp))
-            // Clipped, not "Sett…", while the tab is still growing.
-            Text(tab.label, color = content, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+    ) { (iconPart, labelPart), constraints ->
+        val space = 8.dp.roundToPx()
+        val icon = iconPart.measure(Constraints())
+        // At its full size from the start; the clip above hides what doesn't fit yet.
+        val label = labelPart.measure(Constraints())
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        layout(width, height) {
+            // From the icon alone in the middle to icon and label together in the middle.
+            val x = (width - icon.width - open() * (space + label.width)) / 2
+            icon.placeRelative(x.roundToInt(), (height - icon.height) / 2)
+            label.placeRelative(x.roundToInt() + icon.width + space, (height - label.height) / 2)
         }
     }
 }
