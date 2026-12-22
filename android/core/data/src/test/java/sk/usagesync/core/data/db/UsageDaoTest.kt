@@ -92,6 +92,33 @@ class UsageDaoTest {
     }
 
     @Test
+    fun `a whole recount replaces a day an older version calculated, also when it is lower`() = runTest {
+        fun row(day: String, ms: Long, pip: Long) = AppUsageDailyEntity(day, "yt", ms, 1, pipMs = pip)
+        // One day the older calculation counted too high, one it counted too low with a lot of picture-in-picture.
+        dao.saveDay("2026-12-20", listOf(row("2026-12-20", 258_000, 0)), listOf(app("yt")), true, 1, habits = habits("2026-12-20", 40))
+        dao.saveDay("2026-12-21", listOf(row("2026-12-21", 244_000, 60_000)), listOf(app("yt")), true, 1)
+        db.useWriterConnection { it.executeSQL("UPDATE collected_days SET calc_version = ${TIMES_VERSION - 1}") }
+
+        // From a cut log, less time is still lost events.
+        assertFalse(dao.saveDay("2026-12-20", listOf(row("2026-12-20", 254_000, 0)), listOf(app("yt")), false, 2))
+        assertFalse(dao.saveDay("2026-12-21", listOf(row("2026-12-21", 246_000, 0)), listOf(app("yt")), false, 2))
+        assertEquals(258_000L, dao.storedTotal("2026-12-20"))
+
+        // A whole one lost nothing: its times are the new calculation's.
+        assertTrue(dao.saveDay("2026-12-20", listOf(row("2026-12-20", 254_000, 0)), listOf(app("yt")), true, 3, habits = habits("2026-12-20", 41)))
+        assertTrue(dao.saveDay("2026-12-21", listOf(row("2026-12-21", 246_000, 0)), listOf(app("yt")), true, 3))
+        assertEquals(254_000L, dao.storedTotal("2026-12-20"))
+        assertEquals(246_000L, dao.storedTotal("2026-12-21"))
+        assertEquals(0L, dao.appsForDay("2026-12-21").single().pipMs)
+        assertEquals(listOf(habits("2026-12-20", 41)), dao.habitsBetween("2026-12-20", "2026-12-20"))
+        assertEquals(listOf("2026-12-20", "2026-12-21"), dao.completeDays().sorted())
+
+        // Now it is a day of the current calculation, and never shrinks again.
+        assertFalse(dao.saveDay("2026-12-20", listOf(row("2026-12-20", 250_000, 0)), listOf(app("yt")), true, 4))
+        assertEquals(254_000L, dao.storedTotal("2026-12-20"))
+    }
+
+    @Test
     fun `days from an older calculation need collecting again`() = runTest {
         dao.saveDay("2026-12-08", emptyList(), emptyList(), true, 1)
 
