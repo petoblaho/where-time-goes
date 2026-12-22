@@ -32,6 +32,10 @@ import java.time.LocalDate
 /** Free space between the end of a scrolled list and what is below it. */
 private val END_SPACE = 16.dp
 
+/** Names of the screens on top of a tab, for their saved state. */
+private const val DETAIL = "detail"
+private const val PAGE = "page"
+
 /** The top-level screens. */
 enum class Tab(private val en: String, private val sk: String, val icon: ImageVector) {
     Today("Today", "Dnes", AppIcons.Today),
@@ -106,15 +110,27 @@ fun MainShell(
     val open: (String, LocalDate) -> Unit = { pkg, end -> openApp = pkg; openEnd = end }
     // The settings screen open on top of the Settings tab.
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    BackHandler(enabled = openApp != null) { openApp = null }
-    BackHandler(enabled = page != null) { page = null }
-    // Keeps each tab's saved state (selected day, filter, period, scroll) while the detail
-    // or another tab is shown.
+    // Keeps each tab's saved state (selected day, filter, period, scroll) while the detail or
+    // another tab is shown, and that of a detail or settings page while an app's pause is on top.
     val tabState = rememberSaveableStateHolder()
+    fun closeApp() {
+        openApp = null
+        tabState.removeState(DETAIL)
+    }
+    fun closePage() {
+        page = null
+        tabState.removeState(PAGE)
+    }
+    BackHandler(enabled = openApp != null) { closeApp() }
+    BackHandler(enabled = page != null) { closePage() }
+    // The app whose pause settings are open, on top of the settings page or the app's detail.
+    var pauseApp by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = pauseApp != null) { pauseApp = null }
     val systemBottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
     val detail = openApp
     val openPage = page
-    val onTab = detail == null && openPage == null
+    val openPause = pauseApp
+    val onTab = detail == null && openPage == null && openPause == null
     Surface(Modifier.fillMaxSize()) {
         Box {
             val modifier = Modifier
@@ -122,10 +138,12 @@ fun MainShell(
                 .fillMaxSize()
             val bottomSpace = if (onTab) navBottom(systemBottom) + NAV_HEIGHT + END_SPACE else systemBottom + END_SPACE
             CompositionLocalProvider(LocalBottomSpace provides bottomSpace) {
-                if (detail != null) {
-                    AppDetailScreen(detail, openEnd ?: today(), source, dataVersion, onBack = { openApp = null }, today, modifier)
-                } else if (openPage != null) {
-                    SettingsPageScreen(openPage, source, dataVersion, today, onBack = { page = null }, openOverlaySettings, modifier)
+                if (openPause != null) {
+                    PauseAppScreen(openPause, source, openOverlaySettings, onBack = { pauseApp = null }, modifier)
+                } else if (detail != null) tabState.SaveableStateProvider(DETAIL) {
+                    AppDetailScreen(detail, openEnd ?: today(), source, dataVersion, onBack = { closeApp() }, today, modifier, onOpenPause = { pauseApp = detail })
+                } else if (openPage != null) tabState.SaveableStateProvider(PAGE) {
+                    SettingsPageScreen(openPage, source, dataVersion, today, onBack = { closePage() }, onOpenPause = { pauseApp = it }, openOverlaySettings, modifier)
                 } else tabState.SaveableStateProvider(tab.name) {
                     when (tab) {
                         Tab.Today -> TodayScreen(source, dataVersion, status, onCollect, today, onOpenApp = open, modifier)

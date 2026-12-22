@@ -4,7 +4,6 @@ import android.net.Uri
 import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistorySettings
-import sk.usagesync.core.data.PausePreferences
 import sk.usagesync.core.data.PauseRule
 import sk.usagesync.core.data.QuietStep
 import sk.usagesync.core.data.TimeBack
@@ -108,20 +107,17 @@ data class CategorySetup(val categories: List<Category>, val apps: List<Categori
 data class PauseApp(val pkg: String, val label: String, val rule: PauseRule?)
 
 /**
- * The pause settings: the apps opened most over the last week, then any other app with a
- * pause. [canShow] is false while "Appear on top" isn't granted, without which no card comes.
+ * The pause settings: every measured app that is still installed, the most opened lately
+ * first, and any other app with a pause. [canShow] is false while "Appear on top" isn't
+ * granted, without which no card comes.
  */
-data class PauseSetup(
-    val apps: List<PauseApp>,
-    val canShow: Boolean,
-    /** Seconds the card waits before its buttons appear; 0 is no wait. */
-    val waitSeconds: Int = PausePreferences.DEFAULT_WAIT_SECONDS,
-    /** Whether that wait grows once an app is opened more often than on its usual day. */
-    val waitGrows: Boolean = false,
-)
+data class PauseSetup(val apps: List<PauseApp>, val canShow: Boolean)
 
-/** How many of the most opened apps the pause settings offer. */
-const val PAUSE_SUGGESTIONS = 5
+/** How many apps have a pause; [canShow] as in [PauseSetup]. */
+data class PauseState(val apps: Int = 0, val canShow: Boolean = true)
+
+/** One app's pause settings; [canShow] as in [PauseSetup]. */
+data class PauseAppSetup(val app: PauseApp, val canShow: Boolean)
 
 /** The screens' view of the database. Every call may throw when the database can't be read. */
 interface UsageSource {
@@ -174,14 +170,14 @@ interface UsageSource {
     /** The apps a pause can be switched on for, and whether the card can be shown; see [PauseSetup]. */
     suspend fun pauseSetup(end: LocalDate): PauseSetup = PauseSetup(emptyList(), canShow = true)
 
-    /** Switches the pause on for an app, or changes when it comes. Throws if it can't be saved. */
+    /** The pause in short; doesn't need the database. */
+    suspend fun pauseState(): PauseState = PauseState()
+
+    /** One app's pause, or null for an app that can't have one: this app, the home screen, a system service, or one not installed. Doesn't need the database. */
+    suspend fun pauseApp(pkg: String): PauseAppSetup? = null
+
+    /** Switches the pause on for an app, or changes it. Throws if it can't be saved. */
     suspend fun savePause(rule: PauseRule) {}
-
-    /** Changes how long every card waits before its buttons appear. Throws if it can't be saved. */
-    suspend fun savePauseWait(seconds: Int) {}
-
-    /** Switches the wait that grows with the day's opens on or off. Throws if it can't be saved. */
-    suspend fun savePauseWaitGrows(grows: Boolean) {}
 
     /** Switches the pause off for an app. Throws if it can't be saved. */
     suspend fun removePause(pkg: String) {}

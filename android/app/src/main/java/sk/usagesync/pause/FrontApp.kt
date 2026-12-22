@@ -1,5 +1,7 @@
 package sk.usagesync.pause
 
+import android.content.Intent
+import android.content.pm.PackageManager
 import sk.usagesync.core.data.PauseMode
 import sk.usagesync.core.data.PauseRule
 
@@ -43,4 +45,13 @@ internal fun limitDueAt(rule: PauseRule, usedTodayMs: Long, from: Long): Long? {
     if (rule.mode != PauseMode.AFTER_LIMIT) return null
     val left = rule.limitMinutes * 60_000L - usedTodayMs
     return if (left > 0) from + left else null
+}
+
+/**
+ * Whether a pause makes sense for [pkg]: an installed app with a launcher icon, and neither the
+ * home screen, which "Not now" goes to, nor [own], this app.
+ */
+internal fun canPause(pm: PackageManager, pkg: String, own: String): Boolean {
+    val home = pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    return pkg != own && pkg != home && pm.getLaunchIntentForPackage(pkg) != null
 }

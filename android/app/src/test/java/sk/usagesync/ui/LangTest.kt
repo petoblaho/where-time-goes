@@ -6,6 +6,8 @@ import org.junit.Before
 import org.junit.Test
 import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.Category
+import sk.usagesync.core.data.PauseMode
+import sk.usagesync.core.data.PauseRule
 import sk.usagesync.core.data.TimeBack
 import java.time.LocalDate
 import java.util.Locale
@@ -54,6 +56,13 @@ class LangTest {
     fun `built-in categories are translated, own ones keep their name`() {
         assertEquals("Hry", Category.of(AppCategory.GAMES).shownLabel)
         assertEquals("Moje", Category(Category.CUSTOM_PREFIX + "x", "Moje").shownLabel)
+    }
+
+    @Test
+    fun `a pause in words`() {
+        assertEquals("Zapnutá pre 2 aplikácie", pausedAppsLine(PauseState(2)))
+        assertEquals("Po 15 min denne · čakanie rastie", pauseSummary(PauseRule("ig", PauseMode.AFTER_LIMIT, 15)))
+        assertEquals("Karta pri každom otvorení. Tlačidlá má hneď.", pauseSentence(PauseRule("ig", waitSeconds = 0, waitGrows = false)))
     }
 
     @Test

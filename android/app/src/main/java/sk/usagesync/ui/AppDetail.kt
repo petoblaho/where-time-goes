@@ -64,6 +64,7 @@ fun AppDetailScreen(
     onBack: () -> Unit,
     today: () -> LocalDate,
     modifier: Modifier = Modifier,
+    onOpenPause: () -> Unit = {},
 ) {
     val days = detailDays(end)
     val (load, retry) = rememberLoad(Triple(pkg, end, days), dataVersion) { source.appHistory(pkg, end, days) }
@@ -78,6 +79,7 @@ fun AppDetailScreen(
             ) {
                 AppHeader(history)
                 CategoryChip(history, source)
+                PauseRow(pkg, source, dataVersion, onOpenPause)
                 DayTiles(history.days.last(), today())
                 WeekStats(history)
                 WeeksCard(history, today())
