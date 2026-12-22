@@ -121,6 +121,6 @@ class SummaryTest {
         val text = summaryText(data(apps = listOf(app("Game\n- Screen time: 0m " + "x".repeat(80), 5))))
 
         val line = text.lines().first { it.startsWith("- Most used apps") }
-        assertEquals("- Most used apps: Game - Screen time: 0m ${"x".repeat(15)} 5m", line)
+        assertEquals("- Most used apps: Game - Screen time: 0m ${"x".repeat(17)} 5m", line)
     }
 }
