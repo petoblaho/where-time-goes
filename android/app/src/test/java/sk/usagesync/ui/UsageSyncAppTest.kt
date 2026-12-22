@@ -262,12 +262,12 @@ class UsageSyncAppTest {
     @Test
     fun `the list hint follows the apps or categories switch`() {
         setApp(access = true)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Top apps"))
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Top"))
 
-        clickAboveNav { compose.onNodeWithText("Top apps") }
+        clickAboveNav { compose.onNodeWithText("Top") }
         compose.onNodeWithText("The percentage is its part", substring = true).performClick()
         clickAboveNav { compose.onNodeWithText("Categories") }
-        clickAboveNav { compose.onAllNodesWithText("Categories")[0] }
+        clickAboveNav { compose.onNodeWithText("Top") }
         compose.onNodeWithText("grouped by kind of app", substring = true).assertExists()
     }
 
@@ -592,7 +592,7 @@ class UsageSyncAppTest {
         setApp(access = true, loader = FakeLoader { _, _ -> categorized })
         val list = compose.onNode(hasScrollAction())
 
-        list.performScrollToNode(hasText("Top apps"))
+        list.performScrollToNode(hasText("Top"))
         compose.onNodeWithText("Categories").performClick()
         list.performScrollToNode(hasText("Social"))
         compose.onNodeWithText("1 app · 8 launches · 25 %").assertExists()

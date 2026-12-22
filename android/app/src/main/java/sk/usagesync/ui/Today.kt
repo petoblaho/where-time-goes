@@ -296,22 +296,26 @@ private fun LazyListScope.dayContent(
 }
 
 /**
- * "Top apps" or "Categories", with the switch between the two. The switch moves under the
- * heading when both don't fit on one line (large font, narrow screen), so neither is cut off.
+ * "Top" and the switch that finishes it: apps or categories. The heading stays the same for both,
+ * so the switch and the list never move on a tap. The switch goes under the heading when both
+ * don't fit on one line (very large font, narrow screen), so neither is cut off.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ListHeader(byCategory: Boolean, onByCategory: (Boolean) -> Unit) {
+internal fun ListHeader(byCategory: Boolean, onByCategory: (Boolean) -> Unit) {
     FlowRow(
         Modifier.fillMaxWidth().padding(top = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
+        val fullTitle = if (byCategory) tr("Top categories", "Top kategórie") else tr("Top apps", "Top aplikácie")
         HintTitle(
-            if (byCategory) tr("Categories", "Kategórie") else tr("Top apps", "Top aplikácie"),
+            "Top",
             if (byCategory) Hints.categories() else Hints.topApps(),
             Modifier.padding(end = 12.dp),
+            spokenTitle = fullTitle,
+            popupTitle = fullTitle,
         )
         ChoicePills(
             options = listOf(false to tr("Apps", "Aplikácie"), true to tr("Categories", "Kategórie")),
