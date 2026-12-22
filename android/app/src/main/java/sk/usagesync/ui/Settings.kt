@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.CancellationException
+import sk.usagesync.summary.SummaryState
 import java.time.LocalDate
 import java.util.Locale
 
@@ -68,6 +71,17 @@ fun SettingsScreen(
     var changes by remember { mutableStateOf(0) }
     val (load, retry) = rememberLoad("settings", dataVersion + resumes + changes) { source.settings() }
 
+    var summary by remember { mutableStateOf(SummaryState()) }
+    LaunchedEffect(dataVersion, resumes) {
+        try {
+            summary = source.summaryState()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Only preferences; what was shown before stays.
+        }
+    }
+
     Column(
         modifier
             .verticalScroll(rememberScrollState())
@@ -79,7 +93,10 @@ fun SettingsScreen(
         Text(tr("Settings", "Nastavenia"), style = MaterialTheme.typography.headlineLarge)
 
         GroupTitle(tr("Where your data lives", "Kde sú tvoje údaje"))
-        StorageModes()
+        StorageModes(summaryOn = summary.on)
+
+        GroupTitle(tr("For your AI assistant", "Pre tvojho AI asistenta"))
+        SummarySection(source, summary, today(), onChange = { summary = it })
 
         GroupTitle(tr("Pause before opening", "Pauza pred otvorením"))
         PauseSection(source, today(), refresh = dataVersion + resumes, onOpenOverlaySettings)
@@ -124,7 +141,7 @@ fun SettingsScreen(
             detail = tr("Open source, Apache-2.0. Opens in the browser.", "Otvorený zdrojový kód, Apache-2.0. Otvorí sa v prehliadači."),
             control = Modifier.clickable(onClickLabel = tr("Open in the browser", "Otvoriť v prehliadači"), role = Role.Button, onClick = onOpenSourceCode),
         ) { Icon(AppIcons.Next, contentDescription = null, Modifier.size(20.dp)) }
-        GroupRow(tr("Version", "Verzia"), groupShape(3, 4), detail = tr("Local only, no internet permission", "Iba lokálne, bez povolenia na internet"), value = { RowValue(device.version) })
+        GroupRow(tr("Version", "Verzia"), groupShape(3, 4), detail = tr("No internet permission", "Bez povolenia na internet"), value = { RowValue(device.version) })
     }
 }
 
@@ -160,12 +177,20 @@ private fun LanguageChoice() {
     }
 }
 
-/** Only the phone exists as a place so far; the others are named in one line, not shown as choices. */
+/**
+ * Only the phone exists as a place for the history so far; the others are named in one line, not
+ * shown as choices. With [summaryOn] something does leave the phone, so it must not say otherwise.
+ */
 @Composable
-private fun StorageModes() {
+private fun StorageModes(summaryOn: Boolean) {
     GroupRow(
-        tr("Phone only", "Iba telefón"), groupShape(0, 1), icon = AppIcons.Phone, highlighted = true,
-        detail = tr("Nothing leaves this phone. No server, no sync. The database is encrypted.", "Nič neopustí tento telefón. Žiadny server, žiadna synchronizácia. Databáza je šifrovaná."),
+        if (summaryOn) tr("Phone, plus your summary file", "Telefón a tvoj súbor so súhrnom") else tr("Phone only", "Iba telefón"),
+        groupShape(0, 1), icon = AppIcons.Phone, highlighted = true,
+        detail = if (summaryOn) {
+            tr("The history stays in an encrypted database on this phone. Only the summary below leaves it.", "História zostáva v šifrovanej databáze v tomto telefóne. Opúšťa ho len súhrn nižšie.")
+        } else {
+            tr("Nothing leaves this phone. No server, no sync. The database is encrypted.", "Nič neopustí tento telefón. Žiadny server, žiadna synchronizácia. Databáza je šifrovaná.")
+        },
     ) { Icon(AppIcons.Check, contentDescription = tr("In use", "Používa sa"), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
     Text(
         tr("Planned for later: a live connector for Claude or ChatGPT, and cloud sync.", "Plánované neskôr: živé prepojenie pre Claude alebo ChatGPT a synchronizácia cez cloud."),

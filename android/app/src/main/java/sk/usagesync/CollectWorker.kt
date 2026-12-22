@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import sk.usagesync.pause.PauseService
+import sk.usagesync.summary.SummaryWorker
 import sk.usagesync.core.data.DatabaseKeyException
 import sk.usagesync.core.data.HistoryPreferences
 import sk.usagesync.core.data.HistorySettings
@@ -95,6 +96,7 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 if (store.saveDay(day, apps, complete, collectedAt = now, habits = habits, sessions = if (habits != null) collected.sessions else emptyList())) written++
             }
             store.deleteFalseZeroDays()
+            SummaryWorker.enqueue(context)
             written
         }
 
@@ -112,6 +114,8 @@ class CollectWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     preferences.save(settings)
                     preferences.startPruning(today)
                     UsageStore.get(context).prune(settings, today)
+                    // What was deleted here must not stay in the summary file either.
+                    SummaryWorker.enqueue(context)
                 }
             }
 
