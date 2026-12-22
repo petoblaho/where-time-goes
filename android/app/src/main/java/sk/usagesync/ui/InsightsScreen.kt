@@ -568,6 +568,8 @@ private fun PhoneDayCard(first: LocalTime?, last: LocalTime?) {
         info = Hints.phoneDay(),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Above the picture, not in it: the arc fills the picture's top at any text size.
+            if (late > 0f) Note(tr("purple: after 23:00", "fialová: po 23:00"), Modifier.align(Alignment.End))
             Box(Modifier.fillMaxWidth().height(124.dp)) {
                 Canvas(Modifier.matchParentSize()) {
                     val ground = size.height - 14.dp.toPx()
@@ -608,7 +610,6 @@ private fun PhoneDayCard(first: LocalTime?, last: LocalTime?) {
                         Note(tr("from first app to last", "od prvej aplikácie po poslednú"))
                     }
                 }
-                if (late > 0f) Note(tr("purple: after 23:00", "fialová: po 23:00"), Modifier.align(Alignment.TopEnd))
                 if (last != null) Hand("z z", 16, Modifier.align(Alignment.BottomEnd).padding(bottom = 30.dp).clearAndSetSemantics {}, color = sketch.muted)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -741,7 +742,7 @@ private fun OpenedCard(insights: Insights, onOpenApp: (String) -> Unit) {
         detail = tr("A bigger tile is opened more. Tap one for its page.", "Väčšia dlaždica sa otvára častejšie. Ťukni na niektorú a otvorí sa jej stránka."),
         info = Hints.opened(),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
             apps.forEachIndexed { i, app ->
                 // The area follows the opens, so the side follows their square root.
                 val side = (OPENED_TILE * sqrt(app.launches.toFloat() / most)).coerceAtLeast(40.dp)
@@ -768,10 +769,12 @@ private fun OpenedCard(insights: Insights, onOpenApp: (String) -> Unit) {
                         22,
                         Modifier.semantics { contentDescription = perDay(app.launches, insights.daysWithData) },
                     )
+                    // A name gets smaller before it is cut: "Instagr…" with larger text.
                     Text(
                         app.label,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize, stepSize = 0.5.sp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,

@@ -64,4 +64,33 @@ class LongTimesTest {
             assertFalse("${text.layoutInput.text} is cut off", text.hasVisualOverflow)
         }
     }
+
+    @Test
+    fun `an app's name under its tile is whole with a large font on a narrow phone`() {
+        val week = object : UsageSource by source {
+            override suspend fun insights(end: LocalDate, days: Int) = Insights(
+                days = (0 until days).map {
+                    InsightDay(end.minusDays(days - 1L - it), DayInsight(60, 40, 25 * 60_000L, null, null, null))
+                },
+                mostOpened = listOf("Instagram", "Messenger", "YouTube", "Chrome").mapIndexed { i, name ->
+                    sk.usagesync.core.tools.RankedApp(i + 1, name, name, 60 * 60_000L, 140 - 20 * i, 0.25)
+                },
+            )
+        }
+        compose.setContent {
+            UsageSyncTheme { InsightsScreen(week, dataVersion = 0, today = { today }, onOpenApp = {}) }
+        }
+
+        val isName = SemanticsMatcher("shows an app's name") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Instagram" || it.text == "Messenger" }
+        }
+        val nodes = compose.onAllNodes(isName, useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("found ${nodes.size}", nodes.size == 2)
+        nodes.forEach { node ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            val text = layouts.single()
+            assertFalse("${text.layoutInput.text} is cut off", text.hasVisualOverflow)
+        }
+    }
 }
