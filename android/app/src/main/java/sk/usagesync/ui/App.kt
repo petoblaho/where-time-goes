@@ -104,32 +104,39 @@ fun MainShell(
     var openApp by rememberSaveable { mutableStateOf<String?>(null) }
     var openEnd by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val open: (String, LocalDate) -> Unit = { pkg, end -> openApp = pkg; openEnd = end }
+    // The settings screen open on top of the Settings tab.
+    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     BackHandler(enabled = openApp != null) { openApp = null }
+    BackHandler(enabled = page != null) { page = null }
     // Keeps each tab's saved state (selected day, filter, period, scroll) while the detail
     // or another tab is shown.
     val tabState = rememberSaveableStateHolder()
     val systemBottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
     val detail = openApp
+    val openPage = page
+    val onTab = detail == null && openPage == null
     Surface(Modifier.fillMaxSize()) {
         Box {
             val modifier = Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .fillMaxSize()
-            val bottomSpace = if (detail == null) navBottom(systemBottom) + NAV_HEIGHT + END_SPACE else systemBottom + END_SPACE
+            val bottomSpace = if (onTab) navBottom(systemBottom) + NAV_HEIGHT + END_SPACE else systemBottom + END_SPACE
             CompositionLocalProvider(LocalBottomSpace provides bottomSpace) {
                 if (detail != null) {
                     AppDetailScreen(detail, openEnd ?: today(), source, dataVersion, onBack = { openApp = null }, today, modifier)
+                } else if (openPage != null) {
+                    SettingsPageScreen(openPage, source, dataVersion, today, onBack = { page = null }, openOverlaySettings, modifier)
                 } else tabState.SaveableStateProvider(tab.name) {
                     when (tab) {
                         Tab.Today -> TodayScreen(source, dataVersion, status, onCollect, today, onOpenApp = open, modifier)
                         Tab.Trends -> TrendsScreen(source, dataVersion, today, onOpenApp = open, modifier)
                         Tab.Insights -> InsightsScreen(source, dataVersion, today, onOpenApp = { open(it, today()) }, modifier)
-                        Tab.Settings -> SettingsScreen(source, dataVersion, today, openUsageAccessSettings, openBatterySettings, openSourceCode, modifier, openOverlaySettings)
+                        Tab.Settings -> SettingsScreen(source, dataVersion, onOpenPage = { page = it }, openUsageAccessSettings, openBatterySettings, openSourceCode, modifier)
                     }
                 }
             }
-            // Not on the detail screen, which has a back button instead.
-            if (detail == null) {
+            // Not on the screens on top of a tab, which have a back button instead.
+            if (onTab) {
                 FloatingNav(
                     tab,
                     onSelect = { tab = it },

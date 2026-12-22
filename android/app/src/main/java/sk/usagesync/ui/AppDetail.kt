@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
@@ -16,10 +15,8 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,23 +68,7 @@ fun AppDetailScreen(
     val days = detailDays(end)
     val (load, retry) = rememberLoad(Triple(pkg, end, days), dataVersion) { source.appHistory(pkg, end, days) }
 
-    Column(modifier.padding(horizontal = 20.dp)) {
-        Row(
-            Modifier.padding(top = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilledIconButton(
-                onClick = onBack,
-                modifier = Modifier.size(48.dp),
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            ) { Icon(AppIcons.Back, contentDescription = tr("Back", "Späť")) }
-            Text(tr("App detail", "Detail aplikácie"), style = MaterialTheme.typography.headlineSmall)
-        }
+    SubScreen(tr("App detail", "Detail aplikácie"), onBack, modifier) {
         LoadContent(load, retry) { history ->
             Column(
                 Modifier
