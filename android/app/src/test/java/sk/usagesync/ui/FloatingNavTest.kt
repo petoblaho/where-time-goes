@@ -13,7 +13,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -60,7 +60,10 @@ class FloatingNavTest {
             compose.onNodeWithText(tab.label, useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertEquals(1, layouts.size)
-            assertFalse("${tab.label} is cut off at font scale $scale", layouts.single().didOverflowWidth)
+            // Not didOverflowWidth: this result is laid out again at the full width on offer, so it is true for short labels too.
+            val needed = layouts.single().multiParagraph.maxIntrinsicWidth
+            val got = layouts.single().size.width
+            assertTrue("${tab.label} needs $needed px but gets $got at font scale $scale", needed <= got)
         }
     }
 }
