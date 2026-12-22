@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +47,15 @@ import sk.usagesync.ui.theme.UsageSyncTheme
  * the service sets [latest] (also when there turned out to be no number), the screen showing
  * that card takes them over. In memory only.
  */
-internal data class PauseCardText(val id: Long, val headline: String, val spoken: String, val forecastMs: Long?) {
+internal data class PauseCardText(
+    val id: Long,
+    val headline: String,
+    val spoken: String,
+    val forecastMs: Long?,
+    /** Seconds this card waits before its buttons, and for a wait that grew, why; see `grownWait`. */
+    val waitSeconds: Int = 0,
+    val waitWhy: String? = null,
+) {
     companion object {
         val latest = MutableStateFlow<PauseCardText?>(null)
 
@@ -92,6 +101,10 @@ class PauseActivity : ComponentActivity() {
             // A new card (another app opened meanwhile) waits again; the same card put on top
             // again, after the app it covers came over it, goes on counting.
             var waiting by remember(id) { mutableStateOf(wait > 0) }
+            // A longer wait that comes with the numbers counts only while the buttons aren't
+            // there yet: buttons that came don't go away again.
+            var grown by remember(id) { mutableStateOf<PauseCardText?>(null) }
+            LaunchedEffect(later) { if (later != null && waiting && grown == null && later.waitSeconds > wait) grown = later }
             BackHandler(enabled = waiting) {}
             UsageSyncTheme {
                 CompositionLocalProvider(LocalAppIconLoader provides icons) {
@@ -108,9 +121,10 @@ class PauseActivity : ComponentActivity() {
                             // Tapped before the numbers of an early card were read: the time kept is added when they are.
                             onNotNow = { notNow(id, forecast, known = later != null || !card.getBooleanExtra(EARLY, false)) },
                             onOpen = ::finish,
-                            waitSeconds = wait,
+                            waitSeconds = grown?.waitSeconds ?: wait,
                             onWaited = { waiting = false },
                             waitKey = id,
+                            waitWhy = grown?.waitWhy ?: card.getStringExtra(WAIT_WHY),
                             modifier = Modifier.widthIn(max = 420.dp),
                         )
                     }
@@ -176,6 +190,7 @@ class PauseActivity : ComponentActivity() {
         private const val SPOKEN = "spoken"
         private const val FORECAST_MS = "forecast_ms"
         private const val WAIT_SECONDS = "wait_seconds"
+        private const val WAIT_WHY = "wait_why"
         private const val ID = "id"
         private const val EARLY = "early"
 
@@ -189,6 +204,7 @@ class PauseActivity : ComponentActivity() {
             waitSeconds: Int = 0,
             id: Long = 0L,
             early: Boolean = false,
+            waitWhy: String? = null,
         ): Intent =
             Intent(context, PauseActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
@@ -198,6 +214,7 @@ class PauseActivity : ComponentActivity() {
                 .putExtra(SPOKEN, spoken)
                 .putExtra(FORECAST_MS, forecastMs ?: -1L)
                 .putExtra(WAIT_SECONDS, waitSeconds)
+                .putExtra(WAIT_WHY, waitWhy)
                 .putExtra(ID, id)
                 .putExtra(EARLY, early)
     }

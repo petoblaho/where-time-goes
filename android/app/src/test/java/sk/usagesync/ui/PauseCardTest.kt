@@ -1,5 +1,8 @@
 package sk.usagesync.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -131,5 +134,49 @@ class PauseCardTest {
         compose.onNodeWithText("Not now").assertIsDisplayed()
         compose.onNodeWithText("Open YouTube").assertIsDisplayed()
         assertEquals(1, waited)
+    }
+
+    @Test
+    fun `a wait that grows mid-count keeps the seconds already waited and says why`() {
+        var wait by mutableStateOf(3)
+        var why by mutableStateOf<String?>(null)
+        var waited = 0
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            UsageSyncTheme {
+                PauseCard(
+                    "yt", "YouTube", "Open YouTube now?", "spoken",
+                    onNotNow = {}, onOpen = {},
+                    waitSeconds = wait, onWaited = { waited++ }, waitKey = 1L, waitWhy = why,
+                )
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.onNodeWithContentDescription("The buttons appear in 2 seconds").assertIsDisplayed()
+
+        wait = 8
+        why = "Open number 9 today, a usual day has 6. So the wait is a little longer."
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithContentDescription("The buttons appear in 7 seconds").assertIsDisplayed()
+        compose.onNodeWithText("Open number 9 today, a usual day has 6. So the wait is a little longer.").assertIsDisplayed()
+
+        compose.mainClock.advanceTimeBy(6_500)
+        compose.onNodeWithText("Not now").assertDoesNotExist()
+        assertEquals(0, waited)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("Not now").assertIsDisplayed()
+        assertEquals(1, waited)
+    }
+
+    @Test
+    fun `the longer wait is explained with the day's opens, once`() {
+        val moment = PauseMoment(LocalTime.NOON, opensToday = 9, usedTodayMs = 0, usual = PauseUsual(6.5, null, null))
+        assertEquals(
+            "Open number 9 today, a usual day has 6. So the wait is a little longer.",
+            pauseWaitWhy(PauseReason.EVERY_TIME, moment),
+        )
+        // That card's sentence gives both numbers already.
+        assertEquals("So the wait is a little longer.", pauseWaitWhy(PauseReason.MORE_THAN_USUAL, moment))
+        assertNull(pauseWaitWhy(PauseReason.EVERY_TIME, moment.copy(usual = PauseUsual(null, null, null))))
     }
 }

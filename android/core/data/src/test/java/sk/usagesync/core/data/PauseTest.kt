@@ -161,4 +161,29 @@ class PauseTest {
         val usual = PauseUsual(null, null, null)
         assertEquals(PauseReason.LATE_NIGHT, PauseRule("ig").reasonAt(PauseMoment(night, 1, 0L, usual)))
     }
+
+    @Test
+    fun `a growing wait stays as chosen up to the usual opens, then grows in steps to ten seconds`() {
+        // A usual day has 6 opens: a step every 3 opens past it.
+        assertEquals(listOf(3, 3, 5, 5, 8, 8, 10, 10), listOf(1, 6, 7, 9, 10, 12, 13, 40).map { grownWait(3, it, 6.5) })
+        // It starts from the wait that was chosen and never passes the longest.
+        assertEquals(listOf(5, 8, 10, 10), listOf(6, 7, 10, 13).map { grownWait(5, it, 6.0) })
+        assertEquals(10, grownWait(10, 30, 6.0))
+        // A seldom opened app grows at most every second open.
+        assertEquals(listOf(3, 5, 5, 8, 8, 10), (1..6).map { grownWait(3, it, 1.0) })
+        // No wait chosen, no usual day yet, or an app opened on fewer than half the days: as chosen.
+        assertEquals(0, grownWait(0, 30, 6.0))
+        assertEquals(3, grownWait(3, 30, null))
+        assertEquals(3, grownWait(3, 30, 0.5))
+    }
+
+    @Test
+    fun `the growing wait is off until switched on`() {
+        val preferences = PausePreferences(context)
+        assertEquals(false, preferences.waitGrows())
+        preferences.saveWaitGrows(true)
+        assertEquals(true, PausePreferences(context).waitGrows())
+        assertEquals(3, preferences.waitSeconds())
+        assertEquals(emptyMap<String, PauseRule>(), preferences.rules())
+    }
 }
