@@ -182,6 +182,22 @@ abstract class UsageDao {
     @Query("SELECT COUNT(*) > 0 FROM day_habits WHERE day = :day")
     protected abstract suspend fun hasHabits(day: String): Boolean
 
+    @Query("SELECT * FROM day_sessions WHERE day BETWEEN :from AND :to ORDER BY day, n, ms DESC")
+    abstract suspend fun sessionsBetween(from: String, to: String): List<DaySessionEntity>
+
+    @Query("DELETE FROM day_sessions WHERE day = :day")
+    protected abstract suspend fun deleteSessions(day: String)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    protected abstract suspend fun insertSessions(rows: List<DaySessionEntity>)
+
+    /** A day's habits and its long sessions are one record: both are replaced together. */
+    private suspend fun saveHabits(habits: DayHabitsEntity, sessions: List<DaySessionEntity>) {
+        upsertHabits(habits)
+        deleteSessions(habits.day)
+        insertSessions(sessions)
+    }
+
     @Query("SELECT * FROM day_habits WHERE day BETWEEN :from AND :to ORDER BY day")
     abstract suspend fun habitsBetween(from: String, to: String): List<DayHabitsEntity>
 
@@ -221,6 +237,9 @@ abstract class UsageDao {
     @Query("DELETE FROM day_habits WHERE day < :day")
     protected abstract suspend fun deleteHabitsBefore(day: String)
 
+    @Query("DELETE FROM day_sessions WHERE day < :day")
+    protected abstract suspend fun deleteSessionsBefore(day: String)
+
     @Query("DELETE FROM apps WHERE package NOT IN (SELECT package FROM app_usage_daily)")
     protected abstract suspend fun deleteUnusedApps()
 
@@ -230,6 +249,7 @@ abstract class UsageDao {
         deleteUsageBefore(day)
         deleteHoursBefore(day)
         deleteHabitsBefore(day)
+        deleteSessionsBefore(day)
         deleteCollectedBefore(day)
         deleteUnusedApps()
     }
@@ -272,6 +292,7 @@ abstract class UsageDao {
         collectedAt: Long,
         hours: List<AppUsageHourlyEntity> = emptyList(),
         habits: DayHabitsEntity? = null,
+        sessions: List<DaySessionEntity> = emptyList(),
     ): Boolean {
         require(rows.all { it.day == day && it.foregroundMs >= 0 && it.pipMs >= 0 && it.launches >= 0 }) {
             "Invalid usage rows for $day"
@@ -280,6 +301,8 @@ abstract class UsageDao {
             "Invalid hourly rows for $day"
         }
         require(habits == null || habits.day == day) { "Habits for ${habits?.day} saved with $day" }
+        require(sessions.all { it.day == day && it.n >= 0 && it.ms >= 0 }) { "Invalid sessions for $day" }
+        require(habits != null || sessions.isEmpty()) { "Sessions for $day saved without its habits" }
         // App info is current even when the day itself is kept.
         saveApps(apps)
         val newTotal = rows.sumOf { it.foregroundMs }
@@ -298,7 +321,7 @@ abstract class UsageDao {
                 // events are gone or the midnights moved: the day is from an older calculation and
                 // no foreground time is missing.
                 val olderCalculation = !isFinal(day, CALC_VERSION) && newTotal >= oldTotal
-                if (complete && habits != null && olderCalculation && !hasHabits(day)) upsertHabits(habits)
+                if (complete && habits != null && olderCalculation && !hasHabits(day)) saveHabits(habits, sessions)
                 return false
             }
         }
@@ -309,7 +332,10 @@ abstract class UsageDao {
         insertUsage(rows)
         deleteHours(day)
         insertHours(hours)
-        habits?.let { upsertHabits(it) }
+        // A day stored whole and collected now from a cut log has the same times at best, but its
+        // unlocks from the cut part are gone: the stored habits are the better record.
+        val cutSinceStored = !complete && staysComplete
+        if (habits != null && (!cutSinceStored || !hasHabits(day))) saveHabits(habits, sessions)
         upsertCollectedDay(CollectedDayEntity(day, newTotal, staysComplete, collectedAt))
         return true
     }

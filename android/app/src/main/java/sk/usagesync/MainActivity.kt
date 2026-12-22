@@ -33,6 +33,7 @@ import sk.usagesync.ui.DeviceInfo
 import sk.usagesync.ui.InsightDay
 import sk.usagesync.ui.Insights
 import sk.usagesync.ui.toInsight
+import sk.usagesync.ui.videoApps
 import sk.usagesync.ui.SettingsInfo
 import sk.usagesync.ui.EFFECT_DAYS
 import sk.usagesync.ui.PAUSE_SUGGESTIONS
@@ -173,12 +174,22 @@ class MainActivity : ComponentActivity() {
             val start = end.minusDays(days - 1L)
             val habits = store.habits(start, end)
             val collected = store.collectedDays(start, end)
+            val sessions = store.longSessions(start, end)
             val zone = ZoneId.systemDefault()
+            val apps = tools.allApps(start, end).get().apps
+            val labels = apps.associate { it.pkg to it.label }
+            val isVideo = categories.videoApps()
             Insights(
                 days = (0 until days).map { start.plusDays(it.toLong()) }.map { day ->
-                    InsightDay(day, habits[day]?.toInsight(zone), partial = collected[day] == false)
+                    InsightDay(
+                        day,
+                        habits[day]?.toInsight(zone),
+                        partial = collected[day] == false,
+                        // Null for a day whose habits are from before long sessions were counted.
+                        sessions = sessions[day]?.map { it.toInsight(isVideo) { pkg -> labels[pkg] ?: pkg } },
+                    )
                 },
-                mostOpened = tools.allApps(start, end).get().apps
+                mostOpened = apps
                     .filter { it.launches > 0 }
                     .sortedWith(compareByDescending<RankedApp> { it.launches }.thenBy { it.pkg })
                     .take(5),

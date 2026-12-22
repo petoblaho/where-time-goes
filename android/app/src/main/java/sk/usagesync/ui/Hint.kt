@@ -219,6 +219,15 @@ internal object Hints {
             "Najdlhší čas, keď bol telefón v kuse odomknutý za posledných 7 dní, a v ktorý deň.",
         ),
     )
+    fun longestSplit() = Hint(
+        tr("Longest sessions", "Najdlhšie použitia"),
+        tr(
+            "The longest time in apps between unlocking and the screen going off, in the last 7 days. " +
+                "Watching is a session spent mostly in video apps; an app's category can be changed on its page.",
+            "Najdlhší čas v aplikáciách medzi odomknutím a zhasnutím obrazovky za posledných 7 dní. " +
+                "Pozeranie je použitie strávené väčšinou vo video aplikáciách; kategóriu aplikácie zmeníš na jej stránke.",
+        ),
+    )
     fun phoneDay() = Hint(
         tr("Your phone's day", "Tvoj deň s telefónom"),
         tr(

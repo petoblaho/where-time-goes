@@ -118,7 +118,11 @@ fun InsightsScreen(
                 } else {
                     item(key = "pickups") { PickupsCard(insights, end) }
                     item(key = "checks") { QuickChecksCard(insights) }
-                    insights.longestSession?.let { longest -> item(key = "longest") { LongestCard(longest, end) } }
+                    if (insights.hasLongSessions) {
+                        item(key = "longest") { LongestSplitCard(insights, end) }
+                    } else {
+                        insights.longestSession?.let { longest -> item(key = "longest") { LongestCard(longest, end) } }
+                    }
                     if (insights.hasTimesOfDay) {
                         val first = insights.usualFirstUse
                         val last = insights.usualLastUse
@@ -465,10 +469,97 @@ private fun QuickChecksCard(insights: Insights) {
     )
 }
 
+/** A drawn stopwatch showing [ms]: a ring around it per full hour, a slice in [tint] for the rest. */
+@Composable
+private fun Stopwatch(ms: Long, tint: Color, seed: Int, modifier: Modifier = Modifier) {
+    val sketch = sketchColors()
+    val minutes = (ms + 30_000) / 60_000
+    val hours = (minutes / 60).toInt()
+    val rest = (minutes % 60).toInt()
+    Canvas(modifier.size(104.dp)) {
+        val rnd = Random(seed)
+        val middle = Offset(size.width / 2f, 58.dp.toPx())
+        val radius = 27.dp.toPx()
+        val rings = hours.coerceAtMost(3)
+        if (rest > 0) {
+            wash(listOf(middle) + circlePoints(middle, radius, sweepDeg = rest * 6f, count = 4 + rest / 3), tint.copy(alpha = sketch.washAlpha), rnd)
+        }
+        ink(circlePoints(middle, radius), sketch.ink, rnd, closed = true)
+        repeat(rings) { ring ->
+            ink(circlePoints(middle, radius + (ring + 1) * 5.dp.toPx(), count = 28), sketch.ink, rnd, width = 1.4.dp, closed = true)
+        }
+        // The hand, at the end of the slice, and the button on top.
+        val hand = circlePoints(middle, radius - 7.dp.toPx(), fromDeg = rest * 6f, sweepDeg = 0f, count = 1).first()
+        ink(listOf(middle, hand), sketch.ink, rnd, width = 2.2.dp)
+        val top = middle.y - radius - rings * 5.dp.toPx()
+        ink(listOf(Offset(middle.x, top), Offset(middle.x, top - 7.dp.toPx())), sketch.ink, rnd, width = 2.4.dp)
+        ink(listOf(Offset(middle.x - 7.dp.toPx(), top - 8.dp.toPx()), Offset(middle.x + 7.dp.toPx(), top - 8.dp.toPx())), sketch.ink, rnd, width = 2.4.dp)
+    }
+}
+
+/** One stopwatch of the two: the time written under it, what it is, and the app and day it was. */
+@Composable
+private fun SessionWatch(found: Pair<InsightDay, SessionInsight>?, what: String, tint: Color, seed: Int, today: LocalDate, all: Boolean, modifier: Modifier) {
+    val sketch = sketchColors()
+    Column(modifier.clearAndSetSemantics {}, horizontalAlignment = Alignment.CenterHorizontally) {
+        Stopwatch(found?.second?.ms ?: 0L, tint, seed)
+        Hand(found?.let { formatDuration(it.second.ms) } ?: "–", 30)
+        Note(what, color = sketch.ink, align = TextAlign.Center)
+        Note(found?.let { "${it.second.app}, ${dayTitle(it.first.day, today)}" } ?: if (all) tr("nothing over 10 min", "nič nad 10 min") else "", align = TextAlign.Center)
+    }
+}
+
+/**
+ * The longest session in two: the longest spent mostly watching (video apps), and the longest
+ * of everything else, each as its own stopwatch. Shown once a day has its long sessions.
+ */
+@Composable
+private fun LongestSplitCard(insights: Insights, today: LocalDate) {
+    val watching = insights.longestWatching
+    val other = insights.longestOther
+    // Only a week with every day's sessions can say that something didn't happen.
+    val all = insights.sessionDays >= insights.habitDays
+    SketchCard(
+        sentence = {
+            when {
+                watching != null && other != null -> {
+                    say(tr("Your longest watching ran ", "Najdlhšie pozeranie trvalo "))
+                    strong(formatDuration(watching.second.ms), spokenDuration(watching.second.ms))
+                    say(tr(", the longest of everything else ", ", najdlhšie zo všetkého ostatného "))
+                    strong(formatDuration(other.second.ms), spokenDuration(other.second.ms))
+                    say(".")
+                }
+                watching != null -> {
+                    say(tr("Your longest watching ran ", "Najdlhšie pozeranie trvalo "))
+                    strong(formatDuration(watching.second.ms), spokenDuration(watching.second.ms))
+                    say(if (all) tr(". Nothing else took 10 minutes in one go.", ". Nič iné netrvalo 10 minút v kuse.") else ".")
+                }
+                other != null -> {
+                    say(tr("Your longest session ran ", "Najdlhšie použitie trvalo "))
+                    strong(formatDuration(other.second.ms), spokenDuration(other.second.ms))
+                    say(if (all) tr(", none of the long ones was watching.", ", žiadne z dlhých nebolo pozeranie.") else ".")
+                }
+                all -> say(tr("No session took 10 minutes in one go.", "Žiadne použitie netrvalo 10 minút v kuse."))
+                else -> say(tr("No long session on the days counted so far.", "Žiadne dlhé použitie v doteraz počítaných dňoch."))
+            }
+        },
+        detail = listOfNotNull(
+            watching?.let { tr("Watching: ", "Pozeranie: ") + "${it.second.app}, ${dayTitle(it.first.day, today)}" },
+            other?.let { tr("Everything else: ", "Ostatné: ") + "${it.second.app}, ${dayTitle(it.first.day, today)}" },
+            if (all) null else tr("Counted on ${insights.sessionDays} of ${insights.habitDays} days so far.", "Zatiaľ počítané za ${insights.sessionDays} z ${insights.habitDays} dní."),
+        ).joinToString(" · ").ifEmpty { null },
+        info = Hints.longestSplit(),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SessionWatch(watching, tr("watching", "pozeranie"), Wash.Purple, 71, today, all, Modifier.weight(1f))
+            SessionWatch(other, tr("everything else", "všetko ostatné"), Wash.Green, 72, today, all, Modifier.weight(1f))
+        }
+    }
+}
+
 /** The longest unlocked session as a stopwatch: a ring per full hour, a green slice for the rest. */
 @Composable
 private fun LongestCard(longest: InsightDay, today: LocalDate) {
-    val sketch = sketchColors()
     val ms = longest.insight!!.longestSessionMs
     val minutes = (ms + 30_000) / 60_000
     val hours = (minutes / 60).toInt()
@@ -483,25 +574,7 @@ private fun LongestCard(longest: InsightDay, today: LocalDate) {
         info = Hints.longest(),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(104.dp)) {
-                val rnd = Random(70)
-                val middle = Offset(size.width / 2f, 58.dp.toPx())
-                val radius = 27.dp.toPx()
-                val rings = hours.coerceAtMost(3)
-                if (rest > 0) {
-                    wash(listOf(middle) + circlePoints(middle, radius, sweepDeg = rest * 6f, count = 4 + rest / 3), Wash.Green.copy(alpha = sketch.washAlpha), rnd)
-                }
-                ink(circlePoints(middle, radius), sketch.ink, rnd, closed = true)
-                repeat(rings) { ring ->
-                    ink(circlePoints(middle, radius + (ring + 1) * 5.dp.toPx(), count = 28), sketch.ink, rnd, width = 1.4.dp, closed = true)
-                }
-                // The hand, at the end of the slice, and the button on top.
-                val hand = circlePoints(middle, radius - 7.dp.toPx(), fromDeg = rest * 6f, sweepDeg = 0f, count = 1).first()
-                ink(listOf(middle, hand), sketch.ink, rnd, width = 2.2.dp)
-                val top = middle.y - radius - rings * 5.dp.toPx()
-                ink(listOf(Offset(middle.x, top), Offset(middle.x, top - 7.dp.toPx())), sketch.ink, rnd, width = 2.4.dp)
-                ink(listOf(Offset(middle.x - 7.dp.toPx(), top - 8.dp.toPx()), Offset(middle.x + 7.dp.toPx(), top - 8.dp.toPx())), sketch.ink, rnd, width = 2.4.dp)
-            }
+            Stopwatch(ms, Wash.Green, seed = 70)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Hand(formatDuration(ms), 40, Modifier.clearAndSetSemantics { contentDescription = spokenDuration(ms) })
                 if (hours > 0) Note(tr("a ring around it = one full hour", "kruh okolo = jedna celá hodina"))

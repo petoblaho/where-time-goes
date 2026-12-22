@@ -134,4 +134,49 @@ class HabitsCounterTest {
 
         assertEquals(without, withUnlock)
     }
+
+    /** The long sessions of the events, counted the way the collector does. */
+    private fun sessions(vararg events: Any, counts: (String) -> Boolean = { it != "launcher" }): List<LongSession> {
+        val counter = HabitsCounter(day, zone, start, end)
+        val flat = events.flatMap { if (it is List<*>) it.filterIsInstance<UsageEvent>() else listOf(it as UsageEvent) }
+        ForegroundTime.compute(flat.asSequence().onEach(counter::event), start, end, onInterval = counter::interval)
+        counter.result(counts)
+        return counter.longSessions(counts)
+    }
+
+    @Test
+    fun `long sessions keep the time of each app in them, longest first`() {
+        val r = sessions(
+            // Three minutes: not a long one.
+            unlock(at(8)), open("chat", at(8)), close("chat", at(8, 3)), screenOff(at(8, 3)),
+            // Forty minutes of video with a short look at the chat, which is too short to be part of it.
+            unlock(at(12)), open("video", at(12)), close("video", at(12, 20)),
+            open("chat", at(12, 20)), close("chat", at(12, 20) + 30 * sec),
+            open("video", at(12, 20) + 30 * sec), close("video", at(12, 40)), screenOff(at(12, 40)),
+            // An hour of two apps; the launcher between them counts for neither.
+            unlock(at(20)), open("feed", at(20)), close("feed", at(20, 35)),
+            open("launcher", at(20, 35)), close("launcher", at(20, 36)),
+            open("news", at(20, 36)), close("news", at(21)), screenOff(at(21)),
+        )
+
+        assertEquals(
+            listOf(
+                LongSession(mapOf("feed" to 35 * min, "news" to 24 * min)),
+                LongSession(mapOf("video" to 39 * min + 30 * sec)),
+            ),
+            r,
+        )
+        assertEquals(59 * min, r.first().ms)
+    }
+
+    @Test
+    fun `a long session is clipped to the day and one of the launcher alone is none`() {
+        val r = sessions(
+            // Open since before midnight: only the part from midnight counts.
+            unlock(start - 30 * min), open("video", start - 30 * min), close("video", at(0, 15)), screenOff(at(0, 15)),
+            unlock(at(9)), open("launcher", at(9)), close("launcher", at(9, 30)), screenOff(at(9, 30)),
+        )
+
+        assertEquals(listOf(LongSession(mapOf("video" to 15 * min))), r)
+    }
 }
