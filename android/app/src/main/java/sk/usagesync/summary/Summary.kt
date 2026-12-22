@@ -109,6 +109,10 @@ internal fun summaryText(data: SummaryData): String = buildString {
     val wholeDays = week.filter { !it.partial }.map { it.day }.toSet()
     val pickups = data.habits.filterKeys { it in wholeDays }.values.map { it.pickups }
     if (pickups.isNotEmpty()) appendLine("- Pickups a day on average: ${Math.round(pickups.average())}")
+    // Days stored before sessions were kept may hold a longer one, so say when some are missing.
+    val counted = data.sessions.keys
+    val unknown = (data.habits.keys - counted).size
+    if (counted.isNotEmpty() && unknown > 0) appendLine("- The longest sessions below are from ${counted.size} of these days; the others aren't known by kind.")
     longest(data.sessions.flatMap { (day, sessions) -> sessions.map { day to it } })
 }
 
@@ -127,7 +131,7 @@ private fun StringBuilder.habits(day: DayInsight, sessions: List<SessionInsight>
 private fun StringBuilder.longest(sessions: List<Pair<LocalDate?, SessionInsight>>) {
     for ((watching, what) in listOf(true to "watching video", false to "of anything else")) {
         val (day, session) = sessions.filter { it.second.watching == watching }.maxByOrNull { it.second.ms } ?: continue
-        val app = appName(session.app).ifEmpty { null }?.let { ", mostly $it" }.orEmpty()
+        val app = appName(session.app).ifEmpty { null }?.let { ", top app $it" }.orEmpty()
         appendLine("- Longest session $what: ${time(session.ms)}$app" + day?.let { ", on ${named(it)}" }.orEmpty())
     }
 }

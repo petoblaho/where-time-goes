@@ -130,10 +130,12 @@ class SummaryTest {
         )
 
         val (day, week) = text.split("Last 7 days")
-        assertTrue(day, "- Longest session watching video: 50m, mostly YouTube\n- Longest session of anything else: 20m, mostly Instagram" in day)
+        assertTrue(day, "- Longest session watching video: 50m, top app YouTube\n- Longest session of anything else: 20m, top app Instagram" in day)
         assertFalse(day, "- Longest session: " in day)
-        assertTrue(week, "- Longest session watching video: 1h 35m, mostly Netflix, on Saturday 2026-12-19" in week)
-        assertTrue(week, "- Longest session of anything else: 20m, mostly Instagram, on Monday 2026-12-21" in week)
+        // The day before yesterday has habits but no sessions kept.
+        assertTrue(week, "are from 2 of these days" in week)
+        assertTrue(week, "- Longest session watching video: 1h 35m, top app Netflix, on Saturday 2026-12-19" in week)
+        assertTrue(week, "- Longest session of anything else: 20m, top app Instagram, on Monday 2026-12-21" in week)
     }
 
     @Test
