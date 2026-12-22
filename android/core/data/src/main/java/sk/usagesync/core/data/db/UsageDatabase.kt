@@ -9,9 +9,9 @@ import androidx.sqlite.execSQL
 @Database(
     entities = [
         AppEntity::class, CollectedDayEntity::class, AppUsageDailyEntity::class, AppUsageHourlyEntity::class,
-        DayHabitsEntity::class,
+        DayHabitsEntity::class, DaySessionEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class UsageDatabase : RoomDatabase() {
@@ -48,5 +48,19 @@ internal val MIGRATION_3_4 = object : Migration(3, 4) {
                `quick_checks` INTEGER NOT NULL, `longest_session_ms` INTEGER NOT NULL, `first_use_at` INTEGER,
                `last_use_at` INTEGER, `late_night_ms` INTEGER, PRIMARY KEY(`day`))"""
         )
+    }
+}
+
+/**
+ * Adds `day_sessions`, and `sessions_counted` with 0 for the habits stored so far: their long
+ * sessions are unknown. The raised [CALC_VERSION] counts them for days Android still has.
+ */
+internal val MIGRATION_4_5 = object : Migration(4, 5) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            """CREATE TABLE IF NOT EXISTS `day_sessions` (`day` TEXT NOT NULL, `n` INTEGER NOT NULL,
+               `package` TEXT NOT NULL, `ms` INTEGER NOT NULL, PRIMARY KEY(`day`, `n`, `package`))"""
+        )
+        connection.execSQL("ALTER TABLE day_habits ADD COLUMN sessions_counted INTEGER NOT NULL DEFAULT 0")
     }
 }

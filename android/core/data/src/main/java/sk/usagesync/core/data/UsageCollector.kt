@@ -32,7 +32,13 @@ data class AppDay(
  * One day's collected use. [cut] means Android had already dropped the start of the day.
  * [habits] is null only where a test builds one without.
  */
-data class CollectedDay(val apps: List<AppDay>, val cut: Boolean, val habits: DayHabits? = null)
+data class CollectedDay(
+    val apps: List<AppDay>,
+    val cut: Boolean,
+    val habits: DayHabits? = null,
+    /** The day's long sessions; they belong to [habits] and are stored with them. */
+    val sessions: List<LongSession> = emptyList(),
+)
 
 object UsageCollector {
 
@@ -81,7 +87,8 @@ object UsageCollector {
                 AppDay(day, pkg, app.label, t.foregroundMs, t.launches, app.isSystem, t.pipMs, hourly.hours(pkg))
             }
             val counted = rows.filter { it.isSystem != true }.mapTo(HashSet()) { it.pkg }
-            day to CollectedDay(rows, cut = coverage == Coverage.CUT, habits = habits.result { it in counted })
+            val dayHabits = habits.result { it in counted }
+            day to CollectedDay(rows, cut = coverage == Coverage.CUT, habits = dayHabits, sessions = habits.longSessions { it in counted })
         }.toMap()
     }
 

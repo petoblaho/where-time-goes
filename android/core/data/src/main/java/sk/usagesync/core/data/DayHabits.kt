@@ -39,6 +39,32 @@ data class DayHabits(
 }
 
 /**
+ * One long unlocked session of a day (unlock to screen off, clipped to the day): the time each
+ * counted app was in front during it, by package. What kind of session it was, watching or
+ * something else, is told from the apps when it is shown, since categories can change. No time
+ * of day is kept.
+ */
+data class LongSession(val apps: Map<String, Long>) {
+    /** Time in apps during the session. */
+    val ms: Long get() = apps.values.sum()
+
+    companion object {
+        /** A session counts as long from this much time in apps. */
+        const val MIN_MS = 10 * 60_000L
+
+        /** An app is part of a session from this much time in front. */
+        const val MIN_APP_MS = 60_000L
+
+        /**
+         * How many of a day's long sessions are kept, longest first. More than a day holds in
+         * practice: which kind a session is gets decided when it is shown, so none may be
+         * dropped for being short among the long ones.
+         */
+        const val KEPT = 48
+    }
+}
+
+/**
  * Pure part of the habits calculation, fed the same events and intervals as [ForegroundTime]
  * while it runs over one day window [start, end), so the event log is read once. Events
  * before [start] (the look-back) only open sessions; nothing before [start] is counted.
@@ -54,6 +80,7 @@ internal class HabitsCounter(day: LocalDate, zone: ZoneId, private val start: Lo
     private var unlockedAt: Long? = null
     private var lastEventAt: Long? = null
     private val intervals = ArrayList<UsageInterval>()
+    private val sessions = ArrayList<Pair<Long, Long>>()
 
     fun event(e: UsageEvent) {
         if (e.kind == UsageEvent.Kind.SCREEN_ON) return // not a sign of use by itself
@@ -104,9 +131,28 @@ internal class HabitsCounter(day: LocalDate, zone: ZoneId, private val start: Lo
         )
     }
 
+    /**
+     * The day's long sessions, longest first; call it after [result], which closes a session
+     * still open at the end. [counts] as in [result].
+     */
+    fun longSessions(counts: (String) -> Boolean): List<LongSession> {
+        val used = intervals.filter { counts(it.pkg) }
+        return sessions.mapNotNull { (from, until) ->
+            val apps = HashMap<String, Long>()
+            for (i in used) {
+                val ms = overlap(i, from, until)
+                if (ms > 0) apps.merge(i.pkg, ms, Long::plus)
+            }
+            LongSession(apps.filterValues { it >= LongSession.MIN_APP_MS }).takeIf { it.ms >= LongSession.MIN_MS }
+        }.sortedByDescending { it.ms }.take(LongSession.KEPT)
+    }
+
     private fun endSession(from: Long, until: Long) {
-        val ms = minOf(until, end) - maxOf(from, start) // negative when all before the window
+        val clippedFrom = maxOf(from, start)
+        val clippedUntil = minOf(until, end)
+        val ms = clippedUntil - clippedFrom // negative when all before the window
         if (ms > longest) longest = ms
+        if (ms >= LongSession.MIN_MS) sessions += clippedFrom to clippedUntil
     }
 
     private fun overlap(i: UsageInterval, from: Long, until: Long) = maxOf(0L, minOf(i.until, until) - maxOf(i.from, from))

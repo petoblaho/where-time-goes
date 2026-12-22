@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sk.usagesync.core.data.AppCategories
+import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistoryPreferences
 import sk.usagesync.core.data.HistorySettings
@@ -171,12 +172,29 @@ class MainActivity : ComponentActivity() {
             val start = end.minusDays(days - 1L)
             val habits = store.habits(start, end)
             val collected = store.collectedDays(start, end)
+            val sessions = store.longSessions(start, end)
             val zone = ZoneId.systemDefault()
+            val apps = tools.allApps(start, end).get().apps
+            val labels = apps.associate { it.pkg to it.label }
+            val video = HashMap<String, Boolean>()
+            // An app in one of the user's own categories is what it would be without that choice.
+            val isVideo = { pkg: String ->
+                video.getOrPut(pkg) {
+                    val category = categories.categoryOf(pkg)
+                    (if (category.isCustom) categories.automatic(pkg) else category).builtIn == AppCategory.VIDEO
+                }
+            }
             Insights(
                 days = (0 until days).map { start.plusDays(it.toLong()) }.map { day ->
-                    InsightDay(day, habits[day]?.toInsight(zone), partial = collected[day] == false)
+                    InsightDay(
+                        day,
+                        habits[day]?.toInsight(zone),
+                        partial = collected[day] == false,
+                        // Null for a day whose habits are from before long sessions were counted.
+                        sessions = sessions[day]?.map { it.toInsight(isVideo) { pkg -> labels[pkg] ?: pkg } },
+                    )
                 },
-                mostOpened = tools.allApps(start, end).get().apps
+                mostOpened = apps
                     .filter { it.launches > 0 }
                     .sortedWith(compareByDescending<RankedApp> { it.launches }.thenBy { it.pkg })
                     .take(5),

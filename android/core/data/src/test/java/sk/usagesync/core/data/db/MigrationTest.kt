@@ -52,7 +52,7 @@ class MigrationTest {
 
         val db = Room.databaseBuilder<UsageDatabase>(context, file.absolutePath)
             .setDriver(AndroidSQLiteDriver())
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
         try {
             val dao = db.usageDao()
@@ -91,7 +91,7 @@ class MigrationTest {
 
         val db = Room.databaseBuilder<UsageDatabase>(context, file.absolutePath)
             .setDriver(AndroidSQLiteDriver())
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
         try {
             val dao = db.usageDao()
@@ -135,7 +135,7 @@ class MigrationTest {
 
         val db = Room.databaseBuilder<UsageDatabase>(context, file.absolutePath)
             .setDriver(AndroidSQLiteDriver())
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
         try {
             val dao = db.usageDao()
@@ -148,6 +148,44 @@ class MigrationTest {
             val habits = DayHabitsEntity("2026-12-19", 12, 4, 600_000, 1L, 2L, 0)
             assertTrue(dao.saveDay("2026-12-19", listOf(row), listOf(AppUpdate("yt", "YouTube", false)), true, 8, habits = habits))
             assertEquals(listOf(habits), dao.habitsBetween("2026-12-01", "2026-12-31"))
+            assertEquals(listOf("2026-12-19"), dao.completeDays())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `version 4 to 5 keeps the history and its habits, and adds long sessions for days collected again`() = runTest {
+        val file = context.getDatabasePath("migration-4-5.db")
+        createFromSchema(4, file).use { old ->
+            old.execSQL("INSERT INTO apps (package, label, is_system) VALUES ('yt', 'YouTube', 0)")
+            old.execSQL("INSERT INTO app_usage_daily (day, package, foreground_ms, launches, pip_ms) VALUES ('2026-12-19', 'yt', 3600000, 3, 0)")
+            old.execSQL("INSERT INTO app_usage_hourly (day, package, hour, foreground_ms, pip_ms) VALUES ('2026-12-19', 'yt', 20, 3600000, 0)")
+            old.execSQL("INSERT INTO day_habits (day, pickups, quick_checks, longest_session_ms, first_use_at, last_use_at, late_night_ms) VALUES ('2026-12-19', 12, 4, 3600000, 1, 2, 0)")
+            old.execSQL("INSERT INTO collected_days (day, total_ms, complete, collected_at, calc_version) VALUES ('2026-12-19', 3600000, 1, ${at("2026-12-20")}, 6)")
+        }
+
+        val db = Room.databaseBuilder<UsageDatabase>(context, file.absolutePath)
+            .setDriver(AndroidSQLiteDriver())
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .build()
+        try {
+            val dao = db.usageDao()
+            val habits = DayHabitsEntity("2026-12-19", 12, 4, 3_600_000, 1L, 2L, 0)
+            assertEquals(3_600_000L, dao.appsForDay("2026-12-19").single().foregroundMs)
+            assertEquals(1, dao.hoursForDay("2026-12-19").size)
+            // The stored habits stay, marked as from before sessions were counted.
+            assertEquals(listOf(habits), dao.habitsBetween("2026-12-01", "2026-12-31"))
+            assertEquals(false, dao.habitsBetween("2026-12-01", "2026-12-31").single().sessionsCounted)
+            assertEquals(emptyList<DaySessionEntity>(), dao.sessionsBetween("2026-12-01", "2026-12-31"))
+            // Collected again while Android still has the events: same times, now with its long session.
+            assertEquals(emptyList<String>(), dao.completeDays())
+            val row = AppUsageDailyEntity("2026-12-19", "yt", 3_600_000, 3)
+            val session = DaySessionEntity("2026-12-19", 0, "yt", 3_600_000)
+            val counted = habits.copy(sessionsCounted = true)
+            assertTrue(dao.saveDay("2026-12-19", listOf(row), listOf(AppUpdate("yt", "YouTube", false)), true, 8, habits = counted, sessions = listOf(session)))
+            assertEquals(listOf(session), dao.sessionsBetween("2026-12-01", "2026-12-31"))
+            assertEquals(listOf(counted), dao.habitsBetween("2026-12-01", "2026-12-31"))
             assertEquals(listOf("2026-12-19"), dao.completeDays())
         } finally {
             db.close()
