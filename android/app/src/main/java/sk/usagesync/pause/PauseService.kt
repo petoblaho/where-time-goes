@@ -59,8 +59,8 @@ import java.time.ZoneId
  * events are read about four times a second, and where the card is certain without the app's
  * numbers ([certainAt], or a daily limit already reached today) the screen is shown first
  * and its sentence filled in after ([PauseCardText]). A wait that grows with the day's opens
- * ([grownWait]) needs those numbers too, so such a card starts with the chosen wait and gets
- * the longer one with its sentence.
+ * ([grownWait]) needs those numbers too, so such a card counts the wait of the app's last
+ * card today, and a wait that grew holds from the next card: a countdown never changes.
  *
  * Battery: that read is a small one, only while the screen is on; it sleeps while it is off.
  * The heavier work (today's numbers for one app) happens only when a chosen app is opened.
@@ -191,9 +191,12 @@ class PauseService : Service() {
                     // Known without the numbers: the screen first, so the app isn't seen, then the sentence.
                     val sure = rule.certainAt(time.toLocalTime())
                         ?: PauseReason.OVER_LIMIT.takeIf { overLimit[rule.pkg] == rule to time.toLocalDate() }
-                    if (sure != null) {
+                    // The wait that card began to count; it keeps it whatever the numbers say.
+                    val counting = if (sure != null) {
                         answered = rule.pkg
-                        show(rule, sure, null, id = now)
+                        show(rule, sure, null, id = now).waitSeconds
+                    } else {
+                        null
                     }
                     val moment = moment(rule.pkg, now)
                     val reason = rule.reasonAt(moment)
@@ -201,7 +204,7 @@ class PauseService : Service() {
                     when {
                         // The card is up; with a reason its sentence gets its number.
                         sure != null -> if (reason != null) {
-                            PauseCardText.latest.value = text(rule, reason, moment, id = now)
+                            PauseCardText.latest.value = text(rule, reason, moment, id = now, counting = counting)
                         } else {
                             // Remembered as over its limit, but today's numbers no longer say so.
                             overLimit.remove(rule.pkg)
@@ -271,9 +274,11 @@ class PauseService : Service() {
 
     /**
      * The card's words for [reason]. Without a [moment] (the numbers aren't read yet) a plain
-     * question, which [PauseCardText] replaces once they are.
+     * question, which [PauseCardText] replaces once they are. [counting] is the wait a card
+     * that is already up began with: a countdown that started never changes, so a wait that
+     * grew meanwhile holds from the app's next card.
      */
-    private fun text(rule: PauseRule, reason: PauseReason, moment: PauseMoment?, id: Long): PauseCardText {
+    private fun text(rule: PauseRule, reason: PauseReason, moment: PauseMoment?, id: Long, counting: Int? = null): PauseCardText {
         val label = label(rule.pkg)
         val pauses = PausePreferences(this)
         val wait = pauses.waitSeconds()
@@ -286,18 +291,19 @@ class PauseService : Service() {
         }
         val grown = if (grows) grownWait(wait, moment.opensToday, moment.usual.opensPerDay) else wait
         grownToday[rule.pkg] = Triple(today, wait, grown)
+        val shown = counting ?: grown
         return PauseCardText(
             id,
             headline = pauseHeadline(label, reason, rule, moment, ::formatDuration),
             spoken = pauseHeadline(label, reason, rule, moment, ::spokenDuration),
             forecastMs = pauseForecastMs(reason, moment.usual),
-            waitSeconds = grown,
-            waitWhy = if (grown > wait) pauseWaitWhy(reason, moment) else null,
+            waitSeconds = shown,
+            waitWhy = if (shown > wait) pauseWaitWhy(reason, moment) else null,
         )
     }
 
-    /** Puts the card up. [id] names this card, so words that come later reach it and no other. */
-    private fun show(rule: PauseRule, reason: PauseReason, moment: PauseMoment?, id: Long) {
+    /** Puts the card up and returns what it shows. [id] names this card, so words that come later reach it and no other. */
+    private fun show(rule: PauseRule, reason: PauseReason, moment: PauseMoment?, id: Long): PauseCardText {
         val text = text(rule, reason, moment, id)
         val card =
             PauseActivity.intent(
@@ -316,6 +322,7 @@ class PauseService : Service() {
         lastCardPkg = rule.pkg
         lastCardId = id
         startActivity(card)
+        return text
     }
 
     companion object {

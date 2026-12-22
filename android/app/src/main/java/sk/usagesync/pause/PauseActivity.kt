@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -101,10 +100,6 @@ class PauseActivity : ComponentActivity() {
             // A new card (another app opened meanwhile) waits again; the same card put on top
             // again, after the app it covers came over it, goes on counting.
             var waiting by remember(id) { mutableStateOf(wait > 0) }
-            // A longer wait that comes with the numbers counts only while the buttons aren't
-            // there yet: buttons that came don't go away again.
-            var grown by remember(id) { mutableStateOf<PauseCardText?>(null) }
-            LaunchedEffect(later) { if (later != null && waiting && grown == null && later.waitSeconds > wait) grown = later }
             BackHandler(enabled = waiting) {}
             UsageSyncTheme {
                 CompositionLocalProvider(LocalAppIconLoader provides icons) {
@@ -121,11 +116,11 @@ class PauseActivity : ComponentActivity() {
                             // Tapped before the numbers of an early card were read: the time kept is added when they are.
                             onNotNow = { notNow(id, forecast, known = later != null || !card.getBooleanExtra(EARLY, false)) },
                             onOpen = ::finish,
-                            waitSeconds = grown?.waitSeconds ?: wait,
+                            // Only what the card came up with: a countdown that started never changes.
+                            waitSeconds = wait,
                             onWaited = { waiting = false },
                             waitKey = id,
-                            // Also for a card that came up with the longer wait of the open before.
-                            waitWhy = grown?.waitWhy ?: later?.waitWhy?.takeIf { later.waitSeconds <= wait } ?: card.getStringExtra(WAIT_WHY),
+                            waitWhy = if (later != null) later.waitWhy else card.getStringExtra(WAIT_WHY),
                             modifier = Modifier.widthIn(max = 420.dp),
                         )
                     }
