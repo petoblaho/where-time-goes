@@ -18,6 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A screen on top of a tab: a round back button and [title], then [content], which scrolls by itself. */
 @Composable
@@ -41,6 +46,14 @@ internal fun SubScreen(title: String, onBack: () -> Unit, modifier: Modifier = M
         }
         content()
     }
+}
+
+/**
+ * Runs a save that a tap started to its end, also when the screen is left right after the tap.
+ * It starts before this returns, so leaving can't come first.
+ */
+internal fun CoroutineScope.launchSave(save: suspend () -> Unit) {
+    launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { save() } }
 }
 
 /** The usual content of a [SubScreen] that is short enough not to need a lazy list. */

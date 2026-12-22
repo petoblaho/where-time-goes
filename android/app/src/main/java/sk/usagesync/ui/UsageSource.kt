@@ -92,6 +92,18 @@ data class AppHistory(
     val msPerOpen: Long? get() = wholeWeek.sumOf { it.launches!! }.let { opens -> if (opens == 0) null else wholeWeek.sumOf { it.ms!! } / opens }
 }
 
+/** A measured app in the category settings: what it would be by itself, and the user's choice, if any. */
+data class CategorizedApp(val pkg: String, val label: String, val automatic: Category, val chosen: Category? = null) {
+    val category: Category get() = chosen ?: automatic
+}
+
+/**
+ * Every category in the usual order, Other last, and every measured app, the most opened lately
+ * first. The categories don't need the database: when it can't be read, [appsError] says so and
+ * they can still be changed.
+ */
+data class CategorySetup(val categories: List<Category>, val apps: List<CategorizedApp>, val appsError: String? = null)
+
 /** An app in the pause settings; [rule] is null while its pause is off. */
 data class PauseApp(val pkg: String, val label: String, val rule: PauseRule?)
 
@@ -145,8 +157,11 @@ interface UsageSource {
     /** Saves the user's category for [pkg]; null goes back to automatic. Throws if it can't be saved. */
     suspend fun chooseCategory(pkg: String, category: Category?) {}
 
-    /** The user's own categories, by name. */
-    suspend fun customCategories(): List<Category> = emptyList()
+    /** Puts all of [pkgs] in [category] at once; null goes back to automatic. Throws if it can't be saved. */
+    suspend fun chooseCategories(pkgs: List<String>, category: Category?) {}
+
+    /** The categories and the apps in them; see [CategorySetup]. */
+    suspend fun categorySetup(end: LocalDate): CategorySetup = CategorySetup(builtInCategories(), emptyList())
 
     /** Makes a category of the user's own. Throws if it can't be saved. */
     suspend fun createCategory(name: String): Category = throw UnsupportedOperationException()

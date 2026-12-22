@@ -121,9 +121,12 @@ class AppCategories(context: Context) {
     fun chosen(pkg: String): Category? = prefs.getString(pkg, null)?.let(::find)
 
     /** Saves the user's choice; null goes back to automatic. Throws if it can't be written. */
-    fun choose(pkg: String, category: Category?) {
+    fun choose(pkg: String, category: Category?) = chooseAll(listOf(pkg), category)
+
+    /** [choose] for several apps in one write: all of them are saved, or none. */
+    fun chooseAll(pkgs: Collection<String>, category: Category?) {
         val edit = prefs.edit()
-        if (category == null) edit.remove(pkg) else edit.putString(pkg, category.id)
+        pkgs.forEach { if (category == null) edit.remove(it) else edit.putString(it, category.id) }
         check(edit.commit()) { "Couldn't save the category" }
     }
 
