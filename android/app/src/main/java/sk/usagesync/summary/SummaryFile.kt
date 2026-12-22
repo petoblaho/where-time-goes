@@ -10,7 +10,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import sk.usagesync.core.data.AppCategories
 import sk.usagesync.core.data.UsageStore
+import sk.usagesync.ui.videoApps
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.OutputStream
@@ -53,7 +55,7 @@ class SummaryFile(context: Context) {
     /** What would be written now. */
     suspend fun text(): String = withContext(Dispatchers.IO) { summaryText(load()) }
 
-    private suspend fun load() = loadSummary(UsageStore.get(context), Instant.now(), ZoneId.systemDefault())
+    private suspend fun load() = loadSummary(UsageStore.get(context), AppCategories(context).videoApps(), Instant.now(), ZoneId.systemDefault())
 
     /**
      * Starts keeping [picked] up to date, and writes it right away: a place that doesn't work
