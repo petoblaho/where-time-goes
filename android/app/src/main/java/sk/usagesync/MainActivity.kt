@@ -38,16 +38,18 @@ import sk.usagesync.ui.toInsight
 import sk.usagesync.ui.videoApps
 import sk.usagesync.ui.SettingsInfo
 import sk.usagesync.ui.EFFECT_DAYS
-import sk.usagesync.ui.PAUSE_SUGGESTIONS
 import sk.usagesync.ui.PauseEffect
 import sk.usagesync.ui.pauseEffect
 import sk.usagesync.ui.CategorizedApp
 import sk.usagesync.ui.CategorySetup
 import sk.usagesync.ui.loadErrorMessage
 import sk.usagesync.ui.PauseApp
+import sk.usagesync.ui.PauseAppSetup
 import sk.usagesync.ui.PauseSetup
+import sk.usagesync.ui.PauseState
 import sk.usagesync.ui.Trend
 import sk.usagesync.pause.PauseService
+import sk.usagesync.pause.canPause
 import sk.usagesync.summary.SummaryFile
 import android.content.pm.PackageManager
 import sk.usagesync.ui.UsageSource
@@ -239,7 +241,7 @@ class MainActivity : ComponentActivity() {
             val rows = store.appDays(from, to).filter { it.pkg in since }.groupBy { it.pkg }
             return since.mapNotNull { (pkg, day) ->
                 val used = rows[pkg].orEmpty()
-                val label = used.lastOrNull()?.label ?: installedLabel(pkg)
+                val label = used.lastOrNull()?.label ?: installedLabel(pkg) ?: pkg
                 pauseEffect(pkg, label, day, today, whole, used.associate { it.day to it.foregroundMs })
             }.sortedBy { it.label }
         }
@@ -247,18 +249,22 @@ class MainActivity : ComponentActivity() {
 
         override suspend fun pauseSetup(end: LocalDate) = io {
             val rules = pauses.rules()
-            val opened = tools.allApps(end.minusDays(6), end).get().apps
-                .filter { it.launches > 0 && it.pkg != packageName } // a card over this app itself makes no sense
-                .sortedWith(compareByDescending<RankedApp> { it.launches }.thenBy { it.pkg })
-            val labels = opened.associate { it.pkg to it.label }
-            // The suggestions keep their place when switched on; other apps with a pause follow.
-            val shown = (opened.take(PAUSE_SUGGESTIONS).map { it.pkg } + rules.keys.sorted()).distinct() - packageName
-            PauseSetup(
-                shown.map { PauseApp(it, labels[it] ?: installedLabel(it), rules[it]) },
-                canShow = Settings.canDrawOverlays(applicationContext),
-                waitSeconds = pauses.waitSeconds(),
-                waitGrows = pauses.waitGrows(),
-            )
+            val measured = measuredApps(end) { it in rules }
+                .filter { it.pkg in rules || installedLabel(it.pkg) != null }
+                .map { PauseApp(it.pkg, it.label, rules[it.pkg]) }
+            // An app with a pause is always there, so that it can be switched off.
+            val others = (rules.keys - measured.map { it.pkg }.toSet()).sorted().map { PauseApp(it, installedLabel(it) ?: it, rules[it]) }
+            // A card over this app itself makes no sense.
+            PauseSetup((measured + others).filter { it.pkg != packageName }, canShow = Settings.canDrawOverlays(applicationContext))
+        }
+
+        override suspend fun pauseState() = io { PauseState(pauses.rules().size, canShow = Settings.canDrawOverlays(applicationContext)) }
+
+        override suspend fun pauseApp(pkg: String) = io {
+            val rule = pauses.rules()[pkg]
+            // One that is there already can always be switched off.
+            if (rule == null && !canPause(packageManager, pkg, own = packageName)) null
+            else PauseAppSetup(PauseApp(pkg, installedLabel(pkg) ?: pkg, rule), canShow = Settings.canDrawOverlays(applicationContext))
         }
 
         override suspend fun savePause(rule: PauseRule) = io {
@@ -267,19 +273,16 @@ class MainActivity : ComponentActivity() {
             PauseService.sync(applicationContext)
         }
 
-        override suspend fun savePauseWait(seconds: Int) = io { pauses.saveWait(seconds) }
-
-        override suspend fun savePauseWaitGrows(grows: Boolean) = io { pauses.saveWaitGrows(grows) }
-
         override suspend fun removePause(pkg: String) = io {
             pauses.remove(pkg)
             PauseService.sync(applicationContext)
         }
 
-        private fun installedLabel(pkg: String): String = try {
+        /** Null for an app that is no longer installed. */
+        private fun installedLabel(pkg: String): String? = try {
             packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
         } catch (_: PackageManager.NameNotFoundException) {
-            pkg
+            null
         }
 
         override suspend fun quietDone() = io { quietPhone.done() }

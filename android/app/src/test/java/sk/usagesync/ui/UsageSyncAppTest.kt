@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import org.junit.Assert.assertNull
@@ -122,17 +123,15 @@ class UsageSyncAppTest {
         override suspend fun deleteCategory(id: String) { own.removeAll { it.id == id } }
         val pauses = mutableMapOf<String, PauseRule>()
         var canShowPause = true
-        override suspend fun pauseSetup(end: LocalDate) = PauseSetup(
-            sampleDay.apps.apps.map { PauseApp(it.pkg, it.label, pauses[it.pkg]) },
-            canShow = canShowPause,
-            waitSeconds = pauseWait,
-            waitGrows = pauseWaitGrows,
-        )
-        var pauseWait = 3
-        var pauseWaitGrows = false
-        override suspend fun savePauseWaitGrows(grows: Boolean) { pauseWaitGrows = grows }
-        override suspend fun savePause(rule: PauseRule) { pauses[rule.pkg] = rule }
-        override suspend fun savePauseWait(seconds: Int) { pauseWait = seconds }
+        override suspend fun pauseSetup(end: LocalDate) =
+            PauseSetup(sampleDay.apps.apps.map { PauseApp(it.pkg, it.label, pauses[it.pkg]) }, canShow = canShowPause)
+        override suspend fun pauseState() = PauseState(pauses.size, canShowPause)
+        override suspend fun pauseApp(pkg: String) = sampleDay.apps.apps.find { it.pkg == pkg }?.let { PauseAppSetup(PauseApp(pkg, it.label, pauses[pkg]), canShowPause) }
+        var beforeSave: suspend () -> Unit = {}
+        override suspend fun savePause(rule: PauseRule) {
+            beforeSave()
+            pauses[rule.pkg] = rule
+        }
         override suspend fun removePause(pkg: String) { pauses.remove(pkg) }
         var summary = SummaryState()
         override suspend fun summaryState() = summary
@@ -962,38 +961,92 @@ class UsageSyncAppTest {
     }
 
     @Test
-    fun `a pause is off until switched on, and when it comes is one tap`() {
+    fun `a pause is off until switched on, and everything about it belongs to the app`() {
         val loader = FakeLoader { _, _ -> sampleDay }
+        loader.pauses["com.google.android.youtube"] = PauseRule("com.google.android.youtube", waitSeconds = 5, waitGrows = false)
         setApp(access = true, loader = loader)
-        openPage("Pause before opening")
-        compose.onNodeWithText("Every time").assertDoesNotExist()
-
+        openTab("Settings")
+        compose.onNodeWithText("On for 1 app").assertExists()
+        clickSetting("Pause before opening")
+        compose.onNodeWithText("Every open · 5 s wait").assertExists()
         clickSetting("Instagram")
-        compose.waitForIdle()
-        assertEquals(mapOf("com.instagram.android" to PauseRule("com.instagram.android")), loader.pauses.toMap())
+        compose.onNodeWithText("At every open").assertDoesNotExist() // nothing to choose while it is off
 
-        clickSetting("After 30m a day")
+        clickSetting("Pause before opening")
         compose.waitForIdle()
-        assertEquals(PauseRule("com.instagram.android", PauseMode.AFTER_LIMIT, 30), loader.pauses["com.instagram.android"])
-        compose.onNodeWithText("A card once it has had 30m today.").assertExists()
+        val instagram = PauseRule("com.instagram.android")
+        assertEquals(instagram, loader.pauses["com.instagram.android"])
 
-        // One wait for every card, chosen under the apps.
+        clickSetting("After a daily limit")
+        compose.waitForIdle()
+        clickSetting("1h")
+        compose.waitForIdle()
         clickSetting("10 s")
         compose.waitForIdle()
-        assertEquals(10, loader.pauseWait)
-
-        // Off until switched on, and gone with the wait itself.
-        assertEquals(false, loader.pauseWaitGrows)
-        clickSetting("Longer wait on busy days")
+        assertEquals(PauseRule("com.instagram.android", PauseMode.AFTER_LIMIT, 60, 10, false), loader.pauses["com.instagram.android"])
+        compose.onNodeWithText("A card once the app has had 1h today", substring = true).assertExists()
+        clickSetting("Grows")
         compose.waitForIdle()
-        assertEquals(true, loader.pauseWaitGrows)
-        clickSetting("Off")
-        compose.waitForIdle()
-        compose.onNodeWithText("Longer wait on busy days").assertDoesNotExist()
+        assertEquals(PauseRule("com.instagram.android", PauseMode.AFTER_LIMIT, 60, 3, true), loader.pauses["com.instagram.android"])
+        // The other app kept its own.
+        assertEquals(5, loader.pauses["com.google.android.youtube"]?.waitSeconds)
 
+        clickSetting("Pause before opening")
+        compose.waitForIdle()
+        assertNull(loader.pauses["com.instagram.android"])
+    }
+
+    @Test
+    fun `two quick taps on a pause both count`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        loader.pauses["com.instagram.android"] = PauseRule("com.instagram.android")
+        setApp(access = true, loader = loader)
+        openPage("Pause before opening")
         clickSetting("Instagram")
         compose.waitForIdle()
-        assertEquals(emptyMap<String, PauseRule>(), loader.pauses.toMap())
+
+        // Before anything saved is shown again.
+        val gate = CompletableDeferred<Unit>()
+        loader.beforeSave = { gate.await() }
+        compose.onNodeWithText("After a daily limit").performClick()
+        compose.onNodeWithText("10 s").performClick()
+        gate.complete(Unit)
+        compose.waitForIdle()
+
+        assertEquals(PauseRule("com.instagram.android", PauseMode.AFTER_LIMIT, 30, 10, false), loader.pauses["com.instagram.android"])
+    }
+
+    @Test
+    fun `the search in the pause list stays while an app is open`() {
+        setApp(access = true)
+        openPage("Pause before opening")
+        compose.onNode(hasSetTextAction()).performTextInput("insta")
+        compose.onNodeWithText("YouTube").assertDoesNotExist()
+        compose.onNodeWithText("Instagram").performClick()
+        compose.onNodeWithText("Pause before opening").assertExists()
+
+        pressBack()
+        compose.onNodeWithText("insta").assertExists()
+        compose.onNodeWithText("YouTube").assertDoesNotExist()
+        pressBack()
+        compose.onNodeWithText("Version").assertExists()
+    }
+
+    @Test
+    fun `an app's detail leads to its pause and back`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        compose.onNodeWithText("YouTube").performClick()
+        clickSetting("Pause before opening")
+        clickSetting("Pause before opening") // the switch
+        compose.waitForIdle()
+        assertEquals(setOf("com.google.android.youtube"), loader.pauses.keys)
+
+        pressBack()
+        compose.onNodeWithText("App detail").assertExists()
+        compose.onNodeWithText("Every open · wait grows").assertExists()
+        pressBack()
+        compose.onNodeWithContentDescription("Trends").assertExists()
     }
 
     @Test
@@ -1003,13 +1056,36 @@ class UsageSyncAppTest {
         loader.canShowPause = false
         setApp(access = true, loader = loader, onOverlay = { opened++ })
         openPage("Pause before opening")
-        compose.onNodeWithText("Allow \"Appear on top\"").assertDoesNotExist() // nothing is switched on yet
-
         clickSetting("YouTube")
+        compose.onNodeWithText("Allow \"Appear on top\"").assertDoesNotExist() // it isn't switched on yet
+
+        clickSetting("Pause before opening")
         compose.waitForIdle()
         clickSetting("Allow \"Appear on top\"")
 
         assertEquals(1, opened)
+
+        // Said in the list and in Settings too: without it no card comes for any app.
+        pressBack()
+        compose.onNodeWithText("Allow \"Appear on top\"").assertExists()
+        pressBack()
+        compose.onNodeWithText("Can't show its card, a permission is missing").assertExists()
+    }
+
+    @Test
+    fun `a change right before going back is still saved`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        loader.pauses["com.instagram.android"] = PauseRule("com.instagram.android")
+        setApp(access = true, loader = loader)
+        openPage("Pause before opening")
+        clickSetting("Instagram")
+        val gate = CompletableDeferred<Unit>()
+        loader.beforeSave = { gate.await() }
+        compose.onNodeWithText("10 s").performClick()
+        pressBack()
+        gate.complete(Unit)
+        compose.waitForIdle()
+        assertEquals(10, loader.pauses["com.instagram.android"]?.waitSeconds)
     }
 
     @Test

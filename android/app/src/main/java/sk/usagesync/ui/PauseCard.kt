@@ -38,18 +38,10 @@ import sk.usagesync.core.data.TimeBack
 private const val WORTH_SAYING_MS = 60_000L
 
 /**
- * The time this open would usually take, which the card shows and "Not now" keeps: the app's
- * usual time in this clock hour where the hour is the reason, else the usual length of one
- * open. Null when the history can't tell yet.
+ * The time this open would usually take, which the card shows and "Not now" keeps: the usual
+ * length of one open. Null when the history can't tell yet.
  */
-internal fun pauseForecastMs(reason: PauseReason, usual: PauseUsual): Long? {
-    val hour = usual.hourMs?.toLong()?.takeIf { it >= WORTH_SAYING_MS }
-    val open = usual.openMs?.toLong()?.takeIf { it >= WORTH_SAYING_MS }
-    return when (reason) {
-        PauseReason.LATE_NIGHT, PauseReason.HEAVY_HOUR -> hour ?: open
-        PauseReason.EVERY_TIME, PauseReason.OVER_LIMIT, PauseReason.MORE_THAN_USUAL -> open
-    }
-}
+internal fun pauseForecastMs(usual: PauseUsual): Long? = usual.openMs?.toLong()?.takeIf { it >= WORTH_SAYING_MS }
 
 /**
  * The card's one sentence: a number from the person's own history, by why the open is paused.
@@ -61,44 +53,26 @@ internal fun pauseHeadline(
     rule: PauseRule,
     moment: PauseMoment,
     format: (Long) -> String = ::formatDuration,
-): String {
-    val usual = moment.usual
-    val forecast = pauseForecastMs(reason, usual)
-    val hour = usual.hourMs?.toLong()?.takeIf { it >= WORTH_SAYING_MS }
-    val oneOpen = forecast?.let { tr("One open of $label usually lasts ${format(it)}.", "Jedno otvorenie $label obvykle trvá ${format(it)}.") }
-    val openNow = tr("Open $label now?", "Otvoriť $label teraz?")
-    return when (reason) {
-        PauseReason.OVER_LIMIT ->
-            tr(
-                "$label has had ${format(moment.usedTodayMs)} today. Your limit is ${format(rule.limitMinutes * 60_000L)}.",
-                "$label mala dnes ${format(moment.usedTodayMs)}. Tvoj limit je ${format(rule.limitMinutes * 60_000L)}.",
-            )
-        PauseReason.LATE_NIGHT ->
-            if (hour != null) tr("At this hour of the night, $label usually takes you ${format(hour)}.", "V túto nočnú hodinu ti $label obvykle zaberie ${format(hour)}.")
-            else oneOpen ?: tr("It's late. Open $label now?", "Je neskoro. Otvoriť $label teraz?")
-        PauseReason.HEAVY_HOUR ->
-            if (hour != null) tr("Around this hour, $label usually takes you ${format(hour)}.", "Okolo tejto hodiny ti $label obvykle zaberie ${format(hour)}.") else oneOpen ?: openNow
-        PauseReason.MORE_THAN_USUAL -> {
-            val usualOpens = usual.opensPerDay?.let { Math.floor(it).toInt() }
-            if (usualOpens != null) tr(
-                "Open number ${moment.opensToday} of $label today. A usual day has $usualOpens.",
-                "Dnes ${moment.opensToday}. otvorenie $label. Obvyklý deň ich má $usualOpens.",
-            )
-            else oneOpen ?: openNow
-        }
-        PauseReason.EVERY_TIME -> oneOpen ?: openNow
-    }
+): String = when (reason) {
+    PauseReason.OVER_LIMIT ->
+        tr(
+            "$label has had ${format(moment.usedTodayMs)} today. Your limit is ${format(rule.limitMinutes * 60_000L)}.",
+            "$label mala dnes ${format(moment.usedTodayMs)}. Tvoj limit je ${format(rule.limitMinutes * 60_000L)}.",
+        )
+    PauseReason.EVERY_TIME ->
+        pauseForecastMs(moment.usual)?.let { tr("One open of $label usually lasts ${format(it)}.", "Jedno otvorenie $label obvykle trvá ${format(it)}.") }
+            ?: tr("Open $label now?", "Otvoriť $label teraz?")
 }
 
 /**
- * Why the wait is longer at this open, for a wait that grew with the day's opens. Where the
- * card's sentence already gives the two numbers, they aren't said twice.
+ * Why the wait is longer at this open, for a wait that grew. Past a daily limit the card's
+ * sentence already gives the two numbers, so they aren't said twice.
  */
 internal fun pauseWaitWhy(reason: PauseReason, moment: PauseMoment): String? {
-    val usual = moment.usual.opensPerDay?.let { Math.floor(it).toInt() } ?: return null
     val longer = tr("So the wait is a little longer.", "Preto je čakanie o trochu dlhšie.")
-    return if (reason == PauseReason.MORE_THAN_USUAL) longer
-    else tr("Open number ${moment.opensToday} today, a usual day has $usual. ", "Dnes ${moment.opensToday}. otvorenie, obvyklý deň ich má $usual. ") + longer
+    if (reason == PauseReason.OVER_LIMIT) return longer
+    val usual = moment.usual.opensPerDay?.let { Math.floor(it).toInt() } ?: return null
+    return tr("Open number ${moment.opensToday} today, a usual day has $usual. ", "Dnes ${moment.opensToday}. otvorenie, obvyklý deň ich má $usual. ") + longer
 }
 
 /** After "Not now": what this one kept and the total, or just the count without a usual time. */

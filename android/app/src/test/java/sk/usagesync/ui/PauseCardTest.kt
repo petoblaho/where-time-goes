@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,7 +25,6 @@ import sk.usagesync.core.data.PauseRule
 import sk.usagesync.core.data.PauseUsual
 import sk.usagesync.core.data.TimeBack
 import sk.usagesync.ui.theme.UsageSyncTheme
-import java.time.LocalTime
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "en-rUS-w390dp-h844dp")
@@ -36,43 +36,32 @@ class PauseCardTest {
     private val min = 60_000L
     private val rule = PauseRule("yt", PauseMode.AFTER_LIMIT, limitMinutes = 30)
 
-    private fun moment(usual: PauseUsual, opens: Int = 3, usedMs: Long = 0) = PauseMoment(LocalTime.of(22, 15), opens, usedMs, usual)
+    private fun moment(usual: PauseUsual, opens: Int = 3, usedMs: Long = 0) = PauseMoment(opens, usedMs, usual)
 
     private fun headline(reason: PauseReason, usual: PauseUsual, opens: Int = 3, usedMs: Long = 0) =
         pauseHeadline("YouTube", reason, rule, moment(usual, opens, usedMs))
 
     @Test
     fun `the sentence carries a number from the app's own history`() {
-        val usual = PauseUsual(opensPerDay = 18.5, openMs = 4.0 * min, hourMs = 34.0 * min)
+        val usual = PauseUsual(opensPerDay = 18.5, openMs = 4.0 * min)
 
-        assertEquals("Around this hour, YouTube usually takes you 34m.", headline(PauseReason.HEAVY_HOUR, usual))
-        assertEquals("At this hour of the night, YouTube usually takes you 34m.", headline(PauseReason.LATE_NIGHT, usual))
-        assertEquals("Open number 23 of YouTube today. A usual day has 18.", headline(PauseReason.MORE_THAN_USUAL, usual, opens = 23))
         assertEquals("One open of YouTube usually lasts 4m.", headline(PauseReason.EVERY_TIME, usual))
         assertEquals("YouTube has had 45m today. Your limit is 30m.", headline(PauseReason.OVER_LIMIT, usual, usedMs = 45 * min))
     }
 
     @Test
     fun `without history the sentence is a plain question`() {
-        val none = PauseUsual(null, null, null)
+        val none = PauseUsual(null, null)
 
         assertEquals("Open YouTube now?", headline(PauseReason.EVERY_TIME, none))
-        assertEquals("It's late. Open YouTube now?", headline(PauseReason.LATE_NIGHT, none))
-        // An hour that usually takes seconds says nothing; the length of an open does.
-        assertEquals(
-            "One open of YouTube usually lasts 4m.",
-            headline(PauseReason.LATE_NIGHT, PauseUsual(null, 4.0 * min, 20_000.0)),
-        )
     }
 
     @Test
-    fun `not now keeps the hour's usual time where the hour is the reason, else one open`() {
-        val usual = PauseUsual(opensPerDay = 18.0, openMs = 4.0 * min, hourMs = 34.0 * min)
+    fun `not now keeps the usual time of one open`() {
+        val usual = PauseUsual(opensPerDay = 18.0, openMs = 4.0 * min)
 
-        assertEquals(34 * min, pauseForecastMs(PauseReason.HEAVY_HOUR, usual))
-        assertEquals(4 * min, pauseForecastMs(PauseReason.MORE_THAN_USUAL, usual))
-        assertEquals(4 * min, pauseForecastMs(PauseReason.OVER_LIMIT, usual))
-        assertNull(pauseForecastMs(PauseReason.EVERY_TIME, PauseUsual(null, 30_000.0, null)))
+        assertEquals(4 * min, pauseForecastMs(usual))
+        assertNull(pauseForecastMs(PauseUsual(null, 30_000.0)))
     }
 
     @Test
@@ -177,13 +166,30 @@ class PauseCardTest {
 
     @Test
     fun `the longer wait is explained with the day's opens, once`() {
-        val moment = PauseMoment(LocalTime.NOON, opensToday = 9, usedTodayMs = 0, usual = PauseUsual(6.5, null, null))
+        val moment = PauseMoment(opensToday = 9, usedTodayMs = 0, usual = PauseUsual(6.5, null))
         assertEquals(
             "Open number 9 today, a usual day has 6. So the wait is a little longer.",
             pauseWaitWhy(PauseReason.EVERY_TIME, moment),
         )
-        // That card's sentence gives both numbers already.
-        assertEquals("So the wait is a little longer.", pauseWaitWhy(PauseReason.MORE_THAN_USUAL, moment))
-        assertNull(pauseWaitWhy(PauseReason.EVERY_TIME, moment.copy(usual = PauseUsual(null, null, null))))
+        // Past a limit the card's sentence gives both numbers already.
+        assertEquals("So the wait is a little longer.", pauseWaitWhy(PauseReason.OVER_LIMIT, moment))
+        assertNull(pauseWaitWhy(PauseReason.EVERY_TIME, moment.copy(usual = PauseUsual(null, null))))
+    }
+
+    @Test
+    fun `every combination is said in words`() {
+        val every = PauseRule("yt")
+        assertEquals("Every open · wait grows", pauseSummary(every))
+        assertEquals(
+            "A card at every open. It waits 3 s before its buttons, and step by step up to 10 s once you open the app more than on a usual day. Every day starts again.",
+            pauseSentence(every),
+        )
+        assertEquals("A card at every open. Its buttons are there at once.", pauseSentence(every.copy(waitSeconds = 0, waitGrows = false)))
+        val limit = PauseRule("yt", PauseMode.AFTER_LIMIT, limitMinutes = 45, waitSeconds = 5, waitGrows = false)
+        assertEquals("After 45m a day · 5 s wait", pauseSummary(limit))
+        assertEquals("A card once the app has had 45m today, and at every open after that. It waits 5 s before its buttons.", pauseSentence(limit))
+        assertTrue(pauseSentence(limit.copy(waitGrows = true)).contains("the further you go past the limit"))
+        assertEquals("Off for all apps", pausedAppsLine(PauseState(0, canShow = false)))
+        assertEquals("On for 1 app", pausedAppsLine(PauseState(1)))
     }
 }

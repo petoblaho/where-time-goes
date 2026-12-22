@@ -75,6 +75,16 @@ fun SettingsScreen(
     val device = remember(resumes) { source.device() }
     val summary by rememberSummary(source, dataVersion + resumes)
     val context = LocalContext.current
+    var paused by remember { mutableStateOf(PauseState()) }
+    LaunchedEffect(dataVersion, resumes) {
+        try {
+            paused = source.pauseState()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Only preferences; what was shown before stays.
+        }
+    }
 
     Column(
         modifier
@@ -87,7 +97,7 @@ fun SettingsScreen(
         Text(tr("Settings", "Nastavenia"), style = MaterialTheme.typography.headlineLarge)
 
         GroupTitle(tr("Your apps", "Tvoje aplikácie"))
-        PageRow(tr("Pause before opening", "Pauza pred otvorením"), groupShape(0, 2), AppIcons.Pause, tr("A card before the apps you choose", "Karta pred aplikáciami, ktoré si vyberieš")) { onOpenPage(SettingsPage.Pause) }
+        PageRow(tr("Pause before opening", "Pauza pred otvorením"), groupShape(0, 2), AppIcons.Pause, pausedAppsLine(paused)) { onOpenPage(SettingsPage.Pause) }
         PageRow(tr("Categories", "Kategórie"), groupShape(1, 2), AppIcons.Tag, tr("Which app counts where", "Ktorá aplikácia kam patrí")) { onOpenPage(SettingsPage.Categories) }
 
         GroupTitle(tr("Your data", "Tvoje údaje"))
@@ -152,19 +162,18 @@ internal fun SettingsPageScreen(
     dataVersion: Int,
     today: () -> LocalDate,
     onBack: () -> Unit,
+    onOpenPause: (String) -> Unit,
     onOpenOverlaySettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // The pause page shows whether a system permission is there, which changes outside the app.
+    // A collection may have run while the app was away.
     var resumes by remember { mutableStateOf(0) }
     LifecycleResumeEffect(Unit) {
         resumes++
         onPauseOrDispose { }
     }
     when (page) {
-        SettingsPage.Pause -> SubScreen(tr("Pause before opening", "Pauza pred otvorením"), onBack, modifier) {
-            SubScreenColumn { PauseSection(source, today(), refresh = dataVersion + resumes, onOpenOverlaySettings) }
-        }
+        SettingsPage.Pause -> PauseListScreen(source, dataVersion + resumes, today(), onOpenPause, onOpenOverlaySettings, onBack, modifier)
         SettingsPage.Categories -> CategoriesScreen(source, dataVersion, today, onBack, modifier)
         SettingsPage.History -> SubScreen(tr("Data and history", "Údaje a história"), onBack, modifier) {
             HistoryPage(source, dataVersion + resumes, today)

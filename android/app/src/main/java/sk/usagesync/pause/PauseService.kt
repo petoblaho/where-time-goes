@@ -35,8 +35,8 @@ import sk.usagesync.core.data.PauseRule
 import sk.usagesync.core.data.PauseUsual
 import sk.usagesync.core.data.UsageCollector
 import sk.usagesync.core.data.UsageStore
-import sk.usagesync.core.data.certainAt
-import sk.usagesync.core.data.grownWait
+import sk.usagesync.core.data.certainReason
+import sk.usagesync.core.data.waitAt
 import sk.usagesync.core.data.pauseUsual
 import sk.usagesync.core.data.reasonAt
 import sk.usagesync.ui.formatDuration
@@ -57,9 +57,9 @@ import java.time.ZoneId
  * Speed: the app must not be seen before the card. The usage log is the only way to learn of
  * an open without an accessibility service, and it tells only after the fact, so the new
  * events are read about four times a second, and where the card is certain without the app's
- * numbers ([certainAt], or a daily limit already reached today) the screen is shown first
+ * numbers ([certainReason], or a daily limit already reached today) the screen is shown first
  * and its sentence filled in after ([PauseCardText]). A wait that grows with the day's opens
- * ([grownWait]) needs those numbers too, so such a card starts with the chosen wait and gets
+ * ([waitAt]) needs those numbers too, so such a card starts with the chosen wait and gets
  * the longer one with its sentence.
  *
  * Battery: that read is a small one, only while the screen is on; it sleeps while it is off.
@@ -74,11 +74,11 @@ class PauseService : Service() {
     private val labels = HashMap<String, String>()
 
     /**
-     * Per app, the grown wait of its last card, with the day and the chosen wait it holds for.
-     * The opens of a day only go up, so a card that goes up before its numbers starts from it
+     * Per app, the grown wait of its last card, with the day and the rule it holds for.
+     * The opens and the time of a day only go up, so a card that goes up before its numbers starts from it
      * and not from the chosen wait: the numbers may come after a short wait has ended.
      */
-    private val grownToday = HashMap<String, Triple<LocalDate, Int, Int>>()
+    private val grownToday = HashMap<String, Triple<LocalDate, PauseRule, Int>>()
 
     /** The card last put up, to put it up again if the app it covers comes over it; see [watch]. */
     private var lastCard: Intent? = null
@@ -189,7 +189,7 @@ class PauseService : Service() {
                 if (rule != null && opened == rule.pkg) {
                     val time = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
                     // Known without the numbers: the screen first, so the app isn't seen, then the sentence.
-                    val sure = rule.certainAt(time.toLocalTime())
+                    val sure = rule.certainReason
                         ?: PauseReason.OVER_LIMIT.takeIf { overLimit[rule.pkg] == rule to time.toLocalDate() }
                     if (sure != null) {
                         answered = rule.pkg
@@ -250,15 +250,15 @@ class PauseService : Service() {
         val today = time.toLocalDate()
         val row = UsageCollector.collect(this, listOf(today))[today]?.apps?.find { it.pkg == pkg }
         val usual = try {
-            UsageStore.get(applicationContext).pauseUsual(pkg, time.hour, today)
+            UsageStore.get(applicationContext).pauseUsual(pkg, today)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "No usual values for the pause", e)
-            PauseUsual(null, null, null)
+            PauseUsual(null, null)
         }
         // The open that brought us here counts, also when the log doesn't show it yet.
-        return PauseMoment(time.toLocalTime(), (row?.launches ?: 0).coerceAtLeast(1), row?.foregroundMs ?: 0L, usual)
+        return PauseMoment((row?.launches ?: 0).coerceAtLeast(1), row?.foregroundMs ?: 0L, usual)
     }
 
     private fun label(pkg: String): String = labels.getOrPut(pkg) {
@@ -275,24 +275,21 @@ class PauseService : Service() {
      */
     private fun text(rule: PauseRule, reason: PauseReason, moment: PauseMoment?, id: Long): PauseCardText {
         val label = label(rule.pkg)
-        val pauses = PausePreferences(this)
-        val wait = pauses.waitSeconds()
-        val grows = pauses.waitGrows()
         val today = Instant.ofEpochMilli(id).atZone(ZoneId.systemDefault()).toLocalDate()
         if (moment == null) {
             val plain = tr("Open $label now?", "Otvoriť $label teraz?")
-            val before = grownToday[rule.pkg]?.takeIf { grows && it.first == today && it.second == wait }?.third
-            return PauseCardText(id, plain, plain, null, before ?: wait)
+            val before = grownToday[rule.pkg]?.takeIf { it.first == today && it.second == rule }?.third
+            return PauseCardText(id, plain, plain, null, before ?: rule.waitSeconds)
         }
-        val grown = if (grows) grownWait(wait, moment.opensToday, moment.usual.opensPerDay) else wait
-        grownToday[rule.pkg] = Triple(today, wait, grown)
+        val wait = rule.waitAt(moment)
+        grownToday[rule.pkg] = Triple(today, rule, wait)
         return PauseCardText(
             id,
             headline = pauseHeadline(label, reason, rule, moment, ::formatDuration),
             spoken = pauseHeadline(label, reason, rule, moment, ::spokenDuration),
-            forecastMs = pauseForecastMs(reason, moment.usual),
-            waitSeconds = grown,
-            waitWhy = if (grown > wait) pauseWaitWhy(reason, moment) else null,
+            forecastMs = pauseForecastMs(moment.usual),
+            waitSeconds = wait,
+            waitWhy = if (wait > rule.waitSeconds) pauseWaitWhy(reason, moment) else null,
         )
     }
 
