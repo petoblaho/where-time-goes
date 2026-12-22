@@ -82,28 +82,30 @@ class InsightsScreenTest {
         )
         val source = show(insights, onOpenApp = { opened += it })
 
-        compose.onNodeWithText("pickups a day").assertIsDisplayed()
-        compose.onNodeWithText("60").assertIsDisplayed()
-        compose.onNodeWithText("12 today so far").assertIsDisplayed()
+        // One sentence per card says the number; the line under it adds today and the highest day.
+        compose.onNodeWithText("You pick up your phone 60 times a day.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("12 today so far · Most: ", substring = true).assertExists()
         val list = compose.onNode(hasScrollAction())
         // Every number is on the screen without opening anything.
-        list.performScrollToNode(hasText("quick checks"))
+        list.performScrollToNode(hasText("7 of 10 pickups are quick checks.", substring = true))
+        list.performScrollToNode(hasText("40 a day, each under 2 minutes", substring = true))
         // 40 of 60 pickups a day, and 8 of today's 12: 7 of 10.
         list.performScrollToNode(hasContentDescription("7 of 10 pickups"))
-        list.performScrollToNode(hasText("longest session"))
+        list.performScrollToNode(hasText("Your longest session ran 25m.", substring = true))
         list.performScrollToNode(hasText("7:10", substring = true)) // the space before AM differs between JDKs
-        list.performScrollToNode(hasText("late night"))
+        list.performScrollToNode(hasText("20m a day goes to late night.", substring = true))
+        list.performScrollToNode(hasText("You open Instagram 20 times a day.", substring = true))
         list.performScrollToNode(hasText("Instagram"))
         // 140 opens over the 7 days with habits.
         compose.onNodeWithText("20×").assertIsDisplayed()
         compose.onNodeWithText("Instagram").performClick()
         assertEquals(listOf("ig"), opened)
-        list.performScrollToNode(hasText("A quieter phone"))
+        list.performScrollToNode(hasText("A quieter phone: 0 of 3 done.", substring = true))
         assertEquals(listOf(today to 7), source.calls)
     }
 
     @Test
-    fun `each tile explains its number in a popup`() {
+    fun `each card explains its number in a popup`() {
         show(Insights(days = (6 downTo 0).map { day(it.toLong(), pickups = 60, quick = 40) }, mostOpened = emptyList()))
 
         compose.onNodeWithContentDescription("About Pickups").performClick()
@@ -136,7 +138,7 @@ class InsightsScreenTest {
         compose.onNodeWithContentDescription("Mark Instagram off the home screen as done").performClick()
         compose.waitForIdle()
         assertEquals(mapOf(QuietStep.OFF_HOME_SCREEN to "ig"), source.marked.toMap())
-        compose.onNodeWithContentDescription("1 of 3 done").assertExists()
+        compose.onNodeWithText("A quieter phone: 1 of 3 done.", substring = true).assertExists()
 
         compose.onNodeWithContentDescription("Undo Instagram off the home screen").performClick()
         compose.waitForIdle()
@@ -156,7 +158,7 @@ class InsightsScreenTest {
         }
         val list = compose.onNode(hasScrollAction())
 
-        list.performScrollToNode(hasContentDescription("3 of 3 done"))
+        list.performScrollToNode(hasText("A quieter phone: 3 of 3 done.", substring = true))
         list.performScrollToNode(hasContentDescription("Undo Instagram off the home screen"))
         compose.onNodeWithText("Open Bedtime mode").assertDoesNotExist()
     }
@@ -173,6 +175,47 @@ class InsightsScreenTest {
         val spoken = "YouTube: 24 minutes a day less than before the pause (48 minutes, was 1 hour 12 minutes). A hint, not proof."
         compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription(spoken))
         compose.onNodeWithContentDescription(spoken).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a week of one day so far says today's numbers`() {
+        show(
+            Insights(
+                days = (6 downTo 1).map { InsightDay(today.minusDays(it.toLong()), null) } +
+                    InsightDay(today, DayInsight(1, 0, 75 * min, null, null, null), partial = true),
+                mostOpened = emptyList(),
+            ),
+        )
+
+        compose.onNodeWithText("You picked up your phone 1 time today.", substring = true).assertIsDisplayed()
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("0 of 10 pickups are quick checks.", substring = true))
+        list.performScrollToNode(hasText("Your longest session ran 1h 15m.", substring = true))
+    }
+
+    @Test
+    fun `a cut-short day with late-night time is never called a week without any`() {
+        show(
+            Insights(
+                days = (6 downTo 2).map { InsightDay(today.minusDays(it.toLong()), null) } +
+                    InsightDay(today.minusDays(1), DayInsight(5, 1, 10 * min, LocalTime.of(22, 0), LocalTime.of(23, 30), 30 * min), partial = true) +
+                    InsightDay(today, DayInsight(3, 1, 5 * min, LocalTime.of(7, 0), LocalTime.of(9, 0), null), partial = true),
+                mostOpened = emptyList(),
+            ),
+        )
+
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("Late night on the phone, night by night.", substring = true))
+        compose.onNodeWithText("No late night", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a screen reader hears minutes, not metres`() {
+        show(Insights(days = (6 downTo 0).map { day(it.toLong(), pickups = 60, quick = 40) }, mostOpened = emptyList()))
+
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasContentDescription("Your longest session ran 25 minutes."))
+        list.performScrollToNode(hasContentDescription("20 minutes a day goes to late night."))
     }
 
     @Test

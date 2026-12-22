@@ -5,17 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,14 +25,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -159,18 +154,11 @@ internal fun rememberQuietPhone(source: UsageSource): QuietPhoneState {
     )
 }
 
-/** The picture of a change, and the few words under its title while it is still to be made. */
-private fun QuietItem.icon(): ImageVector = when (step) {
-    QuietStep.GREY_EVENINGS -> AppIcons.Grey
-    QuietStep.NOTIFICATIONS_OFF -> AppIcons.BellOff
-    QuietStep.OFF_HOME_SCREEN -> AppIcons.Home
-}
-
 private fun QuietItem.hint(): String = action ?: tr("Long-press its icon, choose Remove", "Podrž jej ikonu, zvoľ Odstrániť")
 
 /**
- * The one-time changes as short rows: an icon, what to change, and a tap that opens the system
- * page for it. A made change shows a tick; the bars at the top count them.
+ * The one-time changes as short rows: a drawn checkbox, what to change, and a tap that opens the
+ * system page for it. A made change is ticked and struck through; the sentence on top counts them.
  */
 @Composable
 internal fun QuietPhoneCard(insights: Insights, state: QuietPhoneState, modifier: Modifier = Modifier) {
@@ -181,19 +169,13 @@ internal fun QuietPhoneCard(insights: Insights, state: QuietPhoneState, modifier
     val made = items.count { it.done }
     Tile(modifier.fillMaxWidth(), merged = false) {
         Column(Modifier.padding(start = 18.dp, end = 10.dp, top = 18.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(tr("A quieter phone", "Tichší telefón"), style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
-                    Text(tr("Change once, works on its own", "Zmeň raz, funguje samo"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Column(Modifier.padding(end = 8.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SentenceText {
+                    say(tr("A quieter phone: ", "Tichší telefón: "))
+                    strong(tr("$made of ${items.size}", "$made z ${items.size}"))
+                    say(tr(" done.", " hotovo."))
                 }
-                Row(
-                    Modifier.clearAndSetSemantics { contentDescription = tr("$made of ${items.size} done", "Hotovo $made z ${items.size}") },
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    items.forEachIndexed { i, _ ->
-                        Box(Modifier.size(width = 22.dp, height = 6.dp).background(if (i < made) QuietDone.fill else colors.surfaceContainerHighest, CircleShape))
-                    }
-                }
+                Detail(tr("Change once, works on its own.", "Zmeň raz, funguje samo."))
             }
             items.forEach { item ->
                 Row(
@@ -211,13 +193,14 @@ internal fun QuietPhoneCard(insights: Insights, state: QuietPhoneState, modifier
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (item.done) {
-                            Badge(AppIcons.Check, Tint(colors.surfaceContainerHighest, colors.onSurface))
-                        } else {
-                            Badge(item.icon(), Tint(colors.primary, colors.onPrimary))
-                        }
+                        SketchCheck(item.done)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(item.title, style = MaterialTheme.typography.titleSmall, color = if (item.done) colors.onSurfaceVariant else colors.onSurface)
+                            Text(
+                                item.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (item.done) colors.onSurfaceVariant else colors.onSurface,
+                                textDecoration = if (item.done) TextDecoration.LineThrough else null,
+                            )
                             Text(if (item.done) tr("Done", "Hotovo") else item.hint(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
@@ -233,9 +216,6 @@ internal fun QuietPhoneCard(insights: Insights, state: QuietPhoneState, modifier
         }
     }
 }
-
-/** The green of a made change. */
-private val QuietDone = Tint(Color(0xFF6FBF7C), Color(0xFF0B3A17))
 
 /**
  * Opens the system page where [item]'s change is made; the app itself changes no setting.
