@@ -231,6 +231,20 @@ class InsightsScreenTest {
         list.performScrollToNode(hasText("Watching: Netflix, ", substring = true))
         list.performScrollToNode(hasText("Everything else: Instagram, Yesterday", substring = true))
         compose.onNodeWithText("Your longest session ran", substring = true).assertDoesNotExist()
+        // Four of the six days are from before sessions were counted, and the card says so.
+        list.performScrollToNode(hasText("Counted on 2 of 6 days so far.", substring = true))
+    }
+
+    @Test
+    fun `only a week with every day's sessions says that nothing else was long`() {
+        val film = listOf(SessionInsight(95 * min, watching = true, app = "Netflix"))
+        val days = (6 downTo 1).map { day(it.toLong(), pickups = 60, quick = 40).copy(sessions = emptyList()) }.toMutableList()
+        days[5] = days[5].copy(sessions = film)
+        show(Insights(days = days, mostOpened = emptyList()))
+
+        compose.onNode(hasScrollAction())
+            .performScrollToNode(hasText("Your longest watching ran 1h 35m. Nothing else took 10 minutes in one go.", substring = true))
+        compose.onNodeWithText("Counted on", substring = true).assertDoesNotExist()
     }
 
     @Test

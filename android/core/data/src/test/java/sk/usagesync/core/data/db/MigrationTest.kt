@@ -174,15 +174,18 @@ class MigrationTest {
             val habits = DayHabitsEntity("2026-12-19", 12, 4, 3_600_000, 1L, 2L, 0)
             assertEquals(3_600_000L, dao.appsForDay("2026-12-19").single().foregroundMs)
             assertEquals(1, dao.hoursForDay("2026-12-19").size)
+            // The stored habits stay, marked as from before sessions were counted.
             assertEquals(listOf(habits), dao.habitsBetween("2026-12-01", "2026-12-31"))
+            assertEquals(false, dao.habitsBetween("2026-12-01", "2026-12-31").single().sessionsCounted)
             assertEquals(emptyList<DaySessionEntity>(), dao.sessionsBetween("2026-12-01", "2026-12-31"))
             // Collected again while Android still has the events: same times, now with its long session.
             assertEquals(emptyList<String>(), dao.completeDays())
             val row = AppUsageDailyEntity("2026-12-19", "yt", 3_600_000, 3)
             val session = DaySessionEntity("2026-12-19", 0, "yt", 3_600_000)
-            assertTrue(dao.saveDay("2026-12-19", listOf(row), listOf(AppUpdate("yt", "YouTube", false)), true, 8, habits = habits, sessions = listOf(session)))
+            val counted = habits.copy(sessionsCounted = true)
+            assertTrue(dao.saveDay("2026-12-19", listOf(row), listOf(AppUpdate("yt", "YouTube", false)), true, 8, habits = counted, sessions = listOf(session)))
             assertEquals(listOf(session), dao.sessionsBetween("2026-12-01", "2026-12-31"))
-            assertEquals(listOf(habits), dao.habitsBetween("2026-12-01", "2026-12-31"))
+            assertEquals(listOf(counted), dao.habitsBetween("2026-12-01", "2026-12-31"))
             assertEquals(listOf("2026-12-19"), dao.completeDays())
         } finally {
             db.close()

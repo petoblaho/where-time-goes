@@ -412,6 +412,23 @@ class UsageDaoTest {
     }
 
     @Test
+    fun `a whole day collected again from a cut log keeps its habits and sessions`() = runTest {
+        val stored = listOf(DaySessionEntity("2026-12-08", 0, "yt", 3_600_000))
+        assertTrue(dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 10_000)), listOf(app("a")), true, 1, habits = habits("2026-12-08", 40), sessions = stored))
+        db.useWriterConnection { it.executeSQL("UPDATE collected_days SET calc_version = ${CALC_VERSION - 1}") }
+
+        // The same times, so the day is written, but the cut part's unlocks are missing.
+        assertTrue(dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 10_000)), listOf(app("a")), false, 2, habits = habits("2026-12-08", 34), sessions = emptyList()))
+        assertEquals(listOf(habits("2026-12-08", 40)), dao.habitsBetween("2026-12-08", "2026-12-08"))
+        assertEquals(stored, dao.sessionsBetween("2026-12-08", "2026-12-08"))
+
+        // Today, not finished and never stored whole, keeps taking each new count.
+        assertTrue(dao.saveDay("2026-12-09", listOf(usage("2026-12-09", "a", 10_000)), listOf(app("a")), false, 3, habits = habits("2026-12-09", 3)))
+        assertTrue(dao.saveDay("2026-12-09", listOf(usage("2026-12-09", "a", 20_000)), listOf(app("a")), false, 4, habits = habits("2026-12-09", 7)))
+        assertEquals(listOf(habits("2026-12-09", 7)), dao.habitsBetween("2026-12-09", "2026-12-09"))
+    }
+
+    @Test
     fun `deleting old days deletes their habits`() = runTest {
         dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 10_000)), listOf(app("a")), true, 1, habits = habits("2026-12-08", 5))
         dao.saveDay("2026-12-09", listOf(usage("2026-12-09", "a", 10_000)), listOf(app("a")), true, 1, habits = habits("2026-12-09", 6))

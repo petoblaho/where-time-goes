@@ -55,8 +55,12 @@ data class LongSession(val apps: Map<String, Long>) {
         /** An app is part of a session from this much time in front. */
         const val MIN_APP_MS = 60_000L
 
-        /** How many of a day's long sessions are kept, longest first. */
-        const val KEPT = 8
+        /**
+         * How many of a day's long sessions are kept, longest first. More than a day holds in
+         * practice: which kind a session is gets decided when it is shown, so none may be
+         * dropped for being short among the long ones.
+         */
+        const val KEPT = 48
     }
 }
 

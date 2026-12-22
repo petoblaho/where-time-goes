@@ -102,6 +102,10 @@ data class Insights(
     /** Whether any day has its long sessions kept; before that only [longestSession] is known. */
     val hasLongSessions: Boolean get() = days.any { it.sessions != null }
 
+    /** Days with habits, and how many of them have their long sessions too. */
+    val habitDays: Int get() = days.count { it.insight != null }
+    val sessionDays: Int get() = days.count { it.insight != null && it.sessions != null }
+
     /** The longest session spent mostly in video apps, with its day; today's included. */
     val longestWatching: Pair<InsightDay, SessionInsight>? get() = longestOf(watching = true)
 

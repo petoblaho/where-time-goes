@@ -95,6 +95,8 @@ data class DayHabitsEntity(
     @ColumnInfo(name = "first_use_at") val firstUseAt: Long?,
     @ColumnInfo(name = "last_use_at") val lastUseAt: Long?,
     @ColumnInfo(name = "late_night_ms") val lateNightMs: Long?,
+    /** Whether the day's long sessions were counted with these habits; false for older rows, whose `day_sessions` are unknown, not none. */
+    @ColumnInfo(name = "sessions_counted", defaultValue = "0") val sessionsCounted: Boolean = false,
 )
 
 /**

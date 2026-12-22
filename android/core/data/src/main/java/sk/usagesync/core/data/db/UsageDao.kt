@@ -332,7 +332,10 @@ abstract class UsageDao {
         insertUsage(rows)
         deleteHours(day)
         insertHours(hours)
-        habits?.let { saveHabits(it, sessions) }
+        // A day stored whole and collected now from a cut log has the same times at best, but its
+        // unlocks from the cut part are gone: the stored habits are the better record.
+        val cutSinceStored = !complete && staysComplete
+        if (habits != null && (!cutSinceStored || !hasHabits(day))) saveHabits(habits, sessions)
         upsertCollectedDay(CollectedDayEntity(day, newTotal, staysComplete, collectedAt))
         return true
     }

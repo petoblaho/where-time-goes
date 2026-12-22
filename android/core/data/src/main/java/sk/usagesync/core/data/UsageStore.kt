@@ -55,7 +55,7 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
                 app.hours.map { AppUsageHourlyEntity(key, app.pkg, it.hour, it.foregroundMs, it.pipMs) }
             },
             habits = habits?.let {
-                DayHabitsEntity(key, it.pickups, it.quickChecks, it.longestSessionMs, it.firstUseAt, it.lastUseAt, it.lateNightMs)
+                DayHabitsEntity(key, it.pickups, it.quickChecks, it.longestSessionMs, it.firstUseAt, it.lastUseAt, it.lateNightMs, sessionsCounted = true)
             },
             sessions = sessions.flatMapIndexed { n, session -> session.apps.map { (pkg, ms) -> DaySessionEntity(key, n, pkg, ms) } },
         )
@@ -68,11 +68,18 @@ class UsageStore(private val db: UsageDatabase) : UsageReader {
                 DayHabits(it.pickups, it.quickChecks, it.longestSessionMs, it.firstUseAt, it.lastUseAt, it.lateNightMs)
         }
 
-    /** The long sessions of the days between [from] and [to], each day's longest first; see `day_sessions`. */
-    suspend fun longSessions(from: LocalDate, to: LocalDate): Map<LocalDate, List<LongSession>> =
-        dao.sessionsBetween(from.toString(), to.toString())
-            .groupBy { LocalDate.parse(it.day) }
-            .mapValues { (_, rows) -> rows.groupBy { it.n }.toSortedMap().values.map { apps -> LongSession(apps.associate { it.pkg to it.ms }) } }
+    /**
+     * The long sessions of the days between [from] and [to], each day's longest first; see
+     * `day_sessions`. A day whose sessions were counted and has none maps to an empty list; a
+     * day stored before they were counted is missing, which is unknown, not none.
+     */
+    suspend fun longSessions(from: LocalDate, to: LocalDate): Map<LocalDate, List<LongSession>> {
+        val rows = dao.sessionsBetween(from.toString(), to.toString()).groupBy { it.day }
+        return dao.habitsBetween(from.toString(), to.toString()).filter { it.sessionsCounted }.associate { habits ->
+            LocalDate.parse(habits.day) to rows[habits.day].orEmpty().groupBy { it.n }.toSortedMap().values
+                .map { apps -> LongSession(apps.associate { it.pkg to it.ms }) }
+        }
+    }
 
     /** Removes zero days from before the first use; see `UsageDao.deleteLeadingEmptyDays`. */
     suspend fun deleteFalseZeroDays() = dao.deleteLeadingEmptyDays()

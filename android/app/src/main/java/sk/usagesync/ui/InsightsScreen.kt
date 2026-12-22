@@ -499,13 +499,13 @@ private fun Stopwatch(ms: Long, tint: Color, seed: Int, modifier: Modifier = Mod
 
 /** One stopwatch of the two: the time written under it, what it is, and the app and day it was. */
 @Composable
-private fun SessionWatch(found: Pair<InsightDay, SessionInsight>?, what: String, tint: Color, seed: Int, today: LocalDate, modifier: Modifier) {
+private fun SessionWatch(found: Pair<InsightDay, SessionInsight>?, what: String, tint: Color, seed: Int, today: LocalDate, all: Boolean, modifier: Modifier) {
     val sketch = sketchColors()
     Column(modifier.clearAndSetSemantics {}, horizontalAlignment = Alignment.CenterHorizontally) {
         Stopwatch(found?.second?.ms ?: 0L, tint, seed)
         Hand(found?.let { formatDuration(it.second.ms) } ?: "–", 30)
         Note(what, color = sketch.ink, align = TextAlign.Center)
-        Note(found?.let { "${it.second.app}, ${dayTitle(it.first.day, today)}" } ?: tr("nothing over 10 min", "nič nad 10 min"), align = TextAlign.Center)
+        Note(found?.let { "${it.second.app}, ${dayTitle(it.first.day, today)}" } ?: if (all) tr("nothing over 10 min", "nič nad 10 min") else "", align = TextAlign.Center)
     }
 }
 
@@ -517,6 +517,8 @@ private fun SessionWatch(found: Pair<InsightDay, SessionInsight>?, what: String,
 private fun LongestSplitCard(insights: Insights, today: LocalDate) {
     val watching = insights.longestWatching
     val other = insights.longestOther
+    // Only a week with every day's sessions can say that something didn't happen.
+    val all = insights.sessionDays >= insights.habitDays
     SketchCard(
         sentence = {
             when {
@@ -530,25 +532,27 @@ private fun LongestSplitCard(insights: Insights, today: LocalDate) {
                 watching != null -> {
                     say(tr("Your longest watching ran ", "Najdlhšie pozeranie trvalo "))
                     strong(formatDuration(watching.second.ms), spokenDuration(watching.second.ms))
-                    say(tr(". Nothing else took 10 minutes in one go.", ". Nič iné netrvalo 10 minút v kuse."))
+                    say(if (all) tr(". Nothing else took 10 minutes in one go.", ". Nič iné netrvalo 10 minút v kuse.") else ".")
                 }
                 other != null -> {
                     say(tr("Your longest session ran ", "Najdlhšie použitie trvalo "))
                     strong(formatDuration(other.second.ms), spokenDuration(other.second.ms))
-                    say(tr(", none of the long ones was watching.", ", žiadne z dlhých nebolo pozeranie."))
+                    say(if (all) tr(", none of the long ones was watching.", ", žiadne z dlhých nebolo pozeranie.") else ".")
                 }
-                else -> say(tr("No session took 10 minutes in one go.", "Žiadne použitie netrvalo 10 minút v kuse."))
+                all -> say(tr("No session took 10 minutes in one go.", "Žiadne použitie netrvalo 10 minút v kuse."))
+                else -> say(tr("No long session on the days counted so far.", "Žiadne dlhé použitie v doteraz počítaných dňoch."))
             }
         },
         detail = listOfNotNull(
             watching?.let { tr("Watching: ", "Pozeranie: ") + "${it.second.app}, ${dayTitle(it.first.day, today)}" },
             other?.let { tr("Everything else: ", "Ostatné: ") + "${it.second.app}, ${dayTitle(it.first.day, today)}" },
+            if (all) null else tr("Counted on ${insights.sessionDays} of ${insights.habitDays} days so far.", "Zatiaľ počítané za ${insights.sessionDays} z ${insights.habitDays} dní."),
         ).joinToString(" · ").ifEmpty { null },
         info = Hints.longestSplit(),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SessionWatch(watching, tr("watching", "pozeranie"), Wash.Purple, 71, today, Modifier.weight(1f))
-            SessionWatch(other, tr("everything else", "všetko ostatné"), Wash.Green, 72, today, Modifier.weight(1f))
+            SessionWatch(watching, tr("watching", "pozeranie"), Wash.Purple, 71, today, all, Modifier.weight(1f))
+            SessionWatch(other, tr("everything else", "všetko ostatné"), Wash.Green, 72, today, all, Modifier.weight(1f))
         }
     }
 }
