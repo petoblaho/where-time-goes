@@ -165,9 +165,7 @@ internal fun SettingsPageScreen(
         SettingsPage.Pause -> SubScreen(tr("Pause before opening", "Pauza pred otvorením"), onBack, modifier) {
             SubScreenColumn { PauseSection(source, today(), refresh = dataVersion + resumes, onOpenOverlaySettings) }
         }
-        SettingsPage.Categories -> SubScreen(tr("Categories", "Kategórie"), onBack, modifier) {
-            SubScreenColumn { CategoriesSection(source) }
-        }
+        SettingsPage.Categories -> CategoriesScreen(source, dataVersion, today, onBack, modifier)
         SettingsPage.History -> SubScreen(tr("Data and history", "Údaje a história"), onBack, modifier) {
             HistoryPage(source, dataVersion + resumes, today)
         }

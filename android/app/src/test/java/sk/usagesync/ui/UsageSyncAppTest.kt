@@ -1,5 +1,7 @@
 package sk.usagesync.ui
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.width
 import java.time.LocalDate
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -102,7 +105,16 @@ class UsageSyncAppTest {
         val chosenCategories = mutableListOf<Pair<String, Category?>>()
         override suspend fun chooseCategory(pkg: String, category: Category?) { chosenCategories += pkg to category }
         val own = mutableListOf<Category>()
-        override suspend fun customCategories() = own.toList()
+        val inCategory = mutableMapOf<String, Category?>()
+        override suspend fun chooseCategories(pkgs: List<String>, category: Category?) { pkgs.forEach { inCategory[it] = category } }
+        var categoryAppsError: String? = null
+        override suspend fun categorySetup(end: LocalDate) = if (categoryAppsError != null) CategorySetup(builtInCategories() + own, emptyList(), categoryAppsError) else CategorySetup(
+            builtInCategories().dropLast(1) + own + Category.OTHER,
+            sampleDay.apps.apps.map { app ->
+                // As in the preferences: a choice of a category that is gone counts as none.
+                CategorizedApp(app.pkg, app.label, Category.OTHER, inCategory[app.pkg]?.takeIf { c -> !c.isCustom || own.any { it.id == c.id } })
+            },
+        )
         override suspend fun createCategory(name: String) = Category("custom:${own.size}", name.trim()).also { own += it }
         override suspend fun renameCategory(id: String, name: String) {
             own.replaceAll { if (it.id == id) it.copy(label = name) else it }
@@ -144,6 +156,14 @@ class UsageSyncAppTest {
     private val neverCollected = DayUsage(TopApps(0, 0, emptyList()), updatedAt = null)
     private var now = today
 
+    private var backDispatcher: OnBackPressedDispatcher? = null
+
+    /** The system's back, not the button on the screen. */
+    private fun pressBack() {
+        compose.runOnIdle { backDispatcher!!.onBackPressed() }
+        compose.waitForIdle()
+    }
+
     private fun setApp(
         access: Boolean,
         onOpen: () -> Unit = {},
@@ -154,6 +174,7 @@ class UsageSyncAppTest {
         loader: UsageSource = FakeLoader { _, _ -> sampleDay },
     ) {
         compose.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
             UsageSyncTheme {
                 UsageSyncApp(
                     hasUsageAccess = { access },
@@ -654,24 +675,91 @@ class UsageSyncAppTest {
     }
 
     @Test
-    fun `own categories are added, renamed and deleted in settings`() {
+    fun `a new category asks for its apps, and can be renamed and deleted`() {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
         openPage("Categories")
+        compose.onNodeWithText("YouTube, Instagram").assertExists() // both in Other
 
         nameDialog(open = { clickSetting("Add category") }, "Work", "Create")
         compose.waitForIdle()
-        compose.onNodeWithText("Work").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Add to Work").assertExists()
+        compose.onNodeWithText("Pick apps to add").assertIsNotEnabled()
+        compose.onNodeWithText("YouTube").performClick()
+        compose.onNodeWithText("Instagram").performClick()
+        compose.onNodeWithText("Add 2 apps").performClick()
+        compose.waitForIdle()
+        assertEquals(setOf("com.google.android.youtube", "com.instagram.android"), loader.inCategory.filterValues { it == loader.own.single() }.keys)
+        compose.onNodeWithText("Instagram").assertExists()
 
-        nameDialog(open = { clickAboveNav { compose.onNodeWithContentDescription("Rename Work") } }, "Job", "Rename", replace = true)
+        nameDialog(open = { compose.onNodeWithText("Rename").performClick() }, "Job", "Save", replace = true)
         compose.waitForIdle()
         assertEquals(listOf("Job"), loader.own.map { it.label })
 
-        clickAboveNav { compose.onNodeWithContentDescription("Delete Job") }
         compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText("Delete category").performClick()
         compose.waitForIdle()
         assertTrue(loader.own.isEmpty())
         compose.onNodeWithText("Job").assertDoesNotExist()
+        compose.onNodeWithText("YouTube, Instagram").assertExists()
+    }
+
+    @Test
+    fun `an app is moved out of a built-in category and back to automatic`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        setApp(access = true, loader = loader)
+        openPage("Categories")
+        clickSetting("Other")
+        compose.onNodeWithText("Rename").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Move YouTube").performClick()
+        compose.onNodeWithText("Automatic", substring = true).assertDoesNotExist() // it is there by itself
+        compose.onNodeWithText("Video").performClick()
+        compose.waitForIdle()
+        assertEquals(Category.of(AppCategory.VIDEO), loader.inCategory["com.google.android.youtube"])
+        compose.onNodeWithText("YouTube").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        clickSetting("Video")
+        compose.onNodeWithContentDescription("Move YouTube").performClick()
+        compose.onNodeWithText("Automatic (Other)").performClick()
+        compose.waitForIdle()
+        assertNull(loader.inCategory["com.google.android.youtube"])
+        compose.onNodeWithText("No apps yet").assertExists()
+    }
+
+    @Test
+    fun `own categories can be made when the apps can't be read`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        loader.categoryAppsError = "The database is gone"
+        setApp(access = true, loader = loader)
+        openPage("Categories")
+        compose.onNodeWithText("The database is gone").assertExists()
+
+        nameDialog(open = { clickSetting("Add category") }, "Work", "Create")
+        compose.waitForIdle()
+        assertEquals(listOf("Work"), loader.own.map { it.label })
+    }
+
+    @Test
+    fun `apps to add are found by name, and back closes one screen at a time`() {
+        setApp(access = true)
+        openPage("Categories")
+        clickSetting("Video")
+        compose.onNodeWithText("Add apps").performClick()
+
+        compose.onNode(hasSetTextAction()).performTextInput("insta")
+        compose.onNodeWithText("Instagram").assertExists()
+        compose.onNodeWithText("YouTube").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("nothing like it")
+        compose.onNodeWithText("No app called \"nothing like it\".").assertExists()
+
+        pressBack()
+        compose.onNodeWithText("Add apps").assertExists()
+        pressBack()
+        compose.onNodeWithText("Add category").assertExists()
+        pressBack()
+        compose.onNodeWithText("Version").assertExists()
     }
 
     @Test

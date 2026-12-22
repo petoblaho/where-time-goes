@@ -50,6 +50,17 @@ class AppCategoriesTest {
     }
 
     @Test
+    fun `several apps are put in a category at once, and back`() {
+        val categories = AppCategories(context)
+        val games = Category.of(AppCategory.GAMES)
+        categories.chooseAll(listOf("com.whatsapp", "com.discord"), games)
+        assertEquals(listOf(games, games), listOf("com.whatsapp", "com.discord").map(categories::categoryOf))
+
+        categories.chooseAll(listOf("com.whatsapp", "com.discord"), null)
+        assertEquals(listOf(null, null), listOf("com.whatsapp", "com.discord").map(categories::chosen))
+    }
+
+    @Test
     fun `a category needs a name`() {
         assertThrows(IllegalArgumentException::class.java) { AppCategories(context).create("   ") }
         assertEquals(AppCategories.MAX_NAME, AppCategories.cleanName("x".repeat(50)).length)

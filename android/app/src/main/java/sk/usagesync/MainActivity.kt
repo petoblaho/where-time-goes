@@ -10,9 +10,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sk.usagesync.core.data.AppCategories
+import sk.usagesync.core.data.AppTotal
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistoryPreferences
 import sk.usagesync.core.data.HistorySettings
@@ -39,6 +41,9 @@ import sk.usagesync.ui.EFFECT_DAYS
 import sk.usagesync.ui.PAUSE_SUGGESTIONS
 import sk.usagesync.ui.PauseEffect
 import sk.usagesync.ui.pauseEffect
+import sk.usagesync.ui.CategorizedApp
+import sk.usagesync.ui.CategorySetup
+import sk.usagesync.ui.loadErrorMessage
 import sk.usagesync.ui.PauseApp
 import sk.usagesync.ui.PauseSetup
 import sk.usagesync.ui.Trend
@@ -164,7 +169,34 @@ class MainActivity : ComponentActivity() {
         }
 
         override suspend fun chooseCategory(pkg: String, category: Category?) = io { categories.choose(pkg, category) }
-        override suspend fun customCategories() = io { categories.customCategories() }
+        override suspend fun chooseCategories(pkgs: List<String>, category: Category?) = io { categories.chooseAll(pkgs, category) }
+
+        override suspend fun categorySetup(end: LocalDate) = io {
+            try {
+                CategorySetup(
+                    categories.all(),
+                    measuredApps(end) { categories.chosen(it) != null }.map { CategorizedApp(it.pkg, it.label, categories.automatic(it.pkg), categories.chosen(it.pkg)) },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                CategorySetup(categories.all(), emptyList(), appsError = loadErrorMessage(e))
+            }
+        }
+
+        /**
+         * Every app in the stored history up to [end], the most opened over the last 7 days first,
+         * then the most used. System apps are left out, as in the app lists, unless [always] says so.
+         */
+        private suspend fun measuredApps(end: LocalDate, always: (String) -> Boolean): List<AppTotal> {
+            val store = UsageStore.get(applicationContext)
+            val oldest = store.stats().oldestDay ?: return emptyList()
+            val lately = store.appTotals(end.minusDays(6), end).associate { it.pkg to it.launches }
+            return store.appTotals(oldest, end)
+                .filter { it.usedMs > 0 && (!it.isSystem || always(it.pkg)) }
+                .sortedWith(compareByDescending<AppTotal> { lately[it.pkg] ?: 0 }.thenByDescending { it.usedMs }.thenBy { it.pkg })
+        }
+
         override suspend fun createCategory(name: String) = io { categories.create(name) }
         override suspend fun renameCategory(id: String, name: String) = io { categories.rename(id, name) }
         override suspend fun deleteCategory(id: String) = io { categories.delete(id) }
