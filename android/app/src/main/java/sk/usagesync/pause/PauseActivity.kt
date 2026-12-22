@@ -124,7 +124,8 @@ class PauseActivity : ComponentActivity() {
                             waitSeconds = grown?.waitSeconds ?: wait,
                             onWaited = { waiting = false },
                             waitKey = id,
-                            waitWhy = grown?.waitWhy ?: card.getStringExtra(WAIT_WHY),
+                            // Also for a card that came up with the longer wait of the open before.
+                            waitWhy = grown?.waitWhy ?: later?.waitWhy?.takeIf { later.waitSeconds <= wait } ?: card.getStringExtra(WAIT_WHY),
                             modifier = Modifier.widthIn(max = 420.dp),
                         )
                     }

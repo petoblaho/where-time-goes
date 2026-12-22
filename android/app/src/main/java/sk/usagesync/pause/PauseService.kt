@@ -73,6 +73,13 @@ class PauseService : Service() {
     // Only the watching coroutine touches these.
     private val labels = HashMap<String, String>()
 
+    /**
+     * Per app, the grown wait of its last card, with the day and the chosen wait it holds for.
+     * The opens of a day only go up, so a card that goes up before its numbers starts from it
+     * and not from the chosen wait: the numbers may come after a short wait has ended.
+     */
+    private val grownToday = HashMap<String, Triple<LocalDate, Int, Int>>()
+
     /** The card last put up, to put it up again if the app it covers comes over it; see [watch]. */
     private var lastCard: Intent? = null
     private var lastCardPkg: String? = null
@@ -270,11 +277,15 @@ class PauseService : Service() {
         val label = label(rule.pkg)
         val pauses = PausePreferences(this)
         val wait = pauses.waitSeconds()
+        val grows = pauses.waitGrows()
+        val today = Instant.ofEpochMilli(id).atZone(ZoneId.systemDefault()).toLocalDate()
         if (moment == null) {
             val plain = tr("Open $label now?", "Otvoriť $label teraz?")
-            return PauseCardText(id, plain, plain, null, wait)
+            val before = grownToday[rule.pkg]?.takeIf { grows && it.first == today && it.second == wait }?.third
+            return PauseCardText(id, plain, plain, null, before ?: wait)
         }
-        val grown = if (pauses.waitGrows()) grownWait(wait, moment.opensToday, moment.usual.opensPerDay) else wait
+        val grown = if (grows) grownWait(wait, moment.opensToday, moment.usual.opensPerDay) else wait
+        grownToday[rule.pkg] = Triple(today, wait, grown)
         return PauseCardText(
             id,
             headline = pauseHeadline(label, reason, rule, moment, ::formatDuration),
