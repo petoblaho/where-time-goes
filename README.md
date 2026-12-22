@@ -6,7 +6,7 @@ It reads per-app foreground time from Android's `UsageStatsManager`: the same si
 
 ## Status
 
-**Stage 1, local only.** The app stores usage in a database on the phone and shows it in its own screens. The APK has no `INTERNET` permission and sends nothing anywhere.
+**Stage 1, local only.** The app stores usage in a database on the phone and shows it in its own screens. The APK has no `INTERNET` permission and sends nothing anywhere by itself. Optionally, and off by default, it keeps one small summary file (yesterday and the last 7 days) up to date in a place you pick, such as your own Google Drive, so an assistant like Claude can read it there.
 
 | Stage | What it adds | State |
 |---|---|---|

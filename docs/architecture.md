@@ -24,6 +24,8 @@ The user picks a mode in the app's settings.
 | Answer speed | n/a | A few seconds (push round trip) | Fast |
 | Battery | Lowest | Small cost per AI question | One upload about every 6 h |
 
+Outside these modes, and off by default, the app can keep a small summary file (yesterday and the last 7 days, never the history) up to date in one place the person picks in Android's file picker, such as their own Google Drive. The storage app uploads it, so the app needs no `INTERNET` permission and nobody depends on our server. Whoever runs that storage can read the file, and so can an assistant connected to it.
+
 In every mode Claude and ChatGPT see only the answers a tool returns, and those stay in that chat's history, as with any connector.
 
 The server enforces the mode, not only the app: each device row holds its `mode`; `/ingest` rejects uploads from devices not in mode 3, and in mode 2 the mcp Worker never queries usage tables. In mode 1 the device is not registered at all.

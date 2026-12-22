@@ -53,6 +53,7 @@ import sk.usagesync.core.tools.DailyTotals
 import sk.usagesync.core.tools.DayTotal
 import sk.usagesync.core.tools.RankedApp
 import sk.usagesync.core.tools.TopApps
+import sk.usagesync.summary.SummaryState
 import sk.usagesync.ui.theme.UsageSyncTheme
 
 @RunWith(RobolectricTestRunner::class)
@@ -118,6 +119,10 @@ class UsageSyncAppTest {
         override suspend fun savePause(rule: PauseRule) { pauses[rule.pkg] = rule }
         override suspend fun savePauseWait(seconds: Int) { pauseWait = seconds }
         override suspend fun removePause(pkg: String) { pauses.remove(pkg) }
+        var summary = SummaryState()
+        override suspend fun summaryState() = summary
+        override suspend fun summaryText() = "Where Time Goes: phone use summary"
+        override suspend fun stopSummary() { summary = SummaryState() }
         override fun device() = DeviceInfo("0.4-local", batteryUnrestricted = false)
     }
 
@@ -800,6 +805,36 @@ class UsageSyncAppTest {
         compose.onNodeWithText("Planned for later", substring = true).assertHasNoClickAction()
         compose.onNodeWithText("Sync to cloud").assertDoesNotExist()
         compose.onNodeWithText("Phone + relay connector").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the summary file is off by default and its text can be read first`() {
+        setApp(access = true)
+        openTab("Settings")
+        compose.onNodeWithText("Phone only").assertExists()
+        compose.onNodeWithText("Yesterday and the last 7 days, with app names", substring = true).assertExists()
+
+        clickSetting("See what it says")
+
+        compose.onNodeWithText("Where Time Goes: phone use summary").assertExists()
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Where Time Goes: phone use summary").assertDoesNotExist()
+    }
+
+    @Test
+    fun `with a summary file the settings don't say that nothing leaves the phone`() {
+        val loader = FakeLoader { _, _ -> sampleDay }
+        loader.summary = SummaryState(on = true, fileName = "where-time-goes.txt", place = "Drive")
+        setApp(access = true, loader = loader)
+        openTab("Settings")
+        compose.onNodeWithText("Nothing leaves this phone", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("where-time-goes.txt, Drive. Last written: never", substring = true).assertExists()
+
+        clickSetting("Write a summary file")
+        compose.waitForIdle()
+
+        assertEquals(false, loader.summary.on)
+        compose.onNodeWithText("Nothing leaves this phone", substring = true).assertExists()
     }
 
     @Test
