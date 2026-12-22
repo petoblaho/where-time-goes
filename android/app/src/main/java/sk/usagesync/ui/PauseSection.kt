@@ -158,6 +158,22 @@ internal fun PauseSection(source: UsageSource, today: LocalDate, refresh: Int, o
                     onSelect = { seconds -> change { source.savePauseWait(seconds) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // Without a wait there is nothing to grow.
+                if (setup.waitSeconds > 0) {
+                    GroupRow(
+                        tr("Longer wait on busy days", "Dlhšie čakanie v rušné dni"), groupShape(0, 1),
+                        modifier = Modifier.padding(top = 8.dp),
+                        detail = tr(
+                            "Once you open an app more often than on your usual day, its wait grows step by step, up to ${PausePreferences.WAIT_CHOICES.last()} s. The card says why. Every day starts again.",
+                            "Keď aplikáciu otvoríš častejšie než v obvyklý deň, jej čakanie sa postupne predlžuje, najviac na ${PausePreferences.WAIT_CHOICES.last()} s. Karta povie prečo. Každý deň sa začína odznova.",
+                        ),
+                        control = Modifier.toggleable(
+                            value = setup.waitGrows,
+                            role = Role.Switch,
+                            onValueChange = { on -> change { source.savePauseWaitGrows(on) } },
+                        ),
+                    ) { Switch(checked = setup.waitGrows, onCheckedChange = null) }
+                }
             }
             error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }

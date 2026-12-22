@@ -104,6 +104,8 @@ data class PauseSetup(
     val canShow: Boolean,
     /** Seconds the card waits before its buttons appear; 0 is no wait. */
     val waitSeconds: Int = PausePreferences.DEFAULT_WAIT_SECONDS,
+    /** Whether that wait grows once an app is opened more often than on its usual day. */
+    val waitGrows: Boolean = false,
 )
 
 /** How many of the most opened apps the pause settings offer. */
@@ -162,6 +164,9 @@ interface UsageSource {
 
     /** Changes how long every card waits before its buttons appear. Throws if it can't be saved. */
     suspend fun savePauseWait(seconds: Int) {}
+
+    /** Switches the wait that grows with the day's opens on or off. Throws if it can't be saved. */
+    suspend fun savePauseWaitGrows(grows: Boolean) {}
 
     /** Switches the pause off for an app. Throws if it can't be saved. */
     suspend fun removePause(pkg: String) {}

@@ -214,6 +214,7 @@ class MainActivity : ComponentActivity() {
                 shown.map { PauseApp(it, labels[it] ?: installedLabel(it), rules[it]) },
                 canShow = Settings.canDrawOverlays(applicationContext),
                 waitSeconds = pauses.waitSeconds(),
+                waitGrows = pauses.waitGrows(),
             )
         }
 
@@ -224,6 +225,8 @@ class MainActivity : ComponentActivity() {
         }
 
         override suspend fun savePauseWait(seconds: Int) = io { pauses.saveWait(seconds) }
+
+        override suspend fun savePauseWaitGrows(grows: Boolean) = io { pauses.saveWaitGrows(grows) }
 
         override suspend fun removePause(pkg: String) = io {
             pauses.remove(pkg)
