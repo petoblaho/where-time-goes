@@ -194,6 +194,31 @@ class InsightsScreenTest {
     }
 
     @Test
+    fun `a cut-short day with late-night time is never called a week without any`() {
+        show(
+            Insights(
+                days = (6 downTo 2).map { InsightDay(today.minusDays(it.toLong()), null) } +
+                    InsightDay(today.minusDays(1), DayInsight(5, 1, 10 * min, LocalTime.of(22, 0), LocalTime.of(23, 30), 30 * min), partial = true) +
+                    InsightDay(today, DayInsight(3, 1, 5 * min, LocalTime.of(7, 0), LocalTime.of(9, 0), null), partial = true),
+                mostOpened = emptyList(),
+            ),
+        )
+
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("Late night on the phone, night by night.", substring = true))
+        compose.onNodeWithText("No late night", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a screen reader hears minutes, not metres`() {
+        show(Insights(days = (6 downTo 0).map { day(it.toLong(), pickups = 60, quick = 40) }, mostOpened = emptyList()))
+
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasContentDescription("Your longest session ran 25 minutes."))
+        list.performScrollToNode(hasContentDescription("20 minutes a day goes to late night."))
+    }
+
+    @Test
     fun `without habits it explains why instead of showing zeros`() {
         show(Insights(days = (6 downTo 0).map { InsightDay(today.minusDays(it.toLong()), null) }, mostOpened = emptyList()))
 

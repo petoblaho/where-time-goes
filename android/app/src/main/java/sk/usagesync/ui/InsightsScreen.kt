@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import sk.usagesync.core.data.DayHabits
 import java.time.LocalDate
 import java.time.LocalTime
@@ -159,23 +161,36 @@ internal fun Tile(modifier: Modifier = Modifier, merged: Boolean = true, info: H
 /** The one sentence of a card: plain words, with the number in the accent colour. */
 internal class Sentence(private val accent: Color) {
     private val out = AnnotatedString.Builder()
+    private val said = StringBuilder()
 
     fun say(text: String) {
         out.append(text)
+        said.append(text)
     }
 
-    fun strong(text: String) {
+    /** [spoken] is what a screen reader says instead, for a number it would misread ("25m" as metres). */
+    fun strong(text: String, spoken: String = text) {
         out.pushStyle(SpanStyle(color = accent, fontWeight = FontWeight.Bold))
         out.append(text)
         out.pop()
+        said.append(spoken)
     }
 
     fun build(): AnnotatedString = out.toAnnotatedString()
+
+    /** The sentence for a screen reader, or null where it is the same as the one shown. */
+    fun spoken(): String? = said.toString().takeIf { it != out.toAnnotatedString().text }
 }
 
 @Composable
 internal fun SentenceText(modifier: Modifier = Modifier, sentence: Sentence.() -> Unit) {
-    Text(Sentence(sketchColors().accent).apply(sentence).build(), modifier, style = MaterialTheme.typography.titleLarge)
+    val built = Sentence(sketchColors().accent).apply(sentence)
+    val spoken = built.spoken()
+    Text(
+        built.build(),
+        modifier.semantics { if (spoken != null) contentDescription = spoken },
+        style = MaterialTheme.typography.titleLarge,
+    )
 }
 
 @Composable
@@ -212,10 +227,17 @@ private fun SketchCard(
     }
 }
 
-/** A word written by hand inside a picture. */
+/** A word written by hand inside a picture, on one line: it gets smaller where its place is too narrow. */
 @Composable
 private fun Hand(text: String, size: Int, modifier: Modifier = Modifier, color: Color = sketchColors().ink) =
-    Text(text, modifier, style = handStyle(size), color = color, maxLines = 1, softWrap = false)
+    Text(
+        text,
+        modifier,
+        style = handStyle(size),
+        color = color,
+        autoSize = if (text.isEmpty()) null else TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = size.sp, stepSize = 1.sp),
+        maxLines = 1,
+    )
 
 /** A small handwritten note inside a picture. */
 @Composable
@@ -454,7 +476,7 @@ private fun LongestCard(longest: InsightDay, today: LocalDate) {
     SketchCard(
         sentence = {
             say(tr("Your longest session ran ", "Najdlhšie použitie trvalo "))
-            strong(formatDuration(ms))
+            strong(formatDuration(ms), spokenDuration(ms))
             say(".")
         },
         detail = dayTitle(longest.day, today),
@@ -485,7 +507,11 @@ private fun LongestCard(longest: InsightDay, today: LocalDate) {
                 if (hours > 0) Note(tr("a ring around it = one full hour", "kruh okolo = jedna celá hodina"))
                 if (rest > 0) {
                     val slice = formatDuration(rest * 60_000L)
-                    Note(if (hours > 0) tr("green slice = $slice more", "zelený výsek = $slice navyše") else tr("green slice = $slice", "zelený výsek = $slice"))
+                    // The sentence says the whole time; the note only explains the picture.
+                    Note(
+                        if (hours > 0) tr("green slice = $slice more", "zelený výsek = $slice navyše") else tr("green slice = $slice", "zelený výsek = $slice"),
+                        Modifier.clearAndSetSemantics {},
+                    )
                 }
             }
         }
@@ -608,25 +634,27 @@ private fun LateNightCard(insights: Insights, today: LocalDate) {
     SketchCard(
         sentence = {
             when {
-                insights.noLateNight || ms == null -> {
+                insights.noLateNight -> {
                     strong(tr("No", "Žiadny"))
                     say(tr(" late night on the phone this week.", " čas na telefóne neskoro v noci tento týždeň."))
                 }
+                // No whole day and nothing today to say a number from; the moons show what there is.
+                ms == null -> say(tr("Late night on the phone, night by night.", "Telefón neskoro v noci, noc po noci."))
                 average != null && slovak() -> {
-                    strong(formatDuration(ms))
+                    strong(formatDuration(ms), spokenDuration(ms))
                     say(" denne pripadá na neskorú noc.")
                 }
                 average != null -> {
-                    strong(formatDuration(ms))
+                    strong(formatDuration(ms), spokenDuration(ms))
                     say(" a day goes to late night.")
                 }
                 slovak() -> {
                     say("Dnes pripadlo ")
-                    strong(formatDuration(ms))
+                    strong(formatDuration(ms), spokenDuration(ms))
                     say(" na neskorú noc.")
                 }
                 else -> {
-                    strong(formatDuration(ms))
+                    strong(formatDuration(ms), spokenDuration(ms))
                     say(" went to late night today.")
                 }
             }
