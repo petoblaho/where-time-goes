@@ -133,4 +133,23 @@ class InsightsTest {
         assertEquals(100f / 1060f, lateShare(LocalTime.of(7, 0), LocalTime.of(0, 40)), 0.0001f)
         assertEquals(0f, lateShare(LocalTime.of(7, 0), LocalTime.of(7, 0)), 0f)
     }
+
+    @Test
+    fun `a tally mark stands for more pickups only when they don't fit`() {
+        assertEquals(1, tallyUnit(64, 100))
+        assertEquals(1, tallyUnit(100, 100))
+        assertEquals(2, tallyUnit(101, 100))
+        assertEquals(5, tallyUnit(450, 100))
+        assertEquals(10, tallyUnit(980, 100))
+        assertEquals(20, tallyUnit(1200, 100))
+        assertEquals(1, tallyUnit(0, 100))
+    }
+
+    @Test
+    fun `the phone's day is as long as from its first app to its last`() {
+        assertEquals(16 * 60 + 48, dayLengthMinutes(LocalTime.of(6, 48), LocalTime.of(23, 36)))
+        // A last app at 0:40 is after midnight.
+        assertEquals(17 * 60 + 40, dayLengthMinutes(LocalTime.of(7, 0), LocalTime.of(0, 40)))
+        assertEquals(0, dayLengthMinutes(LocalTime.of(7, 0), LocalTime.of(7, 0)))
+    }
 }

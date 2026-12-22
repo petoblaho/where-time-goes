@@ -201,15 +201,15 @@ internal object Hints {
     fun pickups() = Hint(
         tr("Pickups", "Zdvihnutia"),
         tr(
-            "How many times a day you unlock the phone. Each bar is one day; today has the strongest colour.",
-            "Koľkokrát za deň odomkneš telefón. Každý stĺpec je jeden deň; dnešok má najsýtejšiu farbu.",
+            "How many times a day you unlock the phone. Each column is one day: today is the amber one, the circled one had the most.",
+            "Koľkokrát za deň odomkneš telefón. Každý stĺpec je jeden deň: dnešok je jantárový, zakrúžkovaný mal najviac.",
         ),
     )
     fun quickChecks() = Hint(
         tr("Quick checks", "Rýchle pozretia"),
         tr(
-            "Unlocks that end within 2 minutes. The dots show how many of every 10 pickups are that short.",
-            "Odomknutia, ktoré skončia do 2 minút. Bodky ukazujú, koľko z každých 10 zdvihnutí je takých krátkych.",
+            "Unlocks that end within 2 minutes. The coloured phones show how many of every 10 pickups are that short.",
+            "Odomknutia, ktoré skončia do 2 minút. Vyfarbené telefóny ukazujú, koľko z každých 10 zdvihnutí je takých krátkych.",
         ),
     )
     fun longest() = Hint(
@@ -229,8 +229,8 @@ internal object Hints {
     fun lateNight() = Hint(
         tr("Late night", "Neskorá noc"),
         tr(
-            "Phone time between 23:00 and 5:00, a day on average. Each bar is one day.",
-            "Čas na telefóne medzi 23:00 a 5:00, priemerne za deň. Každý stĺpec je jeden deň.",
+            "Phone time between 23:00 and 5:00, a day on average. Each moon is one day; the more of it is lit, the more time.",
+            "Čas na telefóne medzi 23:00 a 5:00, priemerne za deň. Každý mesiac je jeden deň; čím viac svieti, tým viac času.",
         ),
     )
     fun opened() = Hint(
