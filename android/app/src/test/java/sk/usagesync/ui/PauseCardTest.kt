@@ -155,9 +155,11 @@ class PauseCardTest {
         compose.onNodeWithContentDescription("The buttons appear in 2 seconds").assertIsDisplayed()
 
         // With the reason the card is taller than the small test screen, so from here on: exists.
-        wait = 8
-        why = "Open number 9 today, a usual day has 6. So the wait is a little longer."
-        compose.mainClock.advanceTimeByFrame()
+        compose.runOnUiThread {
+            wait = 8
+            why = "Open number 9 today, a usual day has 6. So the wait is a little longer."
+        }
+        compose.mainClock.advanceTimeBy(50)
         compose.onNodeWithContentDescription("The buttons appear in 7 seconds").assertExists()
         compose.onNodeWithText("Open number 9 today, a usual day has 6. So the wait is a little longer.").assertExists()
 
