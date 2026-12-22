@@ -172,6 +172,12 @@ class UsageSyncAppTest {
     /** Scrolling stops when the row is just visible, which can be behind the navigation, so go on a bit. */
     private fun clickSetting(title: String) = clickAboveNav { compose.onNodeWithText(title) }
 
+    /** Opens the Settings tab and the page behind its row [title]. */
+    private fun openPage(title: String) {
+        openTab("Settings")
+        clickSetting(title)
+    }
+
     /** Opens a category name field, types [text] and confirms with [confirm]. */
     private fun nameDialog(open: () -> Unit, text: String, confirm: String, replace: Boolean = false) {
         open()
@@ -411,7 +417,7 @@ class UsageSyncAppTest {
         compose.onNodeWithText("7 days").assertIsDisplayed()
 
         openTab("Settings")
-        compose.onNodeWithText("Database size").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Version").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -651,7 +657,7 @@ class UsageSyncAppTest {
     fun `own categories are added, renamed and deleted in settings`() {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
-        openTab("Settings")
+        openPage("Categories")
 
         nameDialog(open = { clickSetting("Add category") }, "Work", "Create")
         compose.waitForIdle()
@@ -771,10 +777,6 @@ class UsageSyncAppTest {
         setApp(access = true, onOpen = { usage++ }, onBattery = { battery++ }, onCode = { code++ })
         openTab("Settings")
 
-        compose.onNodeWithText("Sat 31 Oct").assertExists()
-        compose.onNodeWithText("41").assertExists()
-        compose.onNodeWithText("1.5 MB").assertExists()
-        compose.onNodeWithText("Never").assertExists()
         compose.onNodeWithText("Optimised").assertExists()
         compose.onNodeWithText("0.4-local").assertExists()
 
@@ -786,6 +788,32 @@ class UsageSyncAppTest {
         assertEquals(1, usage)
         assertEquals(1, battery)
         assertEquals(1, code)
+
+        clickSetting("Data and history")
+        compose.onNodeWithText("Sat 31 Oct").assertExists()
+        compose.onNodeWithText("41").assertExists()
+        compose.onNodeWithText("1.5 MB").assertExists()
+        compose.onNodeWithText("Never").assertExists()
+    }
+
+    @Test
+    fun `every settings row opens its page, and back returns to the settings`() {
+        setApp(access = true)
+        openTab("Settings")
+        val inside = mapOf(
+            "Pause before opening" to "Before an app you choose opens",
+            "Categories" to "Add category",
+            "Data and history" to "Phone only",
+            "Summary for an assistant" to "See what it says",
+            "Language" to "Slovenčina",
+        )
+        inside.forEach { (row, text) ->
+            clickSetting(row)
+            compose.onNodeWithText(text, substring = true).assertExists()
+            compose.onNodeWithContentDescription("Trends").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.onNodeWithText("Version").assertExists()
+        }
     }
 
     @Test
@@ -802,7 +830,7 @@ class UsageSyncAppTest {
     @Test
     fun `places that don't exist yet can't be chosen`() {
         setApp(access = true)
-        openTab("Settings")
+        openPage("Data and history")
 
         compose.onNodeWithText("Phone only").assertExists()
         compose.onNodeWithText("Planned for later", substring = true).assertHasNoClickAction()
@@ -813,8 +841,7 @@ class UsageSyncAppTest {
     @Test
     fun `the summary file is off by default and its text can be read first`() {
         setApp(access = true)
-        openTab("Settings")
-        compose.onNodeWithText("Phone only").assertExists()
+        openPage("Summary for an assistant")
         compose.onNodeWithText("Yesterday and the last 7 days for an assistant", substring = true).assertExists()
 
         clickSetting("See what it says")
@@ -829,14 +856,20 @@ class UsageSyncAppTest {
         val loader = FakeLoader { _, _ -> sampleDay }
         loader.summary = SummaryState(on = true, fileName = "where-time-goes.txt", place = "Drive")
         setApp(access = true, loader = loader)
-        openTab("Settings")
+        openPage("Data and history")
         compose.onNodeWithText("Nothing leaves this phone", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("where-time-goes.txt, Drive. Last written: never", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Only on this phone").assertDoesNotExist()
 
+        clickSetting("Summary for an assistant")
+        compose.onNodeWithText("where-time-goes.txt, Drive. Last written: never", substring = true).assertExists()
         clickSetting("Write a summary file")
         compose.waitForIdle()
-
         assertEquals(false, loader.summary.on)
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Only on this phone").assertExists()
+        clickSetting("Data and history")
         compose.onNodeWithText("Nothing leaves this phone", substring = true).assertExists()
     }
 
@@ -844,7 +877,7 @@ class UsageSyncAppTest {
     fun `a pause is off until switched on, and when it comes is one tap`() {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
-        openTab("Settings")
+        openPage("Pause before opening")
         compose.onNodeWithText("Every time").assertDoesNotExist()
 
         clickSetting("Instagram")
@@ -881,7 +914,7 @@ class UsageSyncAppTest {
         val loader = FakeLoader { _, _ -> sampleDay }
         loader.canShowPause = false
         setApp(access = true, loader = loader, onOverlay = { opened++ })
-        openTab("Settings")
+        openPage("Pause before opening")
         compose.onNodeWithText("Allow \"Appear on top\"").assertDoesNotExist() // nothing is switched on yet
 
         clickSetting("YouTube")
@@ -898,9 +931,10 @@ class UsageSyncAppTest {
         setApp(access = true, loader = loader)
         openTab("Settings")
 
-        compose.onNodeWithText("key of the usage database is no longer available", substring = true).assertExists()
         compose.onNodeWithText("Battery").assertExists()
         compose.onNodeWithText("0.4-local").assertExists()
+        clickSetting("Data and history")
+        compose.onNodeWithText("key of the usage database is no longer available", substring = true).assertExists()
     }
 
     @Test
@@ -908,7 +942,7 @@ class UsageSyncAppTest {
         val loader = FakeLoader { _, _ -> sampleDay }
         loader.daysToDelete = 12
         setApp(access = true, loader = loader)
-        openTab("Settings")
+        openPage("Data and history")
 
         clickSetting("30 days")
         compose.onNodeWithText("This deletes 12 stored days older than 30 days. They can't be brought back.").assertIsDisplayed()
@@ -928,7 +962,7 @@ class UsageSyncAppTest {
         loader.settingsAnswer = { SettingsInfo(1_000, today.minusDays(40), 41, null) }
         loader.daysToDelete = 31
         setApp(access = true, loader = loader)
-        openTab("Settings")
+        openPage("Data and history")
 
         clickSetting("Delete before a date")
         // Nothing is picked at first; November 30 is the last day that can be.
@@ -968,7 +1002,7 @@ class UsageSyncAppTest {
         val loader = FakeLoader { _, _ -> sampleDay }
         loader.settingsAnswer = { SettingsInfo(1_000, today.minusDays(10), 11, null) }
         setApp(access = true, loader = loader)
-        openTab("Settings")
+        openPage("Data and history")
 
         clickSetting("Delete before a date")
 
@@ -980,7 +1014,7 @@ class UsageSyncAppTest {
     fun `a limit that deletes nothing is saved right away`() {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
-        openTab("Settings")
+        openPage("Data and history")
 
         clickSetting("365 days")
         compose.waitForIdle()
@@ -993,7 +1027,7 @@ class UsageSyncAppTest {
     fun `turning hours off asks first, turning them on doesn't`() {
         val loader = FakeLoader { _, _ -> sampleDay }
         setApp(access = true, loader = loader)
-        openTab("Settings")
+        openPage("Data and history")
 
         clickSetting("Store time per hour")
         compose.waitForIdle()

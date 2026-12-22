@@ -40,6 +40,8 @@ internal object AppIcons {
     val Add by lazy { icon("Add", "M12,5v14M5,12h14") }
     val Edit by lazy { icon("Edit", "M4,20h4L19,9l-4,-4L4,16zM13.5,6.5l4,4") }
     val Delete by lazy { icon("Delete", "M5,7h14M10,7V5h4v2M7,7l1,12h8l1,-12M10,11v5M14,11v5") }
+    val Pause by lazy { icon("Pause", "M3,12a9,9 0 1,0 18,0a9,9 0 1,0 -18,0M10,9v6M14,9v6") }
+    val Language by lazy { icon("Language", "M3,12a9,9 0 1,0 18,0a9,9 0 1,0 -18,0M3,12h18M12,3c-5,5.5 -5,12.5 0,18c5,-5.5 5,-12.5 0,-18") }
     val Tag by lazy { icon("Tag", "M4,4h7l9,9 -7,7 -9,-9zM8,8h0.01") }
 
     /** One line icon per built-in category, in the same style as the others; a tag for the user's own. */

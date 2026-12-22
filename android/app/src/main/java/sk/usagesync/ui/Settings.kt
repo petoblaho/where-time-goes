@@ -16,11 +16,14 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -45,9 +48,12 @@ data class DeviceInfo(
     val batteryUnrestricted: Boolean,
 )
 
+/** The settings that have a screen of their own, opened from a row on the Settings page. */
+enum class SettingsPage { Pause, Categories, History, Summary, Language }
+
 /**
- * Where the data is, what history is kept, and what the app needs from this phone. The rows
- * under "This phone" don't depend on the database, so they stay usable when it can't be read.
+ * A short page: one row per topic with its current state, which opens a [SettingsPage] or the
+ * system settings. No row depends on the database, so all stay usable when it can't be read.
  * Battery state is read again on every resume, since the user changes it in the system
  * settings and comes back.
  */
@@ -55,12 +61,11 @@ data class DeviceInfo(
 fun SettingsScreen(
     source: UsageSource,
     dataVersion: Int,
-    today: () -> LocalDate,
+    onOpenPage: (SettingsPage) -> Unit,
     onOpenUsageAccess: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onOpenSourceCode: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenOverlaySettings: () -> Unit = {},
 ) {
     var resumes by remember { mutableStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -68,19 +73,8 @@ fun SettingsScreen(
         onPauseOrDispose { }
     }
     val device = remember(resumes) { source.device() }
-    var changes by remember { mutableStateOf(0) }
-    val (load, retry) = rememberLoad("settings", dataVersion + resumes + changes) { source.settings() }
-
-    var summary by remember { mutableStateOf(SummaryState()) }
-    LaunchedEffect(dataVersion, resumes) {
-        try {
-            summary = source.summaryState()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Only preferences; what was shown before stays.
-        }
-    }
+    val summary by rememberSummary(source, dataVersion + resumes)
+    val context = LocalContext.current
 
     Column(
         modifier
@@ -92,40 +86,38 @@ fun SettingsScreen(
         BrandMark(Modifier.padding(bottom = 6.dp))
         Text(tr("Settings", "Nastavenia"), style = MaterialTheme.typography.headlineLarge)
 
-        GroupTitle(tr("Where your data lives", "Kde sú tvoje údaje"))
-        StorageModes(summaryOn = summary.on)
+        GroupTitle(tr("Your apps", "Tvoje aplikácie"))
+        PageRow(tr("Pause before opening", "Pauza pred otvorením"), groupShape(0, 2), AppIcons.Pause, tr("A card before the apps you choose", "Karta pred aplikáciami, ktoré si vyberieš")) { onOpenPage(SettingsPage.Pause) }
+        PageRow(tr("Categories", "Kategórie"), groupShape(1, 2), AppIcons.Tag, tr("Which app counts where", "Ktorá aplikácia kam patrí")) { onOpenPage(SettingsPage.Categories) }
 
-        GroupTitle(tr("For your AI assistant", "Pre tvojho AI asistenta"))
-        SummarySection(source, summary, today(), onChange = { summary = it })
+        GroupTitle(tr("Your data", "Tvoje údaje"))
+        PageRow(
+            tr("Data and history", "Údaje a história"), groupShape(0, 2), AppIcons.Phone,
+            if (summary.on) tr("On this phone, plus your summary file", "V tomto telefóne a v tvojom súbore so súhrnom") else tr("Only on this phone", "Iba v tomto telefóne"),
+        ) { onOpenPage(SettingsPage.History) }
+        PageRow(
+            tr("Summary for an assistant", "Súhrn pre asistenta"), groupShape(1, 2), AppIcons.Cloud,
+            when {
+                !summary.on -> tr("Off", "Vypnutý")
+                summary.failing -> tr("On, but the last update failed", "Zapnutý, ale posledná aktualizácia zlyhala")
+                else -> tr("On", "Zapnutý")
+            },
+        ) { onOpenPage(SettingsPage.Summary) }
 
-        GroupTitle(tr("Pause before opening", "Pauza pred otvorením"))
-        PauseSection(source, today(), refresh = dataVersion + resumes, onOpenOverlaySettings)
-
-        GroupTitle(tr("History", "História"))
-        HistorySection(source, today, onChanged = { changes++ })
-
-        GroupTitle(tr("Categories", "Kategórie"))
-        CategoriesSection(source)
-
-        GroupTitle(tr("Stored now", "Teraz uložené"))
-        StoredHistory(load, retry, today())
-
+        GroupTitle(tr("This app", "Táto aplikácia"))
+        val rows = if (AppLanguages.supported) 5 else 4
         if (AppLanguages.supported) {
-            GroupTitle(tr("Language", "Jazyk"))
-            LanguageChoice()
+            PageRow(tr("Language", "Jazyk"), groupShape(0, rows), AppIcons.Language, languageLabel(AppLanguages.current(context))) { onOpenPage(SettingsPage.Language) }
         }
-
-        GroupTitle(tr("This phone", "Tento telefón"))
         GroupRow(
-            tr("Usage access", "Prístup k údajom o používaní"), groupShape(0, 4), icon = AppIcons.Eye,
+            tr("Usage access", "Prístup k údajom o používaní"), groupShape(rows - 4, rows), icon = AppIcons.Eye,
             control = Modifier.clickable(onClickLabel = tr("Open the system settings", "Otvoriť systémové nastavenia"), role = Role.Button, onClick = onOpenUsageAccess),
             value = { RowValue(tr("Granted", "Povolený"), good = true) }, // without it the app shows the onboarding instead
         )
         GroupRow(
-            tr("Battery", "Batéria"), groupShape(1, 4), icon = AppIcons.Battery,
-            detail = if (device.batteryUnrestricted) {
-                tr("Background collection can run on time.", "Zber na pozadí môže bežať načas.")
-            } else {
+            tr("Battery", "Batéria"), groupShape(rows - 3, rows), icon = AppIcons.Battery,
+            // Only a phone that may hold the collection back needs the advice.
+            detail = if (device.batteryUnrestricted) null else {
                 tr(
                     "Android may delay background collection. Set Battery to Unrestricted; on " +
                         "Samsung also add WhereTimeGoes to \"Never sleeping apps\".",
@@ -137,12 +129,94 @@ fun SettingsScreen(
             value = { RowValue(if (device.batteryUnrestricted) tr("Unrestricted", "Neobmedzené") else tr("Optimised", "Optimalizované"), good = device.batteryUnrestricted) },
         )
         GroupRow(
-            tr("Source code", "Zdrojový kód"), groupShape(2, 4), icon = AppIcons.Code,
+            tr("Source code", "Zdrojový kód"), groupShape(rows - 2, rows), icon = AppIcons.Code,
             detail = tr("Open source, Apache-2.0. Opens in the browser.", "Otvorený zdrojový kód, Apache-2.0. Otvorí sa v prehliadači."),
             control = Modifier.clickable(onClickLabel = tr("Open in the browser", "Otvoriť v prehliadači"), role = Role.Button, onClick = onOpenSourceCode),
         ) { Icon(AppIcons.Next, contentDescription = null, Modifier.size(20.dp)) }
-        GroupRow(tr("Version", "Verzia"), groupShape(3, 4), detail = tr("No internet permission", "Bez povolenia na internet"), value = { RowValue(device.version) })
+        GroupRow(tr("Version", "Verzia"), groupShape(rows - 1, rows), icon = AppIcons.Info, detail = tr("No internet permission", "Bez povolenia na internet"), value = { RowValue(device.version) })
     }
+}
+
+/** A row that opens a screen of the app; [state] says in a few words how things are now. */
+@Composable
+private fun PageRow(title: String, shape: Shape, icon: ImageVector, state: String, onOpen: () -> Unit) =
+    GroupRow(title, shape, icon = icon, detail = state, control = Modifier.clickable(role = Role.Button, onClick = onOpen)) {
+        Icon(AppIcons.Next, contentDescription = null, Modifier.size(20.dp))
+    }
+
+/** One [SettingsPage] on its own screen. */
+@Composable
+internal fun SettingsPageScreen(
+    page: SettingsPage,
+    source: UsageSource,
+    dataVersion: Int,
+    today: () -> LocalDate,
+    onBack: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // The pause page shows whether a system permission is there, which changes outside the app.
+    var resumes by remember { mutableStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose { }
+    }
+    when (page) {
+        SettingsPage.Pause -> SubScreen(tr("Pause before opening", "Pauza pred otvorením"), onBack, modifier) {
+            SubScreenColumn { PauseSection(source, today(), refresh = dataVersion + resumes, onOpenOverlaySettings) }
+        }
+        SettingsPage.Categories -> SubScreen(tr("Categories", "Kategórie"), onBack, modifier) {
+            SubScreenColumn { CategoriesSection(source) }
+        }
+        SettingsPage.History -> SubScreen(tr("Data and history", "Údaje a história"), onBack, modifier) {
+            HistoryPage(source, dataVersion + resumes, today)
+        }
+        SettingsPage.Summary -> SubScreen(tr("Summary for an assistant", "Súhrn pre asistenta"), onBack, modifier) {
+            var summary by rememberSummary(source, dataVersion + resumes)
+            SubScreenColumn { SummarySection(source, summary, today(), onChange = { summary = it }) }
+        }
+        SettingsPage.Language -> SubScreen(tr("Language", "Jazyk"), onBack, modifier) {
+            SubScreenColumn { LanguageChoice() }
+        }
+    }
+}
+
+/** Where the history is, what is kept of it, and what is stored now. */
+@Composable
+private fun HistoryPage(source: UsageSource, version: Int, today: () -> LocalDate) {
+    var changes by remember { mutableStateOf(0) }
+    val (load, retry) = rememberLoad("settings", version + changes) { source.settings() }
+    val summary by rememberSummary(source, version)
+    SubScreenColumn {
+        GroupTitle(tr("Where your data lives", "Kde sú tvoje údaje"))
+        StorageModes(summaryOn = summary.on)
+        GroupTitle(tr("What to keep", "Čo ponechať"))
+        HistorySection(source, today, onChanged = { changes++ })
+        GroupTitle(tr("Stored now", "Teraz uložené"))
+        StoredHistory(load, retry, today())
+    }
+}
+
+/** The summary file's state, read again when [version] changes. */
+@Composable
+private fun rememberSummary(source: UsageSource, version: Int): MutableState<SummaryState> {
+    val state = remember { mutableStateOf(SummaryState()) }
+    LaunchedEffect(version) {
+        try {
+            state.value = source.summaryState()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Only preferences; what was shown before stays.
+        }
+    }
+    return state
+}
+
+private fun languageLabel(language: AppLanguage) = when (language) {
+    AppLanguage.SYSTEM -> tr("Phone's language", "Jazyk telefónu")
+    AppLanguage.ENGLISH -> "English"
+    AppLanguage.SLOVAK -> "Slovenčina"
 }
 
 /**
@@ -153,11 +227,7 @@ fun SettingsScreen(
 private fun LanguageChoice() {
     val context = LocalContext.current
     var chosen by remember { mutableStateOf(AppLanguages.current(context)) }
-    val choices = listOf(
-        AppLanguage.SYSTEM to tr("Phone's language", "Jazyk telefónu"),
-        AppLanguage.ENGLISH to "English",
-        AppLanguage.SLOVAK to "Slovenčina",
-    )
+    val choices = AppLanguage.entries.map { it to languageLabel(it) }
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         choices.forEachIndexed { i, (language, label) ->
             val selected = chosen == language
@@ -187,7 +257,7 @@ private fun StorageModes(summaryOn: Boolean) {
         if (summaryOn) tr("Phone, plus your summary file", "Telefón a tvoj súbor so súhrnom") else tr("Phone only", "Iba telefón"),
         groupShape(0, 1), icon = AppIcons.Phone, highlighted = true,
         detail = if (summaryOn) {
-            tr("The history stays in an encrypted database on this phone. Only the summary below leaves it.", "História zostáva v šifrovanej databáze v tomto telefóne. Opúšťa ho len súhrn nižšie.")
+            tr("The history stays in an encrypted database on this phone. Only the summary file leaves it.", "História zostáva v šifrovanej databáze v tomto telefóne. Opúšťa ho len súbor so súhrnom.")
         } else {
             tr("Nothing leaves this phone. No server, no sync. The database is encrypted.", "Nič neopustí tento telefón. Žiadny server, žiadna synchronizácia. Databáza je šifrovaná.")
         },
