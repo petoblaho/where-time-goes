@@ -90,6 +90,17 @@ internal fun pauseHeadline(
     }
 }
 
+/**
+ * Why the wait is longer at this open, for a wait that grew with the day's opens. Where the
+ * card's sentence already gives the two numbers, they aren't said twice.
+ */
+internal fun pauseWaitWhy(reason: PauseReason, moment: PauseMoment): String? {
+    val usual = moment.usual.opensPerDay?.let { Math.floor(it).toInt() } ?: return null
+    val longer = tr("So the wait is a little longer.", "Preto je čakanie o trochu dlhšie.")
+    return if (reason == PauseReason.MORE_THAN_USUAL) longer
+    else tr("Open number ${moment.opensToday} today, a usual day has $usual. ", "Dnes ${moment.opensToday}. otvorenie, obvyklý deň ich má $usual. ") + longer
+}
+
 /** After "Not now": what this one kept and the total, or just the count without a usual time. */
 internal fun keptLine(keptMs: Long?, total: TimeBack, format: (Long) -> String = ::formatDuration): String = when {
     keptMs != null && keptMs >= WORTH_SAYING_MS -> tr("${format(keptMs)} kept. ${format(total.keptMs)} so far.", "Získané ${format(keptMs)}. Zatiaľ spolu ${format(total.keptMs)}.")
@@ -111,7 +122,9 @@ private fun times(n: Int) = if (n == 1) tr("once", "raz") else "$n " + plural(n,
  * The pause shown when a chosen app is opened: its icon, one sentence, and two buttons. With
  * [waitSeconds] the buttons are not there at first: a ring counts the seconds down in their
  * place, then both appear and [onWaited] is called. Without a wait they are there at once.
- * [waitKey] changes when the card becomes about another app, which starts the wait again.
+ * [waitKey] changes when the card becomes about another app, which starts the wait again;
+ * a [waitSeconds] that changes for the same card only moves the end, the seconds already
+ * waited count. [waitWhy] is a line under the sentence, for a wait that is longer than usual.
  */
 @Composable
 internal fun PauseCard(
@@ -125,14 +138,16 @@ internal fun PauseCard(
     waitSeconds: Int = 0,
     onWaited: () -> Unit = {},
     waitKey: Any? = null,
+    waitWhy: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    var left by remember(waitKey, waitSeconds) { mutableIntStateOf(waitSeconds.coerceAtLeast(0)) }
+    var elapsed by remember(waitKey) { mutableIntStateOf(0) }
+    val left = (waitSeconds - elapsed).coerceAtLeast(0)
     val waited by rememberUpdatedState(onWaited)
     LaunchedEffect(waitKey, waitSeconds) {
-        while (left > 0) {
+        while (elapsed < waitSeconds) {
             delay(1_000)
-            left--
+            elapsed++
         }
         waited()
     }
@@ -149,6 +164,9 @@ internal fun PauseCard(
                 style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
             )
+            if (waitWhy != null) {
+                Text(waitWhy, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
             if (left > 0) {
                 val spoken = tr("The buttons appear in ", "Tlačidlá sa objavia o ") + left + " " +
                     plural(left.toLong(), "second", "seconds", "sekundu", "sekundy", "sekúnd")

@@ -36,11 +36,13 @@ import sk.usagesync.core.data.PauseUsual
 import sk.usagesync.core.data.UsageCollector
 import sk.usagesync.core.data.UsageStore
 import sk.usagesync.core.data.certainAt
+import sk.usagesync.core.data.grownWait
 import sk.usagesync.core.data.pauseUsual
 import sk.usagesync.core.data.reasonAt
 import sk.usagesync.ui.formatDuration
 import sk.usagesync.ui.pauseForecastMs
 import sk.usagesync.ui.pauseHeadline
+import sk.usagesync.ui.pauseWaitWhy
 import sk.usagesync.ui.plural
 import sk.usagesync.ui.tr
 import sk.usagesync.ui.spokenDuration
@@ -56,7 +58,9 @@ import java.time.ZoneId
  * an open without an accessibility service, and it tells only after the fact, so the new
  * events are read about four times a second, and where the card is certain without the app's
  * numbers ([certainAt], or a daily limit already reached today) the screen is shown first
- * and its sentence filled in after ([PauseCardText]).
+ * and its sentence filled in after ([PauseCardText]). A wait that grows with the day's opens
+ * ([grownWait]) needs those numbers too, so such a card starts with the chosen wait and gets
+ * the longer one with its sentence.
  *
  * Battery: that read is a small one, only while the screen is on; it sleeps while it is off.
  * The heavier work (today's numbers for one app) happens only when a chosen app is opened.
@@ -68,6 +72,13 @@ class PauseService : Service() {
 
     // Only the watching coroutine touches these.
     private val labels = HashMap<String, String>()
+
+    /**
+     * Per app, the grown wait of its last card, with the day and the chosen wait it holds for.
+     * The opens of a day only go up, so a card that goes up before its numbers starts from it
+     * and not from the chosen wait: the numbers may come after a short wait has ended.
+     */
+    private val grownToday = HashMap<String, Triple<LocalDate, Int, Int>>()
 
     /** The card last put up, to put it up again if the app it covers comes over it; see [watch]. */
     private var lastCard: Intent? = null
@@ -264,15 +275,24 @@ class PauseService : Service() {
      */
     private fun text(rule: PauseRule, reason: PauseReason, moment: PauseMoment?, id: Long): PauseCardText {
         val label = label(rule.pkg)
+        val pauses = PausePreferences(this)
+        val wait = pauses.waitSeconds()
+        val grows = pauses.waitGrows()
+        val today = Instant.ofEpochMilli(id).atZone(ZoneId.systemDefault()).toLocalDate()
         if (moment == null) {
             val plain = tr("Open $label now?", "Otvoriť $label teraz?")
-            return PauseCardText(id, plain, plain, null)
+            val before = grownToday[rule.pkg]?.takeIf { grows && it.first == today && it.second == wait }?.third
+            return PauseCardText(id, plain, plain, null, before ?: wait)
         }
+        val grown = if (grows) grownWait(wait, moment.opensToday, moment.usual.opensPerDay) else wait
+        grownToday[rule.pkg] = Triple(today, wait, grown)
         return PauseCardText(
             id,
             headline = pauseHeadline(label, reason, rule, moment, ::formatDuration),
             spoken = pauseHeadline(label, reason, rule, moment, ::spokenDuration),
             forecastMs = pauseForecastMs(reason, moment.usual),
+            waitSeconds = grown,
+            waitWhy = if (grown > wait) pauseWaitWhy(reason, moment) else null,
         )
     }
 
@@ -287,9 +307,10 @@ class PauseService : Service() {
                 headline = text.headline,
                 spoken = text.spoken,
                 forecastMs = text.forecastMs,
-                waitSeconds = PausePreferences(this).waitSeconds(),
+                waitSeconds = text.waitSeconds,
                 id = id,
                 early = moment == null,
+                waitWhy = text.waitWhy,
             )
         lastCard = card
         lastCardPkg = rule.pkg

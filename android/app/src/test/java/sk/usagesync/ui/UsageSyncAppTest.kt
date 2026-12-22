@@ -113,8 +113,11 @@ class UsageSyncAppTest {
             sampleDay.apps.apps.map { PauseApp(it.pkg, it.label, pauses[it.pkg]) },
             canShow = canShowPause,
             waitSeconds = pauseWait,
+            waitGrows = pauseWaitGrows,
         )
         var pauseWait = 3
+        var pauseWaitGrows = false
+        override suspend fun savePauseWaitGrows(grows: Boolean) { pauseWaitGrows = grows }
         override suspend fun savePause(rule: PauseRule) { pauses[rule.pkg] = rule }
         override suspend fun savePauseWait(seconds: Int) { pauseWait = seconds }
         override suspend fun removePause(pkg: String) { pauses.remove(pkg) }
@@ -822,6 +825,15 @@ class UsageSyncAppTest {
         clickSetting("10 s")
         compose.waitForIdle()
         assertEquals(10, loader.pauseWait)
+
+        // Off until switched on, and gone with the wait itself.
+        assertEquals(false, loader.pauseWaitGrows)
+        clickSetting("Longer wait on busy days")
+        compose.waitForIdle()
+        assertEquals(true, loader.pauseWaitGrows)
+        clickSetting("Off")
+        compose.waitForIdle()
+        compose.onNodeWithText("Longer wait on busy days").assertDoesNotExist()
 
         clickSetting("Instagram")
         compose.waitForIdle()
