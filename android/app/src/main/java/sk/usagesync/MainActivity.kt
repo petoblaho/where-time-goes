@@ -13,7 +13,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sk.usagesync.core.data.AppCategories
-import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistoryPreferences
 import sk.usagesync.core.data.HistorySettings
@@ -34,6 +33,7 @@ import sk.usagesync.ui.DeviceInfo
 import sk.usagesync.ui.InsightDay
 import sk.usagesync.ui.Insights
 import sk.usagesync.ui.toInsight
+import sk.usagesync.ui.videoApps
 import sk.usagesync.ui.SettingsInfo
 import sk.usagesync.ui.EFFECT_DAYS
 import sk.usagesync.ui.PAUSE_SUGGESTIONS
@@ -178,14 +178,7 @@ class MainActivity : ComponentActivity() {
             val zone = ZoneId.systemDefault()
             val apps = tools.allApps(start, end).get().apps
             val labels = apps.associate { it.pkg to it.label }
-            val video = HashMap<String, Boolean>()
-            // An app in one of the user's own categories is what it would be without that choice.
-            val isVideo = { pkg: String ->
-                video.getOrPut(pkg) {
-                    val category = categories.categoryOf(pkg)
-                    (if (category.isCustom) categories.automatic(pkg) else category).builtIn == AppCategory.VIDEO
-                }
-            }
+            val isVideo = categories.videoApps()
             Insights(
                 days = (0 until days).map { start.plusDays(it.toLong()) }.map { day ->
                     InsightDay(
