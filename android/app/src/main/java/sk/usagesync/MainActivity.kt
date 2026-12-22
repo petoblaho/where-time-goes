@@ -43,6 +43,7 @@ import sk.usagesync.ui.PauseApp
 import sk.usagesync.ui.PauseSetup
 import sk.usagesync.ui.Trend
 import sk.usagesync.pause.PauseService
+import sk.usagesync.summary.SummaryFile
 import android.content.pm.PackageManager
 import sk.usagesync.ui.UsageSource
 import sk.usagesync.ui.appHistory
@@ -93,6 +94,7 @@ class MainActivity : ComponentActivity() {
     private val quietPhone by lazy { QuietPhonePreferences(applicationContext) }
     private val timeBack by lazy { TimeBackPreferences(applicationContext) }
     private val pauses by lazy { PausePreferences(applicationContext) }
+    private val summaryFile by lazy { SummaryFile(applicationContext) }
 
     /** The screens' queries; opening the database touches the Keystore and disk, so all run on IO. */
     private inner class Source : UsageSource {
@@ -268,6 +270,11 @@ class MainActivity : ComponentActivity() {
                 lastCollectedAt = stats.lastCollectedAt,
             )
         }
+
+        override suspend fun summaryState() = io { summaryFile.state() }
+        override suspend fun summaryText() = summaryFile.text()
+        override suspend fun startSummary(file: Uri) = summaryFile.start(file)
+        override suspend fun stopSummary() = summaryFile.stop()
 
         override suspend fun history() = io { HistoryPreferences(applicationContext).load() }
 

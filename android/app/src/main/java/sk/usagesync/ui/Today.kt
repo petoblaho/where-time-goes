@@ -569,7 +569,7 @@ internal fun spokenDuration(ms: Long): String {
 internal fun formatClock(ms: Long): String =
     roundedMinutes(ms).let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" }
 
-private fun roundedMinutes(ms: Long) = (ms + 30_000) / 60_000
+internal fun roundedMinutes(ms: Long) = (ms + 30_000) / 60_000
 
 /**
  * "38m less than the day before". Today isn't over, so it is compared with "all of yesterday":

@@ -1,5 +1,6 @@
 package sk.usagesync.ui
 
+import android.net.Uri
 import sk.usagesync.core.data.AppCategory
 import sk.usagesync.core.data.Category
 import sk.usagesync.core.data.HistorySettings
@@ -10,6 +11,7 @@ import sk.usagesync.core.data.TimeBack
 import sk.usagesync.core.tools.AppUsage
 import sk.usagesync.core.tools.DailyTotals
 import sk.usagesync.core.tools.TopApps
+import sk.usagesync.summary.SummaryState
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -168,6 +170,18 @@ interface UsageSource {
 
     /** Switches the pause off for an app. Throws if it can't be saved. */
     suspend fun removePause(pkg: String) {}
+
+    /** The summary file for an assistant: whether one is kept, where, and since when; see `SummaryFile`. */
+    suspend fun summaryState(): SummaryState = SummaryState()
+
+    /** What the summary file would say now, word for word. */
+    suspend fun summaryText(): String = ""
+
+    /** Writes the summary to [file] and keeps it up to date from now on. Throws if [file] can't be used. */
+    suspend fun startSummary(file: Uri) {}
+
+    /** Stops keeping the file up to date. Throws if that can't be saved. */
+    suspend fun stopSummary() {}
 
     /** Cheap and never fails: no database involved. */
     fun device(): DeviceInfo
