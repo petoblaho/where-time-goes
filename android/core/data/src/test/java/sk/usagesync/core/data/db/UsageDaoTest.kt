@@ -355,6 +355,29 @@ class UsageDaoTest {
     }
 
     @Test
+    fun `a day stored without habits gets them from a whole collection even when its times are kept`() = runTest {
+        fun row(ms: Long, pip: Long) = AppUsageDailyEntity("2026-12-08", "yt", ms, 1, pipMs = pip)
+        // Stored by an older calculation: a lot of picture-in-picture time, no habits yet.
+        dao.saveDay("2026-12-08", listOf(row(334_000, 62_000)), listOf(app("yt")), true, 1)
+        db.useWriterConnection { it.executeSQL("UPDATE collected_days SET calc_version = ${CALC_VERSION - 1}") }
+
+        // A cut collection may have lost events: its habits are not taken.
+        assertFalse(dao.saveDay("2026-12-08", listOf(row(338_000, 0)), listOf(app("yt")), false, 2, habits = habits("2026-12-08", 3)))
+        assertEquals(emptyList<DayHabitsEntity>(), dao.habitsBetween("2026-12-08", "2026-12-08"))
+
+        // A whole one counts picture-in-picture differently and loses on the times, but its habits are whole.
+        assertFalse(dao.saveDay("2026-12-08", listOf(row(338_000, 0)), listOf(app("yt")), true, 3, habits = habits("2026-12-08", 7)))
+        assertEquals(listOf(habits("2026-12-08", 7)), dao.habitsBetween("2026-12-08", "2026-12-08"))
+        // The stored times are untouched.
+        assertEquals(334_000L, dao.storedTotal("2026-12-08"))
+        assertEquals(62_000L, dao.appsForDay("2026-12-08").single().pipMs)
+
+        // Habits that are stored are never replaced by a collection that loses.
+        assertFalse(dao.saveDay("2026-12-08", listOf(row(338_000, 0)), listOf(app("yt")), true, 4, habits = habits("2026-12-08", 9)))
+        assertEquals(listOf(habits("2026-12-08", 7)), dao.habitsBetween("2026-12-08", "2026-12-08"))
+    }
+
+    @Test
     fun `deleting old days deletes their habits`() = runTest {
         dao.saveDay("2026-12-08", listOf(usage("2026-12-08", "a", 10_000)), listOf(app("a")), true, 1, habits = habits("2026-12-08", 5))
         dao.saveDay("2026-12-09", listOf(usage("2026-12-09", "a", 10_000)), listOf(app("a")), true, 1, habits = habits("2026-12-09", 6))
